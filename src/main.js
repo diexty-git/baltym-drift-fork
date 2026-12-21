@@ -174,9 +174,17 @@ function drawSetup() {
   world.setCar({ ...current(p), ...(preview ? { [preview.key]: preview.value } : {}) });
   worldDirty = true;
 }
-function saveMeeting() {
+function saveMeeting(end = true) {
   if (!run?.track.arena || !run.started || run.done) return;
-  run.finishSession();
+  if (end) run.finishSession();
+  else {
+    // On mobile, hiding the tab can be the last event before the OS drops it.
+    // Bank the current drift once without ending the continuing session.
+    run.bank();
+    run.plazaBank = run.score;
+    run.earned = Math.floor(run.score / 10);
+    stats.checkpoint();
+  }
   reward(p, run);
   save();
 }
@@ -693,6 +701,7 @@ document.addEventListener('visibilitychange', () => {
     sound.mute();
     if (screen === 'replay') replays.play(false);
     if (run?.mode === 'online') recorder.end();
+    saveMeeting(false);
     pause();
   }
   lastTime = performance.now();
@@ -713,12 +722,28 @@ document.addEventListener('fullscreenchange', () => {
   if (screen === 'home' && !popup) drawSetup();
 });
 window.addEventListener('online', () => stats.flush(true));
+let departed = '';
 window.addEventListener('pagehide', () => {
-  stats.checkpoint();
+  departed = network.active ? (network.meet ? 'meet' : 'race') : '';
+  if (departed) {
+    saveMeeting();
+    stats.end();
+  } else {
+    saveMeeting(false);
+    stats.checkpoint();
+  }
   network.leave();
   replays.finish();
   recorder.end();
   sound.mute();
+});
+// A restored document can keep its HUD but the WebRTC session is gone.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted || !departed) return;
+  switchMenu();
+  if (departed === 'meet') network.meeting.open('Выезд сохранён. Для встречи снова подключись к площадке.');
+  else network.open('', 'Вкладка закрыла соединение. Войди в комнату ещё раз.');
+  departed = '';
 });
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -735,6 +760,19 @@ function tick(dt, now) {
   const online = run.mode === 'online';
   const wait = Math.max(0, (netStart - now) / 1000);
   if (!wait) accumulator += dt;
+  if (run.track.arena) {
+    const phase = online ? network.meeting.signal.phase(now) : 0;
+    if (
+      phase &&
+      run.car.signal !== phase &&
+      run.car.z > 88 &&
+      Math.abs(run.car.x) < 63 &&
+      !mutedByBlur &&
+      !music.shown
+    )
+      sound.ping(phase === 5 ? 1020 : 510, phase === 5 ? 2 : 1);
+    run.car.signal = phase;
+  }
   let others = online ? network.opponents(now - 1000 * accumulator) : [];
   if (coach) {
     coach.car.id = 'coach';
@@ -800,9 +838,7 @@ function tick(dt, now) {
     world.lastMode === 3 ? world.driver.windscreen.motor : null,
     others,
     world.cam,
-    online &&
-      network.voice.listen &&
-      network.roster.some((q) => q.talk && !network.meeting.silent.has(q.voicePeer))
+    online && network.voice.listen && network.roster.some((q) => q.talk && !network.meeting.muted(q))
   );
   if (run.done) finish();
 }

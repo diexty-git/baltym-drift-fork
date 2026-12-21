@@ -1,7 +1,6 @@
 // Private disposable room. No real audio devices, public messages or scores.
 import { chromium } from '@playwright/test';
-import { build } from 'vite';
-import { resolve } from 'node:path';
+import { icePage, fillSeats } from './ice-page.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { setupVoice, leftVoice } from './voice-check.mjs';
@@ -12,21 +11,6 @@ const shots = process.argv.includes('--shots');
 const quick = process.argv.includes('--quick');
 const count = quick ? 6 : PLAZA_SIZE;
 if (shots) await mkdir('qa', { recursive: true });
-const output = await build({
-  configFile: false,
-  publicDir: false,
-  logLevel: 'error',
-  build: {
-    lib: { entry: resolve('scripts/ice-clients.js'), formats: ['iife'], name: 'Ice' },
-    minify: false,
-    write: false,
-    target: 'es2022',
-  },
-});
-const codeJS = [output]
-  .flat()
-  .flatMap((x) => x.output)
-  .find((x) => x.type === 'chunk' && x.isEntry).code;
 const b = await chromium.launch({
   channel: process.env.BALTYM_CHROME,
   headless: true,
@@ -195,39 +179,8 @@ try {
   await action(guest, 'mic');
   await audio(third, 2);
   console.log('Late join during a drive, audio, chat brake, park OK');
-  thin = await b.newPage();
-  thin.on('pageerror', (e) => {
-    errors.push(e.message);
-    console.log('CLIENT', e.message);
-  });
-  await setupVoice(thin);
-  await thin.route('**/test-ice.html', (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: '<!doctype html><html lang="ru"><body><button>Подключить тест</button></body></html>',
-    })
-  );
-  await thin.goto(new URL('test-ice.html', url).href);
-  await thin.locator('button').click();
-  await thin.addScriptTag({ content: codeJS });
-  for (let i = 3; i < count; i += 4) {
-    const n = Math.min(count - i, 4);
-    await thin.evaluate(([key, index, howMany]) => Ice.join(key, index, howMany), [code, i, n]);
-    await thin.waitForFunction((n) => Ice.report().filter((v) => v.live || v.error).length >= n, i + n - 3, {
-      timeout: 27500,
-    });
-    assert.deepEqual(
-      await thin.evaluate(() =>
-        Ice.report()
-          .filter((c) => c.error)
-          .map((c) => c.error)
-      ),
-      []
-    );
-    await size(host, i + n);
-    if (!quick) await thin.waitForTimeout(1050);
-  }
+  thin = await icePage(b, url, errors);
+  await fillSeats(thin, code, count, (n) => size(host, n));
   await Promise.all(games.map((p) => size(p, count)));
   await thin.waitForFunction(
     (n) => Ice.report().every((c) => c.received === n - 1 && c.roster === n),
@@ -305,6 +258,24 @@ try {
     [slot, count]
   );
   console.log('Host moderation, live replacement and fresh slot OK');
+  await action(host, 'exit');
+  await action(host, 'meet-signal');
+  await Promise.all(
+    games.map((p) => p.waitForFunction(() => document.getElementById('goLights')?.dataset.step === '2'))
+  );
+  await shot(host, 'red');
+  await Promise.all(
+    games.map((p) => p.waitForFunction(() => document.getElementById('goLights')?.dataset.step === '5'))
+  );
+  await shot(host, 'green');
+  assert.ok(
+    await thin.evaluate(() =>
+      Ice.report()
+        .filter((c) => c.live)
+        .every((c) => c.signal === 5 && c.metres === 0)
+    )
+  );
+  console.log('Starter signal confirmed with ' + count + ' parked drivers');
   await thin.evaluate(() => Ice.start());
   await Promise.all(games.map((p) => drive(p, true)));
   await host.waitForFunction(() => +document.querySelector('#kmh').textContent >= 36);

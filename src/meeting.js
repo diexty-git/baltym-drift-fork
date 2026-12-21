@@ -6,6 +6,7 @@ import { sanitizeTalk, PUBLIC_CODE, CHAT_LIMIT } from './meetnet.js';
 import { VenueMap, radarHTML } from './meeting-map.js';
 import { roomCode, CODE } from './netcode.js';
 import { CARS, PAINT } from './specs.js';
+import { Departure, LIGHT_DELAY } from './departure.js';
 import './meeting.css';
 
 const $ = (id) => document.getElementById(id);
@@ -42,13 +43,18 @@ export class Meeting {
     }
   }
   reset() {
+    this.signal = new Departure();
     this.log = [];
     this.silent = new Set();
+    this.quietNames = new Set();
     this.unread = 0;
     this.lastSent = -Infinity;
     this.focus = null;
     this.map = null;
     this.nextPaint = 0;
+  }
+  muted(p) {
+    return !p || this.silent.has(p.voicePeer) || this.quietNames.has(p.name);
   }
   invite(code) {
     if (!CODE.test(code)) return this.open();
@@ -104,7 +110,7 @@ export class Meeting {
          this.theme
        )}</div>
        ${action('meet-public', 'На общий лёд', 'users')}
-       <p class="helpText">Первая машина открывает площадку и задаёт время суток. Другим игрокам видны твой ник и машина.</p>
+       <p class="helpText">Первый пилот задаёт время суток. При смене ведущего группа вернётся на стоянку. Всем видны твой ник и машина.</p>
        <div class="meetChoice">${action('meet-private', 'С друзьями', 'share', 'secondary')}${action('meet-solo', 'Один', 'player', 'secondary')}</div>
        <form id="roomForm" class="meetByCode">
          <label><input id="roomCode" aria-label="Код комнаты" placeholder="Код друга" maxlength="6" autocomplete="off" autocapitalize="characters"></label>
@@ -141,15 +147,25 @@ export class Meeting {
     }
     if (!id.startsWith('meet-')) return false;
     if (!n.meet || !n.ready) return true;
-    if (id === 'meet-chat') this.chat();
+    if (id === 'meet-signal') {
+      if (!n.isHost) return true;
+      if (n.roster.length < 2) return n.h.toast('Для старта нужны ещё участники');
+      const now = performance.now();
+      if (!this.signal.arm(now))
+        return n.h.toast('До следующего сигнала ' + Math.ceil((this.signal.next - now) / 1000) + ' с');
+      n.broadcast({ op: 'lights', deadline: Date.now() + LIGHT_DELAY });
+      n.resume();
+    } else if (id === 'meet-chat') this.chat();
     else if (id === 'meet-scale') this.map?.setScale(+value);
     else if (id === 'meet-list') this.people();
     else if (id === 'meet-fast' && phrases[+value]) this.post(phrases[+value]);
     else if (id === 'meet-mute') {
       const q = n.roster.find((x) => x.slot === +value);
       if (!q || q.slot === n.slot) return true;
-      if (this.silent.has(q.voicePeer)) this.silent.delete(q.voicePeer);
-      else this.silent.add(q.voicePeer);
+      if (this.muted(q)) {
+        this.silent.delete(q.voicePeer);
+        this.quietNames.delete(q.name);
+      } else this.silent.add(q.voicePeer);
       n.voice.play();
       this.refreshPeople();
     } else if (id === 'meet-find') {
@@ -178,9 +194,9 @@ export class Meeting {
      ${n.voice.markup()}
      <p class="helpText">Слышно всем на площадке. Микрофоны <b id="micCount">${n.roster.filter((q) => q.talk).length}</b> из ${VOICES}.</p>
      <div class="meetChoice">${action('music', 'Музыка', 'music', 'secondary')}${action('meet-park', 'На стоянку', 'reset', 'secondary')}</div>
-     ${action('continue-online', 'За руль', 'play')}
-     <button class="leaveBtn" data-action="leave">${n.isHost ? 'Закрыть встречу' : 'Покинуть встречу'}</button>
-     <p class="helpText">${n.isHost ? 'Ты ведущий. Держи игру открытой, пока друзья на льду.' : 'Выход сохранит очки и повтор. Другие пилоты останутся на льду.'}</p>
+     <div class="meetChoice">${n.isHost ? action('meet-signal', 'Сигнал старта', 'flag', 'secondary') : ''}${action('continue-online', 'За руль', 'play')}</div>
+     <button class="leaveBtn" data-action="leave">${n.isHost && !n.common ? 'Закрыть встречу' : 'Покинуть встречу'}</button>
+     <p class="helpText">${n.isHost ? (n.common ? 'Ты ведущий. При выходе остальные пилоты попробуют собраться у нового ведущего.' : 'Ты ведущий. Держи игру открытой, пока друзья на льду.') : 'Выход сохранит очки и повтор. Другие пилоты останутся на льду.'}</p>
    `,
         'meetPause short',
         'continue-online'
@@ -229,7 +245,7 @@ export class Meeting {
     const n = this.net,
       p = n.roster.find((q) => q.slot === slot);
     const msg = sanitizeTalk(value);
-    if (!n.meet || !p || !msg || this.silent.has(p.voicePeer)) return;
+    if (!n.meet || !p || !msg || this.muted(p)) return;
     this.log.push({ mine: p.slot === n.slot, name: p.name, tag: p.slot + 1, msg });
     if (this.log.length > 60) this.log.shift();
     if (!$('chatLog')) this.unread = Math.min(99, this.unread + 1);
@@ -296,7 +312,7 @@ export class Meeting {
     el.innerHTML = n.roster
       .map((p) => {
         const mine = p.slot === n.slot,
-          muted = this.silent.has(p.voicePeer);
+          muted = this.muted(p);
         const color = '#' + PAINT[p.cfg.paint][1].toString(16).padStart(6, '0');
         const tag = String(p.slot + 1).padStart(2, '0');
         return `<div class="meetPerson ${p.slot === this.focus ? 'marked' : ''}"><button class="personTag" data-action="meet-find" data-value="${p.slot}" ${mine ? 'disabled' : ''}><i style="background:${color}">${tag}</i><span><b>${p.name}${mine ? ' · ты' : ''}</b><small>ВАЗ-${CARS[p.cfg.model].id}${p.slot === 0 ? ' · ведущий' : ''}</small></span>${!mine ? `<em id="range${p.slot}"></em>` : ''}${p.talk ? icon('mic') : ''}</button>${mine ? '' : `<button class="iconBtn" data-action="meet-mute" data-value="${p.slot}" aria-label="${muted ? 'Включить' : 'Выключить'} голос и чат" aria-pressed="${muted}">${icon(muted ? 'mute' : 'sound')}</button>${n.isHost ? `<button class="iconBtn" data-action="meet-kick" data-value="${p.slot}" aria-label="Исключить пилота">${icon('close')}</button>` : ''}`}</div>`;

@@ -118,7 +118,7 @@ export class RoomVoice {
     this.blocked = false;
     for (const [peer, { audio }] of this.incoming) {
       if (!audio) continue;
-      if (!this.listen || document.hidden || (this.net.meet && this.net.meeting.silent.has(peer))) {
+      if (!this.listen || document.hidden || (this.net.meet && this.net.meeting.muted(this.member(peer)))) {
         audio.pause();
         continue;
       }

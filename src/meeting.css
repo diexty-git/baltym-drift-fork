@@ -992,3 +992,61 @@
     gap: 4px;
   }
 }
+
+#goLights {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  top: var(--ht);
+  transform: translateX(-50%);
+  background: #061324de;
+  border: 1px solid #acdbfc69;
+  border-radius: 14px;
+  gap: 10px;
+  padding: 9px 13px;
+  display: flex;
+}
+#goLights i {
+  width: clamp(15px, 2.6vw, 21px);
+  height: clamp(15px, 2.6vw, 21px);
+  border-radius: 50%;
+  background: #425265;
+  box-shadow: inset 0 2px 3px #000a;
+}
+#goLights i.on {
+  background: #ff392b;
+  box-shadow:
+    0 0 10px #ff4016c2,
+    inset 0 2px 2px #ffdb92b5;
+}
+#goLights[data-step='5'] i {
+  background: #50ffc4;
+  box-shadow:
+    0 0 11px #2bf5abcc,
+    inset 0 2px 2px #d3fff3cc;
+}
+@media (max-width: 800px) and (orientation: landscape) {
+  #goLights {
+    left: 43%;
+    gap: 7px;
+    padding: 8px;
+  }
+  .meetPause .meetChoice .secondary {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 550px) and (orientation: portrait) {
+  #goLights {
+    top: calc(var(--ht) + 122px);
+  }
+}
+@media (max-width: 390px) {
+  .meetPause .meetChoice .icon {
+    display: none;
+  }
+  .meetPause .meetChoice button {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}

@@ -74,6 +74,47 @@ function tags(art) {
   return { text, number, finish: () => labels.finish(art.root) };
 }
 
+// All 20 lenses use one mesh. Change the per-vertex colour only when
+// the timed sequence advances. The covers and support plates stay static.
+function startingLights(art) {
+  const { plain, root } = art;
+  const face = new Batch(flat({ toneMapped: false }));
+  const lenses = [];
+  for (const x of [0, -13, 13, -51.4, 51.4]) {
+    const outside = Math.abs(x) > 25;
+    const y = outside ? 4.52 : 5.28,
+      z = GATE_Z + (outside ? 2 : 0) + 0.4;
+    if (x === 0) for (const s of [-1, 1]) plain.box(s * 1.24, 5.79, z - 0.22, 0.125, 0.72, 0.12, grey);
+    plain.box(x, y, z, 3.98, 1.02, 0.29, ink, null, 0.094);
+    plain.box(x, y + 0.53, z, 4.04, 0.084, 0.58, snow);
+    for (let k = 0; k < 4; k++) {
+      const u = x + 0.94 * (k - 1.5);
+      plain.pipe([u, y, z + 0.135], [u, y, z + 0.29], 0.414, 0x060d14, 18);
+      plain.pipe([u, y, z + 0.29], [u, y, z + 0.33], 0.378, grey, 18);
+      const start = face.p.length / 3;
+      face.pipe([u, y, z + 0.325], [u, y, z + 0.348], 0.334, ink, 20);
+      const inner = face.p.length / 3;
+      face.pipe([u, y, z + 0.347], [u, y, z + 0.366], 0.25, grey, 16);
+      lenses.push({ start, inner, end: face.p.length / 3, k });
+    }
+  }
+  const colour = face.finish(root).geometry.attributes.color;
+  let previous = -1;
+  root.userData.signal = (phase) => {
+    if (phase === previous) return;
+    previous = phase;
+    for (const { start, inner, end, k } of lenses) {
+      for (let i = start; i < end; i++) {
+        const hot = i >= inner;
+        if (k >= phase) colour.setXYZ(i, 0.019, 0.025, hot ? 0.06 : 0.034);
+        else if (phase === 5) colour.setXYZ(i, hot ? 0.31 : 0.003, 1, hot ? 0.6 : 0.28);
+        else colour.setXYZ(i, 1, hot ? 0.13 : 0.012, hot ? 0.04 : 0.001);
+      }
+    }
+    colour.needsUpdate = true;
+  };
+  root.userData.signal(0);
+}
 function decoratePit(art, signs) {
   const { plain, lit, shade, tires, flag, lamp } = art;
   // Tubular steel portal, broad centre gap and two open side entrances.
@@ -288,6 +329,7 @@ export function meetingGround(t, art, maps) {
   }
   markings(art, signs, maps);
   decoratePit(art, signs);
+  startingLights(art);
   signs.finish();
   return art.finish();
 }

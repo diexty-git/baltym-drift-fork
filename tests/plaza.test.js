@@ -371,3 +371,57 @@ test('an idle chat cannot replace a replay, a drifting friend keeps it recording
   for (let i = 0; i < 21000; i++) t.record(self, [other]);
   assert.equal(t.count, 100);
 });
+
+import { Departure, LIGHT_DELAY } from '../src/departure.js';
+test('start signal tolerates latency and wall clock offset without moving parked cars', () => {
+  const host = new Departure(),
+    peer = new Departure(),
+    stamp = 1_900_000_000_000;
+  assert.equal(host.phase(0), 0);
+  assert.ok(host.arm(900));
+  const offset = -72000,
+    lag = 215;
+  assert.ok(peer.receive(stamp + LIGHT_DELAY, offset, 3200 + lag, stamp - offset + lag));
+  assert.equal(peer.arm(3300), false);
+  for (const [dt, n] of [
+    [lag, 1],
+    [1260, 2],
+    [2300, 3],
+    [3320, 4],
+    [4250, 5],
+    [5850, 5],
+    [5900, 0],
+  ]) {
+    assert.equal(host.phase(900 + dt), n);
+    assert.equal(peer.phase(3200 + dt), n);
+  }
+  assert.equal(peer.receive(stamp + LIGHT_DELAY, offset, 33300, stamp - offset + 33000), false);
+  assert.equal(peer.receive('bad', 0, 33500, stamp), false);
+  assert.equal(peer.receive(stamp + 60000, 0, 33500, stamp), false);
+  assert.ok(peer.receive(stamp + LIGHT_DELAY, null, 33500, stamp));
+  assert.equal(peer.phase(33500 + LIGHT_DELAY), 5);
+});
+test('the start signal persists in a recorded departure, previous tapes still play', () => {
+  const car = venue().car,
+    t = new Tape(LOT_ID, 3, 'online', {}),
+    signal = new Departure();
+  signal.arm(0);
+  for (let i = 0; i < 120 * 7; i++) {
+    car.signal = signal.phase(i * STEP * 1000);
+    t.record(car, [], 125);
+  }
+  assert.equal(car.parked, true);
+  const packed = t.pack(),
+    restored = Tape.restore(packed, PLACES);
+  for (const [sec, phase] of [
+    [0.55, 1],
+    [2.45, 3],
+    [3.7, 4],
+    [4.55, 5],
+    [6.1, 0],
+  ]) {
+    assert.equal(restored.sample(sec).car.signal, phase);
+  }
+  delete packed.lights;
+  assert.equal(Tape.restore(packed, PLACES).sample(4.4).car.signal, 0);
+});

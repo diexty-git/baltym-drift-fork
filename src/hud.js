@@ -28,7 +28,7 @@ export class Hud {
       meet = t.arena && online;
     this.root.classList.toggle('isMeet', !!t.arena);
     this.root.classList.toggle('venueLive', !!meet);
-    this.lastRange = 0;
+    this.lampStep = this.lastRange = 0;
     this.root.hidden = false;
     this.view = -1;
     this.sweeping = false;
@@ -41,6 +41,7 @@ export class Hud {
       </div>
       <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', t.arena ? 'На стоянку' : 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
       ${t.arena ? `<button class="parkLook" id="parkLook" data-action="meet-look" aria-label="Обзор стоянки · O">${icon('orbit')}<span id="lookText">Обзор</span></button>` : ''}
+      ${meet ? '<div id="goLights" role="img" aria-label="Сигнал старта" hidden><i></i><i></i><i></i><i></i></div>' : ''}
       <div class="points">
         <div class="scoreLine"><span id="total">0</span><small>очк.</small><b id="combo">×1,0</b></div>
         ${
@@ -126,6 +127,14 @@ export class Hud {
       el.parkLook.hidden = !c.parked;
       setText(el.lookText, run.view === 7 ? 'К машине' : 'Обзор');
       if (el.meetAlert) {
+        const lamps = c.signal && c.parked && c.z > 94 && Math.abs(c.x) < 63 ? c.signal : 0;
+        if (this.lampStep !== lamps) {
+          this.lampStep = lamps;
+          el.goLights.dataset.step = lamps;
+          el.goLights.hidden = !lamps;
+          el.goLights.ariaLabel = lamps === 5 ? 'Старт' : 'До старта ' + (5 - lamps) + ' с';
+          for (let i = 0; i < 4; i++) el.goLights.children[i].classList.toggle('on', i < lamps);
+        }
         el.meetAlert.hidden = !run.unread;
         setText(el.meetAlert, run.unread || '');
       }

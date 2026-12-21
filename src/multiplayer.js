@@ -229,7 +229,45 @@ export class Multiplayer {
       talk: !!this.voice.stream,
     };
   }
-  async connect(isHost, code, meet = false, retried = false) {
+  get common() {
+    return this.meet && this.code === PUBLIC_CODE;
+  }
+  // The first visible guest tries to claim the common code. Each remaining
+  // pilot joins normally. If the candidate is unavailable, allow a single
+  // election retry. No microphones, chat history or invitations are replayed.
+  regroup() {
+    const order = Math.max(0, this.roster.findIndex((p) => p.slot === this.slot) - 1);
+    const carry = {
+      hops: [...this.hops, performance.now()],
+      daylight: this.rules.daylight,
+      listen: this.voice.listen,
+      quiet: this.roster.filter((p) => this.meeting.muted(p)).map((p) => p.name),
+    };
+    this.leave();
+    this.h.home();
+    this.active = true;
+    this.meet = true;
+    this.code = PUBLIC_CODE;
+    const epoch = this.epoch;
+    this.h.openDialog(
+      'online',
+      panel(
+        'Ведущий вышел',
+        '<div class="netWait"><i></i> Собираемся у нового ведущего…</div><p class="helpText">Очки сохранены. Выезд начнётся на стоянке с выключенным микрофоном.</p>' +
+          action('close', 'Выйти в меню', 'close', 'secondary'),
+        'short regroup'
+      )
+    );
+    this.retry = setTimeout(
+      () => {
+        if (this.epoch !== epoch) return;
+        if (document.hidden || navigator.onLine === false) return this.fail('closed');
+        this.connect(order === 0, PUBLIC_CODE, true, false, carry);
+      },
+      1100 + (order > 0 ? 750 + order * 175 : 0) + Math.random() * 160
+    );
+  }
+  async connect(isHost, code, meet = false, retried = false, carry = null) {
     if (navigator.onLine === false) {
       if (meet) return this.meeting.open('Без сети можно выехать на лёд одному.');
       this.open(
@@ -241,13 +279,21 @@ export class Multiplayer {
     this.leave();
     this.active = true;
     this.configuring = false;
+    this.regrouping = !!carry;
+    this.hops = carry?.hops || [];
+    if (carry) {
+      this.voice.listen = carry.listen;
+      this.meeting.quietNames = new Set(carry.quiet);
+    }
     this.isHost = isHost;
     this.code = code;
     this.meet = meet;
     this.relay = isHost && meet ? new MeetRelay() : null;
     this.slot = isHost ? 0 : -1;
     this.track = meet ? LOT_ID : this.p.track;
-    this.rules = meet ? { daylight: this.meeting.theme, lapLimit: 0 } : courseRules(this.p);
+    this.rules = meet
+      ? { daylight: carry?.daylight ?? this.meeting.theme, lapLimit: 0 }
+      : courseRules(this.p);
     this.raceNo = 0;
     this.roster = [];
     this.live = false;
@@ -290,7 +336,10 @@ export class Multiplayer {
       );
       this.retry = setTimeout(
         () => {
-          if (this.epoch === retryEpoch) this.connect(false, code, meet, true);
+          if (this.epoch === retryEpoch) {
+            const elect = meet && code === PUBLIC_CODE && !!carry;
+            this.connect(elect, code, meet, true, carry);
+          }
         },
         1300 + Math.random() * 550
       );
@@ -305,7 +354,7 @@ export class Multiplayer {
         if (epoch !== this.epoch) return;
         if (!this.ready) {
           if (isHost && meet && code === PUBLIC_CODE && error.type === 'unavailable-id') {
-            this.connect(false, code, true);
+            this.connect(false, code, true, retried, carry);
             return;
           }
           attemptFailed(error.type);
@@ -481,6 +530,9 @@ export class Multiplayer {
           if (time - lastUpdate < 28 || !this.relay.put(slot, msg.state, time)) return;
           lastUpdate = time;
           this.receiveState(slot, msg.state, time);
+          // Do not depend on requestAnimationFrame to relay other guests.
+          // A host can briefly switch apps to share an invitation.
+          if (document.hidden || time - this.lastBundle > 90) this.forwardFleet(time);
           return;
         }
         if (time - lastUpdate < 21 && !msg.state?.[18]) return;
@@ -504,6 +556,12 @@ export class Multiplayer {
     if (this.meet) {
       this.raceNo = 1;
       this.go(performance.now());
+      if (this.regrouping) {
+        this.regrouping = false;
+        this.h.toast(
+          this.isHost ? 'Ты новый ведущий · Микрофон выключен' : 'Снова на льду · Микрофон выключен'
+        );
+      }
     } else this.h.openDialog('lobby', this.lobby());
     if (!this.isHost) {
       this.ping();
@@ -549,6 +607,15 @@ export class Multiplayer {
     switch (msg.op) {
       case 'audio':
         this.voice.signal(msg.from, msg.signal);
+        break;
+      case 'lights':
+        if (this.live && this.meet)
+          this.meeting.signal.receive(
+            msg.deadline,
+            this.bestPing ? this.offset : null,
+            performance.now(),
+            Date.now()
+          );
         break;
       case 'talk':
         if (this.meet) this.meeting.deliver(msg.slot, msg.text);
@@ -790,6 +857,15 @@ export class Multiplayer {
     }
     return r;
   }
+  forwardFleet(now) {
+    if (!this.relay || !this.live || (this.lastBundle && now - this.lastBundle < 49)) return;
+    this.lastBundle = now;
+    for (const [slot, c] of this.connections) {
+      if (!c.open || c.dataChannel?.bufferedAmount > 32000) continue;
+      const rows = this.relay.frame(slot, now);
+      if (rows.length) send(c, { op: 'fleet', rows });
+    }
+  }
   publish(run, now, force = false) {
     if (this.meet) {
       if (!this.live) return;
@@ -803,14 +879,7 @@ export class Multiplayer {
         else if (!(this.hostConn?.dataChannel?.bufferedAmount > 32000))
           send(this.hostConn, { op: 'motion', state, race: 1 });
       }
-      if (this.isHost && (!this.lastBundle || now - this.lastBundle >= 49)) {
-        this.lastBundle = now;
-        for (const [slot, c] of this.connections) {
-          if (!c.open || c.dataChannel?.bufferedAmount > 32000) continue;
-          const rows = this.relay.frame(slot, now);
-          if (rows.length) send(c, { op: 'fleet', rows });
-        }
-      }
+      if (this.isHost) this.forwardFleet(now);
       return;
     }
     if (!this.live || (!force && now - this.lastSent < 48)) return;
@@ -887,6 +956,18 @@ export class Multiplayer {
     await this.copy(url);
   }
   fail(reason) {
+    this.hops = (this.hops || []).filter((t) => performance.now() - t < 60000);
+    if (
+      this.ready &&
+      this.live &&
+      this.common &&
+      !this.isHost &&
+      ['closed', 'failed', 'network'].includes(reason) &&
+      !document.hidden &&
+      navigator.onLine !== false &&
+      this.hops.length < 3
+    )
+      return this.regroup();
     const meet = this.meet || reason === 'meetFull' || reason === 'excluded';
     const code = this.isHost ? '' : this.code;
     this.leave();
@@ -898,6 +979,7 @@ export class Multiplayer {
     this.voice.close();
     this.meeting.reset();
     this.meet = false;
+    this.regrouping = false;
     this.bay = undefined;
     this.relay = null;
     this.wasParked = undefined;

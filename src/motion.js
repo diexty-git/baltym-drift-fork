@@ -62,6 +62,7 @@ export class PoseSmoother {
     const { before, view } = item;
     if ((before.x - car.x) ** 2 + (before.z - car.z) ** 2 > 4) return car;
     for (const key of fields) view[key] = interpolated(key, before[key], car[key] || 0, fraction);
+    view.signal = car.signal;
     return view;
   }
 }
@@ -102,6 +103,7 @@ export class Tape {
     this.mode = mode;
     this.drivers = [driver('self', own), ...foes.map(([id, cfg]) => driver(id, cfg))];
     this.dashboard = new Float32Array(slots * 3);
+    if (track === LOT_ID) this.lights = new Uint8Array(slots);
     this.count = 0;
     this.next = 0;
     this.step = 0;
@@ -119,7 +121,7 @@ export class Tape {
     // Keep the last moving sequence while people stay in chat. A friend
     // driving past is enough to keep recording from a parked car.
     if (this.track === LOT_ID) {
-      if (!car.parked || rivals.some((p) => p.speed > 0.45)) this.tail = 1.5 / STEP;
+      if (car.signal || !car.parked || rivals.some((p) => p.speed > 0.45)) this.tail = 1.5 / STEP;
       else if (!this.tail) return;
       else this.tail--;
     }
@@ -131,6 +133,7 @@ export class Tape {
     this.next = (n + 1) % slots;
     this.count = Math.min(slots, this.count + 1);
     writePose(this.drivers[0], n, car);
+    if (this.lights) this.lights[n] = car.signal || 0;
     this.dashboard[3 * n] = metres;
     this.dashboard[3 * n + 1] = motor?.phase ?? -1;
     this.dashboard[3 * n + 2] = motor?.age ?? 0;
@@ -154,6 +157,7 @@ export class Tape {
       const other = readPose(this.drivers[i], a, b, t - j);
       if (other) others.push(other);
     }
+    if (car) car.signal = this.lights?.[a] || 0;
     const d = this.dashboard;
     if (d && car) {
       const f = t - j;
@@ -178,6 +182,7 @@ export class Tape {
       mode: this.mode,
       count: this.count,
       next: this.next,
+      lights: this.lights?.slice(0, this.count),
       dashboard: this.dashboard?.slice(0, this.count * 3),
       drivers: this.drivers.map(({ id, cfg, data, present }) => ({
         id,
@@ -213,6 +218,8 @@ export class Tape {
     t.count = raw.count;
     t.next = raw.next;
     t.drivers = [];
+    if (raw.lights instanceof Uint8Array && raw.lights.length === t.count && raw.lights.every((k) => k <= 5))
+      t.lights = raw.lights;
     if (
       raw.dashboard instanceof Float32Array &&
       raw.dashboard.length === t.count * 3 &&

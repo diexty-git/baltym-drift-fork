@@ -56,6 +56,7 @@ export function report() {
     ).length,
     last: c.net.meeting.log.at(-1)?.msg,
     notice: c.notices.at(-1),
+    signal: c.net.meeting.signal.phase(performance.now()),
     metres: c.run?.metres || 0,
     points: c.run?.total || 0,
     x: c.run?.car.x,

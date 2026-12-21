@@ -362,7 +362,10 @@ export class World {
     this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show, dt, this);
     this.ice.light(state, this.driver);
     const snow = this.show ? null : this.route.userData.snow;
-    if (!this.show) this.route.userData.bend?.(dt, state, others, this.first);
+    if (!this.show) {
+      this.route.userData.bend?.(dt, state, others, this.first);
+      this.route.userData.signal?.(state.signal || 0);
+    }
     const arena = this.track?.arena,
       visible = this.visitors;
     this.detailBudget = 1;
