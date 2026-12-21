@@ -701,3 +701,20 @@
     font-size: 13px;
   }
 }
+
+#rank div span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#labels span {
+  max-width: min(170px, 38vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-aspect-ratio: 19/20) {
+  .hasTouch #rank div {
+    gap: 3px;
+    padding-inline: 5px;
+  }
+}

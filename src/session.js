@@ -69,7 +69,7 @@ export class Run {
     this.idle = 0;
   }
   recover() {
-    if (this.done) return;
+    if (!this.started || this.done) return;
     this.bank(0.5, true);
     this.resetCount++;
     this.distance = Math.max(0, this.bestProgress - 3);
@@ -77,7 +77,7 @@ export class Run {
     this.near = this.track.nearest(this.car.x, this.car.z);
     this.wrong = false;
     this.crashed = false;
-    if (this.started) this.time += 2;
+    this.time += 2;
     this.toast('Возврат на трассу', 'info');
   }
   step(input, assist = 2, rivals = [], dt = STEP) {
@@ -88,7 +88,7 @@ export class Run {
       t = this.track;
     this.time += dt;
     if (this.toasts[0]?.until < this.time) this.toasts.shift();
-    c.step(input, dt, assist, Math.max(0, Math.abs(this.near.offset) + 1.15 - t.half));
+    c.step(input, dt, assist);
     const n = t.nearest(c.x, c.z, this.near.index);
     const hit = c.bank(n, t.half, dt),
       delta = t.delta(n.s, this.near.s);

@@ -55,6 +55,7 @@ export class Car {
       rollV: 0,
       pitchV: 0,
       off: 0,
+      snowDepth: 0,
       impact: 0,
       reverseDelay: 0,
       frontSpin: 0,
@@ -64,7 +65,7 @@ export class Car {
     });
   }
   // steer in [-1,1], gas/brake/hand in [0,1]. Assist 0 = manual, 1 = sport, 2 = drift.
-  step(input, dt = STEP, assist = 2, snow = 0) {
+  step(input, dt = STEP, assist = 2, snow = this.snowDepth) {
     const c = this.spec,
       mass = c.mass,
       co = Math.cos(this.yaw),
@@ -230,22 +231,45 @@ export class Car {
     this.pitch += this.pitchV * dt;
   }
   bank(p, half, dt = STEP) {
-    const depth = Math.abs(p.offset) + 0.79 - half;
-    if (depth <= 0) return 0;
+    // Support point of a rounded rectangle against the bank normal. A tail
+    // sweep can hit a snow wall even when both axles are still on the ice.
     const dir = sign(p.offset),
-      vn = (this.vx * p.rx + this.vz * p.rz) * dir;
-    const kick = Math.max(0, depth * 15 + vn * 4.9) * dt;
-    this.vx -= p.rx * dir * kick;
-    this.vz -= p.rz * dir * kick;
-    if (vn > 2.8 && depth > 0.19) this.impact = Math.max(this.impact, clamp(vn / 9));
-    if (depth > 2.1) {
-      this.x -= p.rx * dir * (depth - 2.1);
-      this.z -= p.rz * dir * (depth - 2.1);
-      if (vn > 0) {
-        this.vx -= p.rx * dir * vn * 1.12;
-        this.vz -= p.rz * dir * vn * 1.12;
-        this.r *= 0.71;
-      }
+      nx = p.rx * dir,
+      nz = p.rz * dir;
+    const c = Math.cos(this.yaw),
+      s = Math.sin(this.yaw);
+    const longitudinal = nx * s - nz * c,
+      lateral = nx * c + nz * s;
+    const length = longitudinal > 0 ? 1.88 : 2.1;
+    const halfWidth = 0.68,
+      radius = 0.115;
+    const extent = abs(longitudinal) * length + abs(lateral) * halfWidth + radius;
+    const depth = abs(p.offset) + extent - half;
+    // Loose snow at the lip loads the tyres before the body hits the packed wall.
+    const axle = abs(longitudinal) * (longitudinal > 0 ? this.a : this.b);
+    this.snowDepth = Math.max(0, abs(p.offset) + axle + abs(lateral) * 0.79 + 0.38 - half);
+    if (depth <= 0) return 0;
+    // Blend the moment arm over a small angle to avoid sudden reversals when
+    // both bumpers touch together. The snow deforms and dissipates energy.
+    const arm =
+      length * clamp(longitudinal * 8, -1, 1) * lateral -
+      halfWidth * clamp(lateral * 8, -1, 1) * longitudinal;
+    const velocity = this.vx * nx + this.vz * nz;
+    const contactSpeed = velocity + arm * this.r;
+    const angular = ((arm * this.spec.mass) / this.spec.inertia) * 0.36;
+    const kick = (Math.max(0, depth * 21 + contactSpeed * 5.7) * dt) / (1 + arm * angular);
+    this.vx -= nx * kick;
+    this.vz -= nz * kick;
+    this.r = clamp(this.r - kick * angular, -3.4, 3.4);
+    if (contactSpeed > 2.8 && depth > 0.16) this.impact = Math.max(this.impact, clamp(contactSpeed / 9));
+    const limit = 1.47;
+    if (depth > limit) {
+      this.x -= nx * (depth - limit);
+      this.z -= nz * (depth - limit);
+      const outgoing = Math.max(0, velocity - kick);
+      this.vx -= nx * outgoing * 1.11;
+      this.vz -= nz * outgoing * 1.11;
+      if (outgoing > 0) this.r *= 0.75;
     }
     return depth;
   }

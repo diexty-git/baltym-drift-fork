@@ -308,15 +308,15 @@ export class World {
     this.first = false;
   }
   adapt(dt) {
-    if (dt > 0.18 || dt <= 0 || this.age < 1.2 || this.quality !== 'auto') return;
-    this.sampleTime += dt;
+    if (dt <= 0 || this.age < 1.2 || this.quality !== 'auto' || this.resScale <= 0.731) return;
+    this.sampleTime += Math.min(0.25, dt);
     this.frames++;
     if (this.sampleTime >= 2) {
       const fps = this.frames / this.sampleTime;
       this.lowFrames = fps < 38 ? this.lowFrames + 1 : 0;
       if (this.lowFrames >= 2) {
         if (this.auto > 0) this.auto--;
-        else if (this.resScale > 0.73) this.resScale -= 0.09;
+        else this.resScale = Math.max(0.73, this.resScale - 0.09);
         this.resize();
         this.lowFrames = 0;
       }

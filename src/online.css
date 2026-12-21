@@ -186,3 +186,75 @@
     gap: 9px;
   }
 }
+
+.roomSetup {
+  gap: 8px;
+  justify-content: flex-start;
+  font-size: 14px;
+  font-weight: 650;
+}
+.roomSetup button {
+  background: #cedef215;
+  border: 1px solid var(--hair);
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  gap: 7px;
+}
+.roomSetup button .icon {
+  color: var(--hot);
+  height: 16px;
+  width: 16px;
+}
+.roomSetup > span {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--gray);
+}
+.roomRow > span {
+  white-space: nowrap;
+}
+.roomRow > b {
+  min-width: 0;
+  flex-shrink: 1;
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  .lobby {
+    gap: 6px;
+    padding-block: 10px;
+  }
+  .lobby .codeBar {
+    padding: 1px 0;
+  }
+  .roomSetup button {
+    min-height: 32px;
+  }
+  .roomRow {
+    gap: 8px;
+  }
+}
+@media (max-width: 400px) {
+  .roomSetup {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .roomSetup button {
+    gap: 3px;
+    padding-inline: 5px;
+  }
+  .roomSetup button .icon {
+    width: 13px;
+    height: 13px;
+  }
+}
+@media (max-width: 350px) {
+  .roomSetup {
+    font-size: 12px;
+  }
+  .roomSetup > span {
+    display: none;
+  }
+  .roomRow {
+    gap: 8px;
+  }
+}

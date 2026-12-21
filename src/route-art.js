@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Batch, canvasMap, matte, flat } from './geometry.js';
 import { random, TAU, clamp } from './math.js';
 import { bankMaterial, drift } from './snowbank.js';
+import { servicePark } from './start-area.js';
 import { logo } from './livery.js';
 import { WEATHER } from './sky.js';
 
@@ -258,6 +259,7 @@ export function course(t, maps) {
       }
     }
   }
+  servicePark(t, art);
   // Starting gantry. Clear opening exceeds the usable route width.
   const gate = t.at(0),
     x = gate.x,

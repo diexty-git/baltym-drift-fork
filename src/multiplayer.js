@@ -124,6 +124,12 @@ export class Multiplayer {
       case 'exit':
         this.exitPrompt();
         break;
+      case 'lobby-course':
+        this.nextCourse();
+        break;
+      case 'lobby-car':
+        this.nextVehicle();
+        break;
       case 'continue-online':
         this.resume();
         break;
@@ -276,7 +282,7 @@ export class Multiplayer {
         const user = { slot, name: nickname(msg.name), cfg: cleanConfig(msg.cfg) };
         this.roster.push(user);
         this.roster.sort((a, b) => a.slot - b.slot);
-        send(conn, { op: 'seat', slot, track: this.track, roster: this.roster });
+        send(conn, { op: 'seat', slot, track: this.track, roster: this.roster, race: this.raceNo });
         this.broadcastRoster();
         this.refreshLobby();
         return;
@@ -288,6 +294,20 @@ export class Multiplayer {
       }
       if (msg.op === 'ping') {
         send(conn, { op: 'pong', stamp: msg.stamp, hostTime: Date.now() });
+        return;
+      }
+      if (
+        msg.op === 'car' &&
+        !this.live &&
+        msg.race === this.raceNo &&
+        msg.cfg &&
+        Number.isInteger(msg.cfg.model)
+      ) {
+        const user = this.roster.find((q) => q.slot === slot);
+        if (user) {
+          user.cfg = cleanConfig(msg.cfg);
+          this.broadcastRoster();
+        }
         return;
       }
       if (!this.live || msg.race !== this.raceNo) return;
@@ -334,6 +354,7 @@ export class Multiplayer {
       if (!roster || !validTrack(msg.track) || !roster.find((x) => x.slot === msg.slot) || msg.slot === 0)
         return this.fail('failed');
       this.slot = msg.slot;
+      this.raceNo = Number.isSafeInteger(msg.race) && msg.race >= 0 ? msg.race : 0;
       this.roster = roster;
       this.track = msg.track;
       this.enter();
@@ -341,15 +362,29 @@ export class Multiplayer {
     }
     if (!this.ready) return;
     switch (msg.op) {
+      case 'course': {
+        if (this.live || !validTrack(msg.track)) return;
+        this.track = msg.track;
+        this.finals.clear();
+        this.refreshLobby();
+        break;
+      }
       case 'list': {
         const r = validRoster(msg.roster);
         if (!r) return;
         for (const q of this.roster)
           if (!r.some((x) => x.slot === q.slot)) {
             this.drivers.delete(q.slot);
+            this.finals.delete(q.slot);
             this.h.remove('player' + q.slot);
           }
         this.roster = r;
+        const me = r.find((q) => q.slot === this.slot);
+        if (me && this.pendingCar === me.cfg.model) {
+          this.p.model = this.pendingCar;
+          this.pendingCar = null;
+          this.h.save();
+        }
         this.refreshLobby();
         break;
       }
@@ -410,6 +445,29 @@ export class Multiplayer {
     this.broadcast({ op: 'standings', race: this.raceNo, done: [...this.finished], live: this.live });
     this.refreshLobby();
   }
+  nextCourse() {
+    if (!this.isHost || this.live || !this.ready) return;
+    this.track = (this.track + 1) % TRACKS.length;
+    this.p.track = this.track;
+    this.h.save();
+    this.finals.clear();
+    this.broadcast({ op: 'course', track: this.track });
+    this.refreshLobby();
+  }
+  nextVehicle() {
+    if (this.live || !this.ready || this.pendingCar != null) return;
+    const model = (this.p.model + 1) % CARS.length;
+    if (this.isHost) {
+      this.p.model = model;
+      this.h.save();
+      this.roster[0] = this.assign(0);
+      this.broadcastRoster();
+    } else {
+      if (send(this.hostConn, { op: 'car', race: this.raceNo, cfg: cleanConfig(this.p.garage[model]) })) {
+        this.pendingCar = model;
+      }
+    }
+  }
   lobby() {
     const t = TRACKS[this.track],
       rows = [];
@@ -423,6 +481,18 @@ export class Multiplayer {
       rows.push('<div class="roomRow">' + row + '</div>');
     }
     const enable = this.isHost && this.roster.length >= 2 && !this.live;
+    const best = Math.max(...this.finals.values());
+    const leaders = this.roster.filter((p) => this.finals.get(p.slot) === best);
+    const next = this.isHost
+      ? 'Нажми на трассу или машину, чтобы сменить их.'
+      : 'Выбери машину. Заезд запустит ведущий.';
+    const hint = this.live
+      ? 'Ждём остальных на финише.'
+      : this.finals.size > 0
+        ? (leaders.length > 1 ? 'Ничья' : 'Победитель — ' + leaders[0]?.name) + ' · ' + number(best) + ' очк.'
+        : this.roster.length > 1
+          ? next
+          : 'Пригласи друзей. Для старта нужны хотя бы два пилота.';
     return panel(
       'Комната',
       `
@@ -430,9 +500,13 @@ export class Multiplayer {
        <button data-action="copy-code" aria-label="Скопировать код" class="bigCode">${this.code} ${icon('copy')}</button>
        <button class="textButton" data-action="invite">Пригласить ${icon('users')}</button>
       </div>
-      <div class="line"><b>${t.name}</b><span>${this.roster.length} / 4</span></div>
+      <div class="line roomSetup">
+        ${this.isHost && !this.live ? '<button data-action="lobby-course" aria-label="Сменить трассу">' + t.name + icon('next') + '</button>' : '<b>' + t.name + '</b>'}
+        <button data-action="lobby-car" aria-label="Сменить мою машину" ${this.live ? 'disabled' : ''}>ВАЗ-${CARS[this.p.model].id}${icon('next')}</button>
+        <span>${this.roster.length} / 4</span>
+      </div>
       <div class="drivers">${rows.join('')}</div>
-      <p class="helpText">${this.live ? 'Ждём остальных на финише.' : !this.isHost ? 'Ведущий запустит заезд для всех.' : enable ? 'Все стартуют одновременно. Касания машин отключены.' : 'Поделись ссылкой. Для старта нужен ещё хотя бы один пилот.'}</p>
+      <p class="helpText">${hint}</p>
       ${this.isHost ? action('launch', 'Старт', 'go').replace('<button ', '<button ' + (enable ? '' : 'disabled ')) : ''}
       <button class="leaveBtn" data-action="leave">${this.isHost ? 'Закрыть комнату' : 'Выйти из комнаты'}</button>`,
       'online lobby',
@@ -449,6 +523,7 @@ export class Multiplayer {
     this.go(performance.now() + 3200);
   }
   go(start) {
+    this.pendingCar = null;
     this.finished.clear();
     this.finals.clear();
     this.drivers.clear();
@@ -550,6 +625,7 @@ export class Multiplayer {
     this.peer?.destroy();
     this.peer = null;
     this.hostConn = null;
+    this.pendingCar = null;
     this.finished.clear();
     this.finals.clear();
     this.connections.clear();

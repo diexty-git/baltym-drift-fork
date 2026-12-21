@@ -40,6 +40,8 @@ export class Hud {
     this.nodes = Object.fromEntries([...this.root.querySelectorAll('[id]')].map((el) => [el.id, el]));
     this.map = new MiniMap(this.nodes.map, t);
     this.labelMap = new Map();
+    this.labelViewport = null;
+    this.scorePanel = this.root.querySelector('.points');
     this.lastDraw = -1;
     this.ranking = '';
     this.nodes.prompt.textContent =
@@ -82,6 +84,7 @@ export class Hud {
     setText(el.bonus, flash);
     el.bonus.hidden = !flash;
     el.raceHint.hidden = run.started || clock > 0;
+    this.scorePanel.hidden = !run.started;
     el.countdown.hidden = clock <= 0;
     if (clock > 0) setText(el.countdown, Math.ceil(clock));
     if (this.lastDraw < 0 || run.time - this.lastDraw > 1 / 28 || !run.started) {
@@ -98,7 +101,9 @@ export class Hud {
             const line = document.createElement('div');
             const strong = document.createElement('b');
             strong.textContent = number(p.score);
-            line.append(i + 1 + '. ' + p.name, strong);
+            const name = document.createElement('span');
+            name.textContent = i + 1 + '. ' + p.name;
+            line.append(name, strong);
             line.classList.toggle('mine', !!p.me);
             return line;
           })
@@ -112,6 +117,15 @@ export class Hud {
         el.remove();
         this.labelMap.delete(id);
       }
+    if (!others.length) return;
+    // Cache the occupied corners on resize. Keep names clear of the map and timing board.
+    if (this.labelViewport !== world.viewport) {
+      this.labelViewport = world.viewport;
+      this.occupied = [...this.root.querySelectorAll('.mapBox, .raceInfo, .hudTools')].map((el) =>
+        el.getBoundingClientRect()
+      );
+    }
+    const placed = [];
     for (const o of others) {
       let el = this.labelMap.get(o.id);
       if (!el) {
@@ -120,13 +134,25 @@ export class Hud {
         this.labelMap.set(o.id, el);
       }
       const screen = world.project(o);
-      if (!screen) {
+      const half = Math.min(86, 26 + 3.3 * (o.name?.length || 5));
+      const overlaps = (rect) =>
+        screen.x + half > rect.left &&
+        screen.x - half < rect.right &&
+        screen.y > rect.top &&
+        screen.y - 25 < rect.bottom;
+      if (!screen || this.occupied.some(overlaps)) {
         el.hidden = true;
         continue;
       }
       el.hidden = false;
       const self = world.driver.group.position;
       const gap = Math.round(Math.hypot(o.x - self.x, o.z - self.z));
+      for (let pass = 0; pass < 2; pass++) if (placed.some(overlaps)) screen.y -= 27;
+      if (screen.y < 27 || this.occupied.some(overlaps)) {
+        el.hidden = true;
+        continue;
+      }
+      placed.push({ left: screen.x - half, right: screen.x + half, top: screen.y - 25, bottom: screen.y });
       setText(el, (o.name || 'Пилот') + ' · ' + gap + ' м');
       el.style.transform =
         'translate(' + Math.round(screen.x) + 'px,' + Math.round(screen.y) + 'px) translate(-50%, -100%)';

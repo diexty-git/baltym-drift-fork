@@ -115,6 +115,27 @@ export function makeCockpit(body, rearMap) {
   mirror.scale.x = -1;
   mirror.position.set(-0.068, 1.274, -0.276);
   cab.add(mirror);
+  // Each fender mirror shows the matching half of the rear camera feed.
+  const edges = new Batch(new T.MeshBasicMaterial({ map: rearMap, side: T.DoubleSide }));
+  for (const side of [-1, 1]) {
+    const corner = (x, y) => [side * 0.917 + x * 0.982 + 0.002 * side, 0.998 + y, -0.494 + side * 0.189 * x];
+    const left = side < 0 ? 0.988 : 0.49,
+      right = side < 0 ? 0.51 : 0.012;
+    edges.quad(
+      corner(-0.076, -0.042),
+      corner(0.076, -0.042),
+      corner(0.076, 0.042),
+      corner(-0.076, 0.042),
+      0xffffff,
+      [
+        [left, 0.04],
+        [right, 0.04],
+        [right, 0.96],
+        [left, 0.96],
+      ]
+    );
+  }
+  edges.finish(cab);
   plastics.finish(cab);
   buttons.finish(cab);
   const steering = new T.Group();

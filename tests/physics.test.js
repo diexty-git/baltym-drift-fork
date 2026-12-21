@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Car, STEP } from '../src/physics.js';
-import { DEG, random } from '../src/math.js';
+import { DEG, random, clamp } from '../src/math.js';
 import { TRACKS } from '../src/tracks.js';
 import { Coach, Run } from '../src/session.js';
 
@@ -99,26 +99,53 @@ test('No points for reversing and no free lap on return to track', () => {
 });
 
 for (const track of TRACKS)
-  for (const lead of [false, true]) {
-    test(track.name + ': ' + (lead ? 'lead' : 'chase') + ' a tandem lap through every gate', () => {
-      const partner = new Coach(track, 1.15),
-        run = new Run(track, {}, 0, 'pair', lead);
-      if (lead) partner.reset(-17);
-      const driver = new Coach(track, 0);
-      driver.car = run.car;
-      for (let i = 0; i < 120 * 140 && !run.done; i++) {
-        if (i % 6 === 0) {
-          driver.near = run.near;
-          driver.plan(1);
-        }
-        partner.tandem(run);
-        run.step(driver, 2, [partner.car]);
-        assert.ok(Math.abs(run.near.offset) < track.half + 2);
+  for (const lead of [false, true])
+    for (const digital of [false, true])
+      for (const pace of [1, 1.055]) {
+        test([track.name, lead ? 'lead' : 'chase', digital ? 'buttons' : 'analog', pace].join(' · '), () => {
+          const partner = new Coach(track, 1.15),
+            run = new Run(track, {}, 0, 'pair', lead);
+          if (lead) partner.reset(-17);
+          const driver = new Coach(track, 0);
+          driver.car = run.car;
+          const error = { steer: 0, gas: 0, brake: 0 },
+            keys = {};
+          for (let i = 0; i < 120 * 140 && !run.done; i++) {
+            if (i % (digital ? 18 : 6) === 0) {
+              driver.near = run.near;
+              driver.plan(pace);
+              // Convert analog requests to held inputs for 150 ms, then release.
+              for (const k of Object.keys(error)) {
+                error[k] += driver[k];
+                keys[k] = clamp(Math.round(error[k]), k === 'steer' ? -1 : 0, 1);
+                error[k] -= keys[k];
+              }
+            }
+            partner.tandem(run);
+            run.step(digital ? keys : driver, 2, [partner.car]);
+            assert.ok(Math.abs(run.near.offset) < track.half + 2);
+          }
+          assert.ok(run.done);
+          assert.equal(run.check, track.gates);
+          assert.ok(run.maxAngle > 20 && run.driftTime > 5 && run.pairTime > 3);
+          assert.ok(run.score >= track.goals[0]);
+          assert.ok(run.reward >= 350);
+        });
       }
-      assert.ok(run.done);
-      assert.equal(run.check, track.gates);
-      assert.ok(run.maxAngle > 20 && run.driftTime > 5 && run.pairTime > 3);
-      assert.ok(run.score >= track.goals[0]);
-      assert.ok(run.reward >= 350);
-    });
+
+test('bank contact follows the bumper, damps impact and mirrors the yaw impulse', () => {
+  for (const side of [-1, 1]) {
+    const p = { rx: 1, rz: 0, offset: side * 8.6 };
+    const car = new Car();
+    assert.equal(car.bank(p, 10), 0);
+    car.yaw = -side * 35 * DEG;
+    car.vx = side * 6;
+    assert.ok(car.bank(p, 10) > 0.25);
+    assert.ok(Math.abs(car.vx) < 6);
+    assert.ok(car.r * side > 0);
+    assert.ok(car.snowDepth > 0);
+    assert.ok(car.impact > 0.4);
+    car.reset({ x: 0, z: 0, yaw: 0 });
+    assert.equal(car.snowDepth, 0);
   }
+});

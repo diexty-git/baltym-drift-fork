@@ -176,7 +176,7 @@ function start(mode = p.mode, id = p.track, slot = 0, startAt = 0) {
   sound.unlock();
 }
 function recover() {
-  if (!run || run.done || netStart > performance.now()) return;
+  if (!run?.started || run.done || netStart > performance.now()) return;
   run.recover();
   world.first = true;
   if (coach) coach.reset(run.distance + (run.lead ? -6 : 6), 3);

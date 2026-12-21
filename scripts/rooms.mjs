@@ -56,6 +56,9 @@ try {
   assert.equal(await join(4, code), false);
   await pages[4].close();
   const all = pages.slice(0, 4);
+  await pages[2].locator('[data-action=lobby-car]').click();
+  await Promise.all(all.map((p) => p.locator('.drivers').getByText('ВАЗ-2106').waitFor()));
+  console.log('Vehicle change received by all four peers');
   await host.locator('[data-action=launch]').click();
   await Promise.all(all.map((p) => p.locator('#countdown').waitFor({ state: 'attached' })));
   await host.waitForTimeout(1450);
@@ -87,6 +90,23 @@ try {
     await p.locator('.lobby').waitFor();
   }
   await host.waitForFunction(() => !document.querySelector('[data-action=launch]')?.disabled);
+  await host.locator('[data-action=lobby-course]').click();
+  await Promise.all(all.map((p) => p.locator('.roomSetup').getByText('Змейка').waitFor()));
+  await host.locator('[data-action=lobby-car]').click();
+  await Promise.all(
+    all.map((p) =>
+      p.waitForFunction(() => document.querySelector('.drivers').textContent.match(/2106/g)?.length === 2)
+    )
+  );
+  await host.locator('[data-action=launch]').click();
+  await Promise.all(all.map((p) => p.locator('.trackTop').getByText('Змейка').waitFor()));
+  console.log('Started second race with a new course and car in the same room');
+  for (const p of all) {
+    await p.locator('[data-action=exit]').click();
+    await p.locator('[data-action=lobby]').click();
+    await p.locator('.lobby').waitFor();
+  }
+  await host.waitForFunction(() => document.querySelector('[data-action=launch]')?.disabled === false);
   await pages[3].locator('.leaveBtn').click();
   await host.waitForFunction(() => document.querySelectorAll('.drivers b').length === 3);
   console.log('rejoin lobby, remove player OK');
