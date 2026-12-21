@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Batch, matte } from './geometry.js';
 import { random, mix } from './math.js';
 import { WiperMotor, BLADES, PARK, PANE, STROKE, SWEEP, PIVOT_Y } from './wiper.js';
+import { SCREEN, SIDE_GLASS } from './dimensions.js';
 import { WEATHER } from './sky.js';
 
 // RG stores the surface normal of each droplet, B the order in which it
@@ -93,7 +94,7 @@ const glass = `
     float distEdge=min(min(panel.y,1.-panel.y),min(panel.x,1.-panel.x)*1.5);
     float clean=0.,delay=9.,seam=0.,marks=0.;
     if(front>.5){
-      distEdge=min(min(q.y,${PANE}-q.y),.749-.105*panel.y-abs(q.x));
+      distEdge=min(min(q.y,${PANE}-q.y),mix(${SCREEN.half},${SCREEN.upper},panel.y)-abs(q.x));
       float a,b,ta,tb,sa,sb;
       float left=arc(q,${BLADES[0].join(',')},a,ta,sa);
       float right=arc(q,${BLADES[1].join(',')},b,tb,sb);
@@ -175,9 +176,9 @@ function blade(glassPlane, [x, from, to]) {
   arm.pipe([mid * 0.76, 0.018, -0.025], [mid, 0, -0.025], 0.0048, black, 6);
   arm.box(mid, 0, 0.001, to - from, 0.009, 0.01, black);
   for (const side of [-1, 1]) {
-    arm.pipe([mid, 0, -0.023], [mid + side * 0.178, 0, -0.01], 0.0045, iron, 6);
+    arm.pipe([mid, 0, -0.023], [mid + side * 0.147, 0, -0.01], 0.0045, iron, 6);
     for (const d of [-1, 1])
-      arm.pipe([mid + side * 0.178, 0, -0.01], [mid + side * 0.178 + d * 0.063, 0, -0.003], 0.003, black, 4);
+      arm.pipe([mid + side * 0.147, 0, -0.01], [mid + side * 0.147 + d * 0.076, 0, -0.003], 0.003, black, 4);
     arm.box(mid + side * 0.13, 0, -0.016, 0.013, 0.011, 0.01, 0x404957);
   }
   arm.box(mid, 0, -0.024, 0.042, 0.016, 0.015, black);
@@ -187,8 +188,8 @@ function blade(glassPlane, [x, from, to]) {
 }
 export function makeWindscreen(body, maps) {
   const plane = new T.Group();
-  plane.position.set(0, 0.847, -0.685);
-  plane.rotation.x = Math.atan2(0.517, 0.5);
+  plane.position.set(0, SCREEN.y, SCREEN.z);
+  plane.rotation.x = Math.atan2(SCREEN.run, SCREEN.rise);
   body.add(plane);
   const arms = BLADES.map((b) => blade(plane, b));
   const motor = new WiperMotor();
@@ -219,17 +220,20 @@ export function makeWindscreen(body, maps) {
       depthWrite: false,
     })
   );
-  const pt = (x, t) => [x, 0.847 + 0.5 * t + 0.002, -0.685 + 0.517 * t - 0.002];
+  const pt = (x, t) => [x, SCREEN.y + SCREEN.rise * t + 0.002, SCREEN.z + SCREEN.run * t - 0.002];
   const uv = (x, v) => [0.5 + x / 1.5, v];
-  layer.quad(pt(-0.749, 0), pt(0.749, 0), pt(0.644, 1), pt(-0.644, 1), 0xffffff, [
-    uv(-0.749, 0),
-    uv(0.749, 0),
-    uv(0.644, 1),
-    uv(-0.644, 1),
+  layer.quad(pt(-SCREEN.half, 0), pt(SCREEN.half, 0), pt(SCREEN.upper, 1), pt(-SCREEN.upper, 1), 0xffffff, [
+    uv(-SCREEN.half, 0),
+    uv(SCREEN.half, 0),
+    uv(SCREEN.upper, 1),
+    uv(-SCREEN.upper, 1),
   ]);
   for (const sign of [-1, 1]) {
-    const p = (h, z) => [(0.765 - (h - 0.85) * 0.229 + 0.015) * sign, h, z];
-    layer.quad(p(0.886, -0.601), p(0.886, 0.208), p(1.302, 0.213), p(1.302, -0.143), 0);
+    const p = (h, z) => [(0.762 - (h - 0.89) * 0.213 + 0.0025) * sign, h, z];
+    layer.face(
+      SIDE_GLASS.map(([y, z]) => p(y, z)),
+      0
+    );
   }
   const pane = layer.finish(body, { renderOrder: 17 });
   pane.layers.set(0);
@@ -274,7 +278,7 @@ export function makeWindscreen(body, maps) {
       }
       u.inside.value = +inside;
       high = inside && world.performance === 2;
-      pane.visible = inside || world.performance > 0;
+      pane.visible = inside || (!world.show && world.performance > 0);
       if (inside) {
         const lights = world.closeLamps;
         for (let i = 0; i < 3; i++) {

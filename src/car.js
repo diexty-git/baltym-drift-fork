@@ -3,10 +3,14 @@ import { Batch, matte, flat, canvasMap, sprite, plane, disposeGroup } from './ge
 import { PAINT, cleanConfig, vehicleSpec } from './specs.js';
 import { makeWindscreen } from './windscreen.js';
 import { makeCockpit } from './cockpit.js';
-import { winterCoat, lens } from './finish.js';
-import { castSun } from './sun-shadow.js';
+import { winterCoat, lens, headlights } from './finish.js';
+import { outline } from './silhouette.js';
+import { winterWheel } from './tyres.js';
 import { wheels } from './wheels.js';
-import { shell, cabin, lamps } from './body.js';
+import { shell } from './body.js';
+import { cabin } from './windows.js';
+import { lamps } from './fascia.js';
+import { AXLES, TRACK, dimensions, sprungPose } from './dimensions.js';
 import { decalAtlas } from './livery.js';
 import { receiveLamps, shafts } from './lights.js';
 import { WB } from './physics.js';
@@ -64,14 +68,16 @@ export function createVehicle(scene, config, maps, low = false) {
     spec = vehicleSpec(cfg),
     color = PAINT[cfg.paint][1];
   const env = maps.env;
+  const size = dimensions(cfg.model);
   const lampColor = cfg.lights === 1 ? 0xe0f7ff : 0xffc87a;
   const b = {
     paint: new Batch(reflections(env, color, 0.047, 83)),
     trim: new Batch(matte()),
     driver: new Batch(matte()),
     metal: new Batch(reflections(env, 0xffffff, 0.31, 43)),
+    size,
     glass: new Batch(
-      reflections(env, 0x19283b, 0.27, 111, { transparent: true, opacity: 0.85, depthWrite: true })
+      reflections(env, 0x19283b, 0.27, 111, { transparent: true, opacity: 0.785, depthWrite: true })
     ),
     decals: new Batch(
       matte({
@@ -92,6 +98,7 @@ export function createVehicle(scene, config, maps, low = false) {
     cfg,
   };
   const weathering = winterCoat(b, maps);
+  headlights(b.emissive.mat, b.classic, maps.ice);
   lens(b.brakes.mat);
   lens(b.reversing.mat);
   for (const batch of [b.paint, b.trim, b.metal, b.glass, b.decals]) receiveLamps(batch.mat, maps.ice);
@@ -99,40 +106,56 @@ export function createVehicle(scene, config, maps, low = false) {
   group.add(chassis);
   chassis.add(body);
   scene.add(group);
-  chassis.position.z = 1.128 - WB * (1 - spec.front);
+  chassis.position.z = -AXLES[0] - WB * (1 - spec.front);
   shell(b);
   cabin(b);
   lamps(b);
+  const detailed = new T.Group();
+  body.add(detailed);
+  const distant = outline(body, b);
   for (const batch of Object.values(b))
     if (batch instanceof Batch && batch !== b.driver) {
-      const mesh = batch.finish(body);
-      if ([b.paint, b.trim, b.glass, b.metal].includes(batch)) castSun(mesh);
+      batch.finish(detailed);
     }
-  const pilot = b.driver.finish(body);
+  const pilot = b.driver.finish(detailed);
   let cockpit = null;
   const windscreen = low ? null : makeWindscreen(body, maps);
-  const wheelState = wheels(chassis, cfg, 1.128, 1.296, b.trim.mat, low);
+  const wheelState = wheels(
+    chassis,
+    cfg,
+    low ? b.trim.mat : winterWheel(maps, cfg.wheels === 4),
+    low,
+    b.metal.mat
+  );
   const shadow = plane(chassis, maps.contact, 2.91, 5.37, 0.016, 0.92, 0x111727);
-  shadow.position.z = 0.099;
+  shadow.position.z = size.center;
   shadow.renderOrder = 1;
   const trail = plane(chassis, maps.contact, 3.2, 5.83, 0.012, 0.35, 0x1c2b42);
-  trail.position.z = 0.11;
+  trail.position.z = size.center;
   const bulbs = [],
     rearGlows = [];
   for (const s of [-1, 1]) {
-    const x = (b.classic ? 0.681 : 0.55) * s;
-    const light = sprite(body, maps.glow, [x, 0.65, -2.02], 1.03, lampColor, 0.62);
-    const streak = sprite(body, maps.glow, [x, 0.655, -2.03], 1.38, 0xffefc5, 0.46);
+    const [span, y, z] = size.lamp,
+      x = span * s;
+    const light = sprite(body, maps.glow, [x, y, z - 0.048], 1.03, lampColor, 0.62);
+    const streak = sprite(body, maps.glow, [x, y + 0.005, z - 0.057], 1.38, 0xffefc5, 0.46);
     streak.scale.y = 0.145;
     bulbs.push(light, streak);
     rearGlows.push(
-      sprite(body, maps.glow, [s * (b.wagon ? 0.69 : 0.58), 0.587, 2.222], 0.83, 0xff3314, 0.27)
+      sprite(
+        body,
+        maps.glow,
+        [s * size.tailLamp[0], size.tailLamp[1], size.tailLamp[2] + 0.04],
+        0.83,
+        0xff3314,
+        0.27
+      )
     );
   }
   for (const s of [-1, 1])
-    for (const z of [-1.128, 1.296]) {
+    for (const [i, z] of AXLES.entries()) {
       const footprint = plane(chassis, maps.contact, 0.61, 0.52, 0.021, 0.98, 0x030510);
-      footprint.position.set(0.769 * s, 0.021, z);
+      footprint.position.set(TRACK[i] * s, 0.021, z);
       footprint.renderOrder = 2;
     }
   group.name = 'ВАЗ-' + spec.id;
@@ -158,10 +181,26 @@ export function createVehicle(scene, config, maps, low = false) {
       b.glass.mat.visible = !inside;
       group.position.set(s.x, 0, s.z);
       group.rotation.y = -s.yaw;
-      body.rotation.set(s.pitch, 0, s.roll);
-      body.position.y = -cfg.springs * 0.009;
-      wheelState(s);
-      between.copy(camera.position).sub(group.position).normalize();
+      const pose = sprungPose(s, cfg.springs);
+      body.rotation.set(pose.pitch, 0, pose.roll);
+      body.position.y = pose.y;
+      between.copy(camera.position).sub(group.position);
+      if (low) {
+        const distance = between.lengthSq();
+        const limit = world?.performance === 0 ? 20 : 32;
+        // Telephoto replays can resolve details at a much greater distance.
+        // Hysteresis keeps a fluctuating gap from swapping meshes every frame.
+        const focal = (world?.px || 0) * 0.5 * camera.projectionMatrix.elements[5];
+        const threshold = world?.performance === 0 ? 59 : 36;
+        const cutoff = Math.max(limit, focal / threshold);
+        const near = distance < (detailed.visible ? cutoff * 1.085 : cutoff) ** 2;
+        if (near !== detailed.visible) {
+          detailed.visible = near;
+          distant(!near);
+        }
+      }
+      wheelState(s, detailed.visible && !inside);
+      between.normalize();
       const c = Math.cos(s.yaw),
         a = Math.sin(s.yaw),
         view = between.x * a - between.z * c;
@@ -169,15 +208,18 @@ export function createVehicle(scene, config, maps, low = false) {
       b.brakes.mat.color.set(braking > 0.19 ? 0xff4931 : 0xdc160d);
       b.reversing.mat.color.set(s.gear < 0 ? 0xfff9db : 0x8b9a9f);
       const twilight = maps.ice.dusk.value;
-      for (const l of bulbs) l.material.opacity = (0.62 + twilight * 0.36) * clamp(view * 1.7);
-      beams.visible = !inside;
+      for (const l of bulbs)
+        l.material.opacity =
+          (l === bulbs[1] || l === bulbs[3] ? 0.145 + twilight * 0.46 : 0.27 + twilight * 0.54) *
+          clamp(view * 1.57);
+      beams.visible = !inside && (!world?.show || twilight > 0.22);
       trail.material.opacity = 0.36 - 0.18 * twilight;
       for (const l of rearGlows)
         l.material.opacity = (0.2 + twilight * 0.17 + 0.59 * braking) * clamp(-view * 2);
       const x = sun.x * c + sun.z * a,
         z = -sun.x * a + sun.z * c;
       trail.position.x = -x * 0.51;
-      trail.position.z = 0.09 - z * 0.51;
+      trail.position.z = size.center - z * 0.51;
       trail.scale.x = 1 + 0.25 * Math.abs(x);
       trail.scale.y = 1 + 0.15 * Math.abs(z);
     },

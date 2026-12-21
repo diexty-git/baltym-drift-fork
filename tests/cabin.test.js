@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
+import { SCREEN } from '../src/dimensions.js';
 import { WiperMotor, PANE, BLADES, PIVOT_Y, PARK, SWEEP, STROKE } from '../src/wiper.js';
 import { readGamepad, padConfig, assignBinding } from '../src/pad-input.js';
 import { newProfile, readProfile, saveProfile } from '../src/profile.js';
@@ -40,7 +41,7 @@ test('Swept sectors cover the driver sightline, leave a snow bank and fit the sl
         const t = PARK + (SWEEP * i) / 128,
           y = PIVOT_Y + r * Math.sin(t);
         assert.ok(y >= 0 && y < PANE);
-        assert.ok(Math.abs(x + Math.cos(t) * r) < 0.75 - (0.105 * y) / PANE);
+        assert.ok(Math.abs(x + Math.cos(t) * r) < SCREEN.half - ((SCREEN.half - SCREEN.upper) * y) / PANE);
       }
   }
 });

@@ -25,6 +25,7 @@ export const newProfile = () => ({
   lead: false,
   garage: CARS.map((car, model) => ({ ...DEFAULT_CONFIG, paint: car.color, number: car.number, model })),
   owned: [],
+  customLooks: {},
   records: {},
   laps: 0,
   settings: {
@@ -61,6 +62,13 @@ export function readProfile(store) {
       laps: int(data.laps, 9999999),
     };
     p.garage = p.garage.map((cfg, i) => cleanConfig({ ...cfg, ...data.garage?.[i], model: i }));
+    for (const [idx] of CARS.entries()) {
+      const prev = data.customLooks?.[idx];
+      if (prev && typeof prev === 'object') {
+        const cfg = cleanConfig(prev);
+        p.customLooks[idx] = Object.fromEntries(Object.keys(classicParts).map((key) => [key, cfg[key]]));
+      }
+    }
     p.owned = Array.isArray(data.owned)
       ? data.owned.filter((v) => typeof v === 'string' && v.length < 16)
       : [];
@@ -144,4 +152,33 @@ export function reward(p, run) {
     };
   }
   return gain;
+}
+
+// The showroom only swaps the four visible parts. Keep each car's paint,
+// race number, upgrades and previous custom build independent.
+const classicParts = { vinyl: 2, wheels: 4, wing: 1, lights: 0 };
+export function isClassic(cfg) {
+  return Object.keys(classicParts).every((key) => cfg[key] === classicParts[key]);
+}
+export function displayBuild(p, model, classic) {
+  const cfg = p.garage[model];
+  if (classic) return { ...cfg, ...classicParts };
+  if (!isClassic(cfg)) return { ...cfg };
+  const previous = cleanConfig(p.customLooks?.[model]);
+  const custom = { ...cfg };
+  for (const key of Object.keys(classicParts)) {
+    const v = previous[key];
+    custom[key] = stylePrice(p, key, v) === 0 ? v : DEFAULT_CONFIG[key];
+  }
+  return custom;
+}
+export function applyBuild(p, model, classic) {
+  const cfg = p.garage[model];
+  const look = displayBuild(p, model, classic);
+  if (classic && !isClassic(cfg)) {
+    p.customLooks ??= {};
+    p.customLooks[model] = Object.fromEntries(Object.keys(classicParts).map((key) => [key, cfg[key]]));
+  }
+  Object.assign(cfg, look);
+  p.model = model;
 }

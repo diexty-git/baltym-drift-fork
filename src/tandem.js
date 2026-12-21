@@ -12,9 +12,9 @@ const tuning = {
   span: 4.34,
   turn: 1.35,
   bias: 0.72,
-  offset: 1,
+  offset: 1.3,
   mirror: 0.94,
-  match: 0.6,
+  match: 0.585,
   fast: 0.72,
   slow: 0.19,
 };
@@ -46,8 +46,14 @@ export function pacePartner(bot, run, dt) {
   const playerAccel = clamp(p.ax * Math.cos(p.beta) - p.ay * Math.sin(p.beta), -5, 3.45);
   // Don't copy a hard lift from the player when they are already too close.
   const weight = chasing ? 1 : 1 - smooth(0.1, 1.7, delta) * smooth(0.4, 3.2, -playerAccel);
+  // Match the harder drive out of a turn on double studs. Keep the
+  // lighter feed-forward term on the starter tyres.
+  const grip = chasing ? smooth(0.674, 0.772, p.spec.mu) : 0;
   const acceleration = clamp(
-    weight * 0.85 * playerAccel + 1.48 * delta + 2.55 * dv + (chasing ? tuning.fast : tuning.slow),
+    weight * 0.85 * playerAccel +
+      1.48 * delta +
+      2.55 * dv +
+      (chasing ? mix(tuning.fast, 0.82, grip) : tuning.slow),
     -6,
     4
   );
@@ -60,7 +66,6 @@ export function pacePartner(bot, run, dt) {
   const previousSteer = bot.steer;
   // Faster studs allow a higher corner speed. Without this margin a
   // fully upgraded leader pulls away from the coach on successive bends.
-  const grip = chasing ? smooth(0.674, 0.772, p.spec.mu) : 0;
   bot.plan(clamp(1.072 + 0.11 * grip + 0.024 * delta, 0.92, 1.32));
   const travel = c.yaw - c.beta;
   const look = clamp(v * 1.3, 9, 30);

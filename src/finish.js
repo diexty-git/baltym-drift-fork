@@ -122,3 +122,41 @@ export function lens(material) {
       );
   };
 }
+
+// A warm parabolic reflector, fluted face and moulded corner markers. All
+// lenses stay in one draw call. Derivatives fade the flutes at race distance.
+export function headlights(material, six, ice) {
+  material.customProgramCacheKey = () => (six ? 'baltym-twins' : 'baltym-rect');
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.dusk = ice.dusk;
+    shader.vertexShader =
+      'varying vec2 lightUV;\n' +
+      shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nlightUV=uv;');
+    shader.fragmentShader =
+      'varying vec2 lightUV;uniform float dusk;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+     vec2 p=lightUV-.5;
+     float marker=1.-smoothstep(.32,.6,diffuseColor.g);
+     float twin=${six ? '1.' : '0.'};
+     float roundLens=max(twin,step(.96,diffuseColor.r)*step(.35,diffuseColor.g)*(1.-step(.16,diffuseColor.b)));
+     vec2 q=p*vec2(mix(1.57,1.,roundLens),1.);
+     float rim=mix(max(abs(p.x),abs(p.y)),length(p),roundLens*(1.-marker));
+     float bulb=exp(-31.*dot(q,q));
+     vec2 grid=lightUV*mix(vec2(mix(19.,12.,roundLens),5.),vec2(8.,13.),marker);
+     vec2 aa=clamp(1.-fwidth(grid),0.,1.);
+     vec2 rib=cos(grid*6.283185)*aa;
+     float reflector=smoothstep(.18,.41,length(q))*(1.-smoothstep(.38,.52,length(q)));
+     float plate=.29+.28*reflector+.10*rib.x+.06*rib.y+.16*step(.02,-p.y);
+     plate+=.42*(1.-smoothstep(.015,.053,abs(p.y+.204)))*smoothstep(.01,.4,abs(q.x));
+     float beam=.33+.2*dusk+1.34*bulb;
+     float seam=1.-smoothstep(.437,.518,rim);
+     vec3 lamp=diffuseColor.rgb*(plate+.49*beam)*(.39+.61*seam)+vec3(.95,.83,.57)*bulb;
+     vec3 blinker=diffuseColor.rgb*(.75+.22*rib.x+.11*rib.y+.39*bulb)*(.33+.67*seam);
+     outgoingLight=mix(lamp,blinker,marker)+vec3(.15,.17,.2)*smoothstep(.24,.49,p.y)*seam;
+     #include <opaque_fragment>
+  `
+      );
+  };
+}

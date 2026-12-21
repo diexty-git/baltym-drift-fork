@@ -1,12 +1,14 @@
 import { TAU, clamp } from './math.js';
 
+import { SCREEN } from './dimensions.js';
+
 // Widths and radii in metres on the actual sloped windscreen. The blade
 // geometry and the swept arcs in the shader use these same dimensions.
-export const PANE = Math.hypot(0.5, 0.517);
+export const PANE = Math.hypot(SCREEN.rise, SCREEN.run);
 export const PIVOT_Y = 0.025;
 export const BLADES = [
-  [-0.448, 0.102, 0.625],
-  [0.094, 0.092, 0.614],
+  [-0.442, 0.082, 0.54],
+  [0.109, 0.076, 0.544],
 ];
 export const PARK = 0.054,
   SWEEP = 1.828,

@@ -1,6 +1,5 @@
-import { canvasMap, starPoints } from './geometry.js';
+import { canvasMap } from './geometry.js';
 import { random } from './math.js';
-import { PAINT } from './specs.js';
 
 const white = '#fff9e8',
   ink = '#101a28',
@@ -77,12 +76,12 @@ export function decalAtlas(config, reduced = false) {
         poly(g, accent, [1050, 309], [1488, -3], [1545, -3], [1097, 309]);
         poly(g, light ? white : '#ff9b26', [1124, 310], [1575, -8], [1631, -8], [1176, 310]);
         poly(g, accent, [1198, 310], [1434, 147], [1388, 239], [1306, 310]);
-        label('URAL', 1738, 64, 87, white, 312);
-        label('ICE SERIES', 1896, 118, 22, white, 154);
-        label('БАЛТЫМ', 1102, 331, 30, white, 266);
-        label('DRIFT', 1335, 329, 31, '#ffb52d', 160);
-        logo(g, 35, 79, 0.71, accent);
-        label('RACING', 80, 128, 21, accent, 91);
+        label('URAL', 1588, 64, 67, white, 228);
+        label('ICE SERIES', 1616, 113, 21, white, 132);
+        label('БАЛТЫМ', 1044, 314, 28, white, 266);
+        label('DRIFT', 1240, 314, 28, '#ffb52d', 160);
+        logo(g, 148, 82, 0.61, accent);
+        label('RACING', 183, 125, 19, accent, 82);
       } else if (config.vinyl === 1) {
         poly(g, ink, [0, 157], [2048, 123], [2048, 225], [0, 258]);
         for (const y of [0, 111])
@@ -117,7 +116,7 @@ export function decalAtlas(config, reduced = false) {
         g.fillStyle = accent;
         g.fillRect(519, 139, 104, 3);
         label('LADA', 394, 60, 32, accent, 120);
-        label('URAL    •    66', 609, 335, 22, white, 172);
+        label('URAL    •    66', 646, 314, 22, white, 172);
       }
       // Weathering is concentrated below the rubbing strip.
       const rng = random(300 + side);
@@ -156,10 +155,22 @@ export function decalAtlas(config, reduced = false) {
     lettering(g, 'ICE', 1334, 972, 102, '#ff5b34', 235, true);
     lettering(g, 'SERIES', 1720, 972, 102, white, 493, true);
     lettering(g, num, 147, 982, 117, '#fff2a8', 203, true);
+    // Typography and enamel badge beside the side-window number.
+    g.fillStyle = '#14181f';
+    g.fillRect(262, 901, 208, 48);
+    lettering(g, ['ЖИГУЛИ  2105', 'LADA  1600', 'ЛАДА  2104'][config.model], 365, 927, 32, '#d6d6ce', 194);
+    g.fillStyle = config.model === 1 ? '#90221f' : '#192232';
+    g.fillRect(477, 901, 88, 122);
+    g.strokeStyle = '#ece8dc';
+    g.lineWidth = 5;
     g.beginPath();
-    starPoints(g, 361, 962, 55, 5);
-    g.fillStyle = red;
-    g.fill();
+    g.moveTo(513, 922);
+    g.lineTo(513, 978);
+    g.lineTo(493, 989);
+    g.lineTo(547, 989);
+    g.lineTo(554, 973);
+    g.stroke();
+    poly(g, '#fbf8ed', [519, 919], [548, 955], [519, 967]);
   });
 }
 export function portion(x, y, w, h) {
@@ -171,7 +182,7 @@ export function portion(x, y, w, h) {
   ];
 }
 export function sideUV(side, z, y) {
-  let u = (z + 1.89) / 4.02;
+  let u = (z + 1.715) / 4.01;
   if (side > 0) u = 1 - u;
   return [
     Math.min(0.999, Math.max(0.001, u)),

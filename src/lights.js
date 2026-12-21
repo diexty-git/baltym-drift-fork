@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { dimensions } from './dimensions.js';
 import { clamp } from './math.js';
 
 // The beam origin follows the rendered chassis, including the model-specific
@@ -40,7 +41,7 @@ export function beamShadows(u) {
       const q = u.carLight.value[j],
         dx = q.x - lamp.x,
         dz = q.y - lamp.y;
-      const along = dx * lamp.z + dz * lamp.w - 2,
+      const along = dx * lamp.z + dz * lamp.w - 1.73 - 0.28 * (lamp.z * q.z + lamp.w * q.w),
         lateral = dz * lamp.z - dx * lamp.w;
       if (along <= 0.34 || along >= target.y || along > 20) continue;
       const dir = Math.abs(lamp.z * q.z + lamp.w * q.w);
@@ -67,7 +68,7 @@ vec3 lightSpill(vec3 p, vec3 n, float ground) {
     float s=dot(d,lamp.zw);
     float across=dot(d,vec2(-lamp.w,lamp.z));
     float x=abs(across);
-    float z=s-2.;
+    float z=s-1.73;
     if(z>0.){
       float reach=19.+13.*dusk+9.*(bulb.y-1.);
       float spread=.40+z*.163;
@@ -90,7 +91,7 @@ vec3 lightSpill(vec3 p, vec3 n, float ground) {
       vec3 tint=mix(vec3(1.,.705,.388),vec3(.515,.82,1.),bulb.x);
       power+=tint*bulb.y*(.26+.52*dusk)*cutoff*facing*(flood+near);
     } else if(s< -1.78 && s> -9. && x<4.){
-      float back=-s-2.17;
+      float back=-s-2.32;
       float stripe=abs(x-.605);
       float width=.41+max(0.,back)*.25;
       float tail=1.-smoothstep(.02,width*1.68,stripe);
@@ -139,7 +140,7 @@ export function receiveLamps(material, u) {
 // inside the geometry. The snow surface and the car itself cut off the beams.
 export function shafts(parent, cfg, u) {
   const g = new T.BufferGeometry();
-  const span = cfg.model === 1 ? 0.681 : 0.55;
+  const [span, y, z] = dimensions(cfg.model).lamp;
   const p = [];
   for (const x of [-span, span])
     for (const [side, t] of [
@@ -165,7 +166,7 @@ export function shafts(parent, cfg, u) {
       varying vec4 state;
       void main(){
         float t=position.z;
-        vec3 root=(modelMatrix*vec4(position.x,.651,-2.025,1.)).xyz;
+        vec3 root=(modelMatrix*vec4(position.x,${y},${z - 0.043},1.)).xyz;
         vec3 ray=normalize(mat3(modelMatrix)*vec3(position.x*.08,-.073,-1.));
         vec3 view=normalize(cameraPosition-root);
         vec3 across=cross(ray,view);

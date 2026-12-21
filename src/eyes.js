@@ -1,5 +1,7 @@
 import { clamp, damp, smooth } from './math.js';
 
+import { sprungPose } from './dimensions.js';
+
 // The eye rides the sprung shell. The neck follows lateral load more slowly
 // than the chassis, and keeps part of the horizon stable in a transition.
 export class DriverView {
@@ -60,8 +62,7 @@ export class DriverView {
     const drift = smooth(2.3, 9, car.speed);
     const eyeMotion = opts.motion === false ? 0 : 1;
     const follow = (v, target, rate) => (first ? target : damp(v, target, rate, dt));
-    const tilt = clamp(car.roll, -0.092, 0.092),
-      pitch = clamp(car.pitch, -0.087, 0.087);
+    const { roll: tilt, pitch, y: height } = sprungPose(car, world.driver.cfg.springs);
     this.lean = follow(this.lean, tilt * eyeMotion, 7.8);
     this.surge = follow(this.surge, pitch * eyeMotion, 6.5);
     this.pan = follow(this.pan, this.lookX + 1.18 * (Number(this.right) - Number(this.left)), 13.1);
@@ -83,7 +84,7 @@ export class DriverView {
       (Math.sin(world.age * 31.5) + 0.52 * Math.sin(world.age * 42.6)) *
       (0.00048 * drift + 0.0022 * car.off + 0.012 * impact) *
       eyeMotion;
-    const h = yy * Math.cos(pitch) - z * Math.sin(pitch) - world.driver.cfg.springs * 0.009 + compression;
+    const h = yy * Math.cos(pitch) - z * Math.sin(pitch) + height + compression;
     cam.position.set(car.x + c * xx - s * zz, h, car.z + s * xx + c * zz);
     const vertical = -0.191 + 0.024 * seat + 0.04 * narrow + 0.72 * pitch - 0.17 * this.surge + this.peek;
     cam.lookAt(

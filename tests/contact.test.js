@@ -29,7 +29,7 @@ test('Rubbing side by side preserves momentum and forward speed', () => {
   assert.equal(collide(a, b), null);
 });
 test('A glancing bumper turns both cars. Separating cars do not get a second kick', () => {
-  const a = driver(0, 4.25, 0, -15),
+  const a = driver(0, 4.11, 0, -15),
     b = driver(0.87, 0, 0, -11);
   const before = kinetic(a) + kinetic(b);
   assert.equal(bodyGap(a, b), 0);
@@ -37,7 +37,7 @@ test('A glancing bumper turns both cars. Separating cars do not get a second kic
   assert.ok(clearance(a, b) > 0 && a.vz > -15 && b.vz < -11);
   assert.ok(Math.abs(a.r) > 0.1 && Math.abs(b.r) > 0.1);
   assert.ok(kinetic(a) + kinetic(b) < before);
-  const c = driver(0, 4.25, 0, -9),
+  const c = driver(0, 4.11, 0, -9),
     d = driver(0, 0, 0, -14);
   assert.equal(collide(c, d).closing, 0);
   assert.equal(c.vz, -9);

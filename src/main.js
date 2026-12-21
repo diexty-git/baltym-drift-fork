@@ -3,6 +3,8 @@ import './panels.css';
 import './hud.css';
 import './extras.css';
 import './cabin.css';
+import './showroom.css';
+import { Showroom, galleryHash } from './showroom.js';
 import { Statistics } from './stats.js';
 import { BoardPanel } from './stats-ui.js';
 import { World, CAMERAS } from './world.js';
@@ -123,6 +125,7 @@ function vibrate(ms) {
 }
 function changeScreen(next) {
   if (screen === 'replay' && next !== 'replay') replays.stop();
+  if (screen === 'inspect' && next !== 'inspect') world.inspection?.close();
   music.hide();
   $('toast').classList.remove('on');
   screen = next;
@@ -209,8 +212,35 @@ function closeDialog() {
   openDialog('', '');
   drawSetup();
 }
+function inspect(hash = '') {
+  if (!['garage', 'home'].includes(screen) || popup || network.active) return;
+  preview = null;
+  drag = null;
+  changeScreen('inspect');
+  worldDirty = true;
+  new Showroom(world, ui, p, hash);
+}
+function leaveShowroom(result) {
+  const showroom = world.inspection;
+  if (!result || !showroom) return;
+  if (galleryHash(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  changeScreen('garage');
+  if (result === 'save') {
+    save();
+    style = true;
+  }
+  drawSetup();
+  if (result === 'save') toast('ВАЗ-' + CARS[p.model].id + ' в гараже');
+}
 function startLinkedSession() {
-  if (screen !== 'home' || popup || network.active) return;
+  if (screen === 'inspect') {
+    if (galleryHash(location.hash)) return world.inspection.select(location.hash);
+    changeScreen('home');
+    drawSetup();
+  }
+  if (popup || network.active) return;
+  if (galleryHash(location.hash)) return inspect(location.hash);
+  if (screen !== 'home' && screen !== 'garage') return;
   if (location.hash === '#clips') gallery.handle('clips');
   else if (location.hash === '#stats') ranking.handle('stats');
   else if (location.hash === '#practice') start('practice', 1);
@@ -350,6 +380,8 @@ function dispatch(id, value) {
   if (screen === 'boot') return;
   if (id === 'mic' && (!network.active || !network.ready)) return;
   const n = Number(value);
+  if (screen === 'inspect') return leaveShowroom(world.inspection.act(id, n));
+  if (id === 'inspect') return inspect();
   if (music.handle(id) || gallery.handle(id, n)) return;
   if (id === 'replay' && replays.latest && ['home', 'result'].includes(screen)) {
     const origin = screen;
@@ -568,18 +600,34 @@ document.addEventListener('change', (e) => {
   }
 });
 let drag = null;
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!world?.inspection) return;
+    e.preventDefault();
+    world.inspection.scale(clamp(-e.deltaY * 0.0015, -0.31, 0.31));
+  },
+  { passive: false }
+);
 canvas.addEventListener('pointerdown', (e) => {
+  if (world?.inspection) {
+    world.inspection.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   if (popup || !['home', 'garage'].includes(screen)) return;
   drag = { x: e.clientX, id: e.pointerId, a: world.orbitTarget };
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (world?.inspection) return world.inspection.touch(e.pointerId, e.clientX, e.clientY);
   if (e.pointerId !== drag?.id) return;
   world.dragged = true;
   world.orbitTarget = drag.a + ((e.clientX - drag.x) / Math.min(innerHeight, innerWidth)) * 4.6;
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-  canvas.addEventListener(name, () => {
+  canvas.addEventListener(name, (e) => {
+    world?.inspection?.pointers.delete(e.pointerId);
     drag = null;
   });
 document.addEventListener('visibilitychange', () => {
@@ -691,6 +739,7 @@ function frame(now) {
       tick(dt, now);
       world.adapt(raw);
     } else if (screen === 'replay') replays.tick(dt, now, worldDirty, mutedByBlur);
+    else if (screen === 'inspect') world.render(dt);
     else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
     else if (worldDirty) world.render(0, run.car, coach ? [coach.car] : [], run.view ?? p.settings.camera);
     worldDirty = false;

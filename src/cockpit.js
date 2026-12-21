@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mirrorMount } from './dimensions.js';
 import { Batch, flat, canvasMap } from './geometry.js';
 import { clamp, damp, TAU } from './math.js';
 import { cluster } from './instruments.js';
@@ -149,10 +150,10 @@ function doorway(b, trim, side, classic) {
   b.pipe([side * 0.712, 0.876, 0.164], [side * 0.712, 0.927, 0.164], 0.006, steel, 7);
   b.pipe([side * 0.712, 0.909, 0.164], [side * 0.712, 0.929, 0.164], 0.01, black, 9);
   // Rounded A-pillar linings and rear door trim.
-  const p = (y, z, d = 0) => [side * (0.74 - (y - 0.854) * 0.229 + d), y, z];
-  b.quad(p(0.852, -0.667), p(0.852, -0.554), p(1.33, -0.065), p(1.33, -0.164), panel);
-  b.pipe(p(0.893, -0.592), p(1.307, -0.132), 0.015, black, 8);
-  b.pipe(p(0.897, -0.592), p(0.916, 0.297), 0.014, black, 8);
+  const p = (y, z, d = 0) => [side * (0.735 - (y - 0.89) * 0.213 + d), y, z];
+  b.quad(p(0.856, -0.716), p(0.856, -0.541), p(1.33, -0.181), p(1.33, -0.319), panel);
+  b.pipe(p(0.896, -0.545), p(1.307, -0.201), 0.015, black, 8);
+  b.pipe(p(0.897, -0.556), p(0.897, 0.315), 0.014, black, 8);
   b.box(side * 0.711, 0.65, 0.776, 0.062, 0.515, 0.96, panel, null, 0.022);
   b.box(side * 0.682, 0.858, 0.753, 0.046, 0.089, 0.912, leather, null, 0.008);
   trim.box(side * 0.651, 0.818, 0.748, 0.014, 0.031, 0.899, insert);
@@ -165,10 +166,10 @@ function doorway(b, trim, side, classic) {
   b.pipe([side * 0.553, 1.009, 0.307], [side * 0.553, 1.024, 0.307], 0.033, black, 14);
   b.pipe([side * 0.554, 1.271, 0.313], [side * 0.212, 1.095, 0.534], 0.036, leather, 12);
   // Cabin-side weather seals hide the painted exterior frame.
-  b.pipe([side * 0.727, 0.87, -0.642], [side * 0.629, 1.322, -0.151], 0.031, 0x171c24, 12, 0.023);
-  b.pipe([side * 0.731, 0.884, -0.614], [side * 0.628, 1.341, -0.121], 0.013, edge, 9);
-  b.pipe([side * 0.625, 1.296, -0.211], [side * 0.626, 1.298, 0.374], 0.042, leather, 10);
-  b.box(side * 0.684, 1.076, 0.254, 0.056, 0.443, 0.124, panel, [0, 0, 0.21 * side], 0.015);
+  b.pipe([side * 0.703, 0.879, -0.688], [side * 0.605, 1.321, -0.279], 0.031, 0x171c24, 12, 0.023);
+  b.pipe([side * 0.711, 0.884, -0.659], [side * 0.612, 1.329, -0.252], 0.013, edge, 9);
+  b.pipe([side * 0.625, 1.296, -0.309], [side * 0.626, 1.298, 0.374], 0.042, leather, 10);
+  b.box(side * 0.684, 1.076, 0.332, 0.056, 0.443, 0.124, panel, [0, 0, 0.21 * side], 0.015);
   b.box(side * 0.602, 1.265, 0.066, 0.042, 0.099, 0.301, 0x1a2025, null, 0.011);
   b.pipe([side * 0.584, 1.234, -0.016], [side * 0.584, 1.234, 0.138], 0.013, edge, 10);
   for (const z of [-0.016, 0.138])
@@ -214,7 +215,7 @@ function passenger(b) {
   b.box(x, 0.644, -0.05, 0.106, 0.034, 0.055, black, null, 0.012);
   b.pipe([x, 0.635, -0.046], [x, 0.666, -0.053], 0.029, 0xd84224, 16);
 }
-function mirrors(cab, b, maps) {
+function mirrors(cab, b, maps, classic) {
   const rearMap = maps.rear;
   const x = -0.077,
     y = 1.258,
@@ -238,14 +239,19 @@ function mirrors(cab, b, maps) {
     ]
   );
   for (const side of [-1, 1]) {
-    const corner = (a, h) => [side * 0.917 + a * 0.982 + 0.002 * side, 0.998 + h, -0.491 + side * 0.189 * a];
+    const m = mirrorMount(classic, side);
+    const corner = (a, h) => [
+      m.x - side * 0.008 + a * Math.cos(m.angle),
+      m.y + 0.001 + h,
+      m.z + 0.041 + h * 0.034 - a * Math.sin(m.angle),
+    ];
     const left = side < 0 ? 0.988 : 0.49,
       right = side < 0 ? 0.51 : 0.012;
     edges.quad(
-      corner(-0.073, -0.038),
-      corner(0.073, -0.038),
-      corner(0.073, 0.038),
-      corner(-0.073, 0.038),
+      corner(-0.059, -0.032),
+      corner(0.059, -0.032),
+      corner(0.059, 0.032),
+      corner(-0.059, 0.032),
       0xffffff,
       [
         [left, 0.06],
@@ -317,8 +323,10 @@ export function makeCockpit(body, maps, cfg) {
   dash(vinyl, insert, cfg);
   passenger(vinyl);
   for (const side of [-1, 1]) doorway(vinyl, insert, side, cfg.model === 1);
-  mirrors(cab, vinyl, maps);
-  vinyl.box(0, 1.34, 0.32, 1.306, 0.065, 0.98, 0x20242c);
+  mirrors(cab, vinyl, maps, cfg.model === 1);
+  vinyl.box(0, 1.337, 0.277, 1.306, 0.065, 1.105, 0x20242c);
+  vinyl.box(0, 1.314, -0.273, 1.256, 0.057, 0.058, leather, [-0.1, 0, 0], 0.014);
+  vinyl.pipe([-0.617, 1.283, -0.289], [0.617, 1.283, -0.289], 0.009, black, 8);
   for (const side of [-1, 1]) {
     vinyl.box(side * 0.352, 1.309, -0.083, 0.419, 0.026, 0.155, leather, [0.16, 0, 0], 0.011);
     vinyl.box(side * 0.352, 1.293, -0.117, 0.217, 0.006, 0.072, black);

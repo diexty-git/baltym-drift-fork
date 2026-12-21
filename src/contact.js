@@ -2,17 +2,22 @@ import { clamp } from './math.js';
 
 // Body dimensions include the bumper strips. The simulation origin is the
 // centre of mass, while the bumper midpoint depends on axle load distribution.
-const L = 2.135,
-  W = 0.845;
+const W = 0.845;
 function hull(car, dt = 0) {
   const yaw = car.yaw + (car.r || 0) * dt,
     s = Math.sin(yaw),
     c = Math.cos(yaw);
   const mid = car.spec?.bodyOffset || 0;
-  return { x: car.x - s * mid + (dt ? car.vx * dt : 0), z: car.z + c * mid + (dt ? car.vz * dt : 0), s, c };
+  return {
+    x: car.x - s * mid + (dt ? car.vx * dt : 0),
+    z: car.z + c * mid + (dt ? car.vz * dt : 0),
+    s,
+    c,
+    half: (car.spec?.bodyLength ?? 4.13) * 0.5,
+  };
 }
 function extent(h, x, z) {
-  return L * Math.abs(x * h.s - z * h.c) + W * Math.abs(x * h.c + z * h.s);
+  return h.half * Math.abs(x * h.s - z * h.c) + W * Math.abs(x * h.c + z * h.s);
 }
 
 // The most separating of the four body axes gives a stable side of
@@ -44,11 +49,11 @@ export function clearance(a, b, dt = 0) {
 function cornerDistance(a, b) {
   let best = Infinity;
   for (let i = 0; i < 4; i++) {
-    const nose = i < 2 ? -L : L,
+    const nose = i < 2 ? -a.half : a.half,
       side = i % 2 ? -W : W;
     const dx = a.x - b.x + a.s * nose + a.c * side,
       dz = a.z - b.z - a.c * nose + a.s * side;
-    const u = Math.max(0, Math.abs(dx * b.s - dz * b.c) - L);
+    const u = Math.max(0, Math.abs(dx * b.s - dz * b.c) - b.half);
     const v = Math.max(0, Math.abs(dx * b.c + dz * b.s) - W);
     best = Math.min(best, u * u + v * v);
   }
@@ -98,7 +103,13 @@ export function collide(a, b, remote = false) {
     rB = extent(B, tx, tz);
   const lo = Math.max(-rA, u - rB),
     hi = Math.min(rA, u + rB);
-  const tangent = (lo + hi) * 0.5;
+  // With broad contact along the doors the resultant load lies between
+  // the two axles. Applying it at the centre of the long boot instead
+  // would kick two parallel cars sideways on every rubbing contact.
+  const load = ((a.x + b.x) * 0.5 - A.x) * tx + ((a.z + b.z) * 0.5 - A.z) * tz;
+  const overlap = hi - lo;
+  const door = clamp((overlap - 2.15) / 1.3);
+  const tangent = (lo + hi) * 0.5 * (1 - door) + door * clamp(load, lo, hi);
   const normal = extent(A, nx, nz) + gap * 0.5;
   const x = A.x + nx * normal + tx * tangent,
     z = A.z + nz * normal + tz * tangent;

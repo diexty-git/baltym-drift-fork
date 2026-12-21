@@ -54,7 +54,7 @@ test('A close leader masks the following headlights only within the forward cone
   placeLight(u, 0, a, { lights: 0 }, 0);
   placeLight(u, 1, b, { lights: 0 }, 0);
   beamShadows(u);
-  assert.equal(u.blocker.value[0].y, 4);
+  assert.ok(Math.abs(u.blocker.value[0].y - (6 - 1.73 - 0.28)) < 1e-5);
   assert.ok(u.blocker.value[1].y > 30);
   b.x = 5;
   placeLight(u, 1, b, { lights: 0 }, 0);

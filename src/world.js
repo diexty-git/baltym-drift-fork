@@ -193,6 +193,7 @@ export class World {
   }
   // Off-axis projection keeps the car clear of the garage's controls.
   showcase(dt, garage = false) {
+    if (this.inspection) return this.inspection.place(dt);
     const camera = this.cam;
     const { width: w, height: h } = this.viewport;
     const aspect = w / h,
@@ -217,7 +218,7 @@ export class World {
       -Math.cos(this.angle) * distance
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(0, 0.66, 0.07);
+    camera.lookAt(0, 0.69, 0.254);
     camera.setViewOffset(w, h, -ox * w, -oy * h, w, h);
     camera.updateMatrixWorld();
   }
@@ -361,7 +362,7 @@ export class World {
       geo.update(obj, cam, this.lighting.sun, false, dt, this);
       this.ice.light(obj, geo, visible.length);
       visible.push(geo);
-      this.spray.emit(obj, dt, tier === 0 ? 0.41 : 0.64, snow?.press(obj), geo.center);
+      this.spray.emit(obj, dt, tier === 0 ? 0.41 : 0.64, snow?.press(obj), geo.center, geo.cfg.model);
       this.traces.push(obj, key, geo.center);
     }
     beamShadows(this.ice.uniforms);
@@ -374,7 +375,14 @@ export class World {
       this.show || mode > 3 ? null : state,
       this.show ? null : this.closeLamps[0]
     );
-    this.spray.emit(state, dt, tier === 0 ? 0.57 : 1, snow?.press(state), this.driver.center);
+    this.spray.emit(
+      state,
+      dt,
+      tier === 0 ? 0.57 : 1,
+      snow?.press(state),
+      this.driver.center,
+      this.driver.cfg.model
+    );
     this.spray.tick(dt, this.px, this.theme);
     const r = this.renderer;
     r.info.reset();

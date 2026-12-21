@@ -138,7 +138,7 @@ function visuals(p, preview) {
 export function garage(p, style, preview) {
   const c = vehicleSpec(current(p));
   return `<section class="garage safe">
-    <div class="garageTop"><button data-action="home" class="backBtn">${icon('back')} Меню</button>${credits(p.credits)}</div>
+    <div class="garageTop"><button data-action="home" class="backBtn">${icon('back')} Меню</button><button class="backBtn inspectBtn" data-action="inspect">${icon('orbit')}Осмотр</button>${credits(p.credits)}</div>
     <div class="garageCar">${vehicleSelector(p)}<span class="subtle">${icon('orbit')} Потяни, чтобы осмотреть</span></div>
     <div class="garagePanel">
       <div class="garageHeader"><h2>Гараж</h2><span>${c.mass} кг · ${c.lock}°</span></div>

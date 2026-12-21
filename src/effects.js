@@ -1,6 +1,7 @@
 import * as T from 'three';
-import { clamp, mix, random, smooth } from './math.js';
+import { clamp, mix, random } from './math.js';
 import { canvasMap } from './geometry.js';
+import { AXLES, TRACK, dimensions } from './dimensions.js';
 import { headlamps } from './lights.js';
 
 const layer = { depthWrite: false, transparent: true };
@@ -214,20 +215,22 @@ export class Spray {
   }
   // Condensation leaves the actual pipe with some of the car's velocity.
   // Air drag and wind separate it from the car and make a rising idle plume.
-  exhaust(car, dt, weight, s, c, offset) {
+  exhaust(car, dt, weight, s, c, offset, model) {
     const rpm = clamp(((car.rpm || 900 + car.speed * 180) - 900) / 5200);
     const amount = (this.fumes.get(car) || 0) + dt * (19 + 12 * rpm) * Math.sqrt(weight);
     this.fumes.set(car, amount % 1);
     const rnd = Math.random;
     for (let i = 0; i < Math.floor(amount); i++) {
       const p = this.particle();
-      const z = 2.29 + offset,
+      const size = dimensions(model),
+        x = size.pipe,
+        z = size.tail + offset,
         age = (dt * (i + rnd())) / Math.floor(amount);
       const flow = 1.44 + rpm * 1.4 + rnd() * 0.56;
       p.kind = 2;
-      p.x = car.x - 0.539 * c - z * s - car.vx * age;
-      p.z = car.z - 0.539 * s + z * c - car.vz * age;
-      p.y = 0.215 - 2.2 * car.pitch - 0.54 * car.roll;
+      p.x = car.x + x * c - z * s - car.vx * age;
+      p.z = car.z + x * s + z * c - car.vz * age;
+      p.y = 0.202 - size.tail * car.pitch + x * car.roll - 0.009 * (car.spec?.trim ?? 0);
       p.vx = 0.53 * car.vx - s * flow + 0.25 * (rnd() - 0.5);
       p.vz = 0.53 * car.vz + c * flow + 0.24 * (rnd() - 0.5);
       p.vy = 0.085 + rnd() * 0.13;
@@ -258,12 +261,12 @@ export class Spray {
       p.alpha = stone ? 0.97 : 0.47;
     }
   }
-  emit(car, dt, weight = 1, hit = null, offset = 0) {
+  emit(car, dt, weight = 1, hit = null, offset = 0, model = 0) {
     if (!dt) return;
     const sin = Math.sin(car.yaw),
       cos = Math.cos(car.yaw),
       rnd = Math.random;
-    this.exhaust(car, dt, weight, sin, cos, offset);
+    this.exhaust(car, dt, weight, sin, cos, offset, model);
     if (hit && car.speed > 0.92) this.scatter(hit, car, weight);
     const drift = clamp(Math.abs(car.beta) * 1.28 + car.spin * 0.56 + car.hand * 0.8 + car.off * 0.94);
     const speed = clamp(car.speed / 10);
@@ -274,8 +277,8 @@ export class Spray {
       const it = this.particle();
       const side = rnd() < 0.5 ? 1 : -1,
         rear = car.off < 0.09 || rnd() < 0.62;
-      const x = side * 0.775,
-        z = (rear ? 1.31 : -1.09) + offset;
+      const x = side * (TRACK[+rear] + 0.043),
+        z = AXLES[+rear] + 0.032 + offset;
       const stone = rnd() < 0.38;
       const kick =
         (rear ? -car.v * 0.25 : side * car.off) * (rnd() * 0.35 + 0.79) + side * (0.6 + rnd() * 0.84);
@@ -421,9 +424,9 @@ export class Tracks {
     for (let i = 0; i < 4; i++) {
       const side = i % 2 === 0 ? -1 : 1,
         rear = i > 1;
-      const axle = (rear ? 1.296 : -1.128) + offset;
-      const x = car.x + side * 0.762 * c - s * axle,
-        z = car.z + side * 0.762 * s + c * axle;
+      const axle = AXLES[+rear] + offset;
+      const x = car.x + side * TRACK[+rear] * c - s * axle,
+        z = car.z + side * TRACK[+rear] * s + c * axle;
       const angle = car.yaw + (rear ? 0 : side < 0 ? car.steerL : car.steerR);
       const dx = 0.17 * Math.cos(angle),
         dz = 0.17 * Math.sin(angle);

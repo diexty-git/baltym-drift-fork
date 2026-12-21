@@ -188,7 +188,7 @@ export class SnowPack {
         for (const i of list) {
           const dx = p.getX(i) - cx,
             dz = p.getZ(i) - cz;
-          const u = Math.abs(dx * s - dz * c) - 2.09,
+          const u = Math.abs(dx * s - dz * c) - 0.5 * (car.spec?.bodyLength ?? 4.13),
             v = Math.abs(dx * c + dz * s) - 0.832;
           const d = Math.max(u, v);
           if (d > 0.57) continue;

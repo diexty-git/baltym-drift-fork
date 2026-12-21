@@ -1,10 +1,79 @@
 import * as T from 'three';
 import { Batch } from './geometry.js';
-import { castSun } from './sun-shadow.js';
+import { AXLES, TRACK } from './dimensions.js';
+import { skin, frame, inset } from './panels.js';
 import { TAU } from './math.js';
 
 const rims = [0xf5f5ec, 0x44484b, 0xda9247, 0xced4dc];
-export function wheelGeo(style, mat, low) {
+// The steel wheel has a rolled outer flange and recessed pressed centre.
+// The 1600 gets a dished stainless hub cap. The other two use exposed bolts.
+function pressedWheel(w, disk, sides, model, low) {
+  const rim = 0xbcc0c3,
+    satin = 0x92999f,
+    shade = 0x454d55,
+    axis = [1, 0, 0];
+  disk(0.105, 0.101, 0.199, 0x20252a, 0.171, sides, true);
+  disk(-0.04, 0.1, 0.17, shade, 0.17, sides, true);
+  disk(0.086, 0.099, 0.157, rim, 0.172, sides, true);
+  disk(0.041, 0.086, 0.153, satin, 0.157, sides, true);
+  disk(0.034, 0.04, 0.151, shade);
+  disk(0.04, 0.057, 0.15, rim, 0.13, sides, true);
+  disk(0.057, 0.076, 0.13, rim, 0.109, sides, true);
+  disk(0.076, 0.073, 0.109, satin, 0.077, sides, true);
+  disk(0.073, 0.066, 0.077, satin, 0.069, sides, true);
+  disk(0.064, 0.066, 0.071, rim);
+  w.ring([0.1, 0, 0], axis, 0.17, 0.0057, 0xe6e8e7, sides, 5);
+  w.ring([0.083, 0, 0], axis, 0.156, 0.003, 0x757d85, sides, 4);
+  if (!low) w.ring([0.073, 0, 0], axis, 0.088, 0.002, 0xd8dcdd, sides, 4);
+  const slots = model === 1 ? 16 : model === 2 ? 12 : 8;
+  for (let i = 0; i < slots; i++) {
+    const theta = (i * TAU) / slots;
+    const c = Math.cos(theta),
+      s = Math.sin(theta);
+    const locate = (u, v, t) => [0.057 - v * 0.87 + t, c * (0.131 + v) - s * u, s * (0.131 + v) + c * u];
+    const width = slots === 8 ? 0.058 : slots === 12 ? 0.038 : 0.019;
+    inset(w, locate, width, 0.016, 0.0075, 0x0f1319, 0.0045, low ? 2 : 4);
+    if (!low) frame(w, locate, width + 0.006, 0.022, 0.01, 0.003, -0.002, 0x727d85, 3, 0.005);
+  }
+  if (model === 1) {
+    if (low) disk(0.072, 0.109, 0.111, rim, 0.065, sides);
+    return;
+  }
+  disk(0.064, 0.081, 0.029, shade);
+  disk(0.081, 0.092, 0.026, 0x202731, 0.022, 16);
+  for (let i = 0; i < 4; i++) {
+    const theta = (TAU * i) / 4 + 0.76;
+    const cy = Math.cos(theta),
+      cz = Math.sin(theta);
+    const p = (x) => [x, 0.049 * cy, 0.049 * cz];
+    w.pipe(p(0.066), p(0.07), 0.016, 0x515a63, 10);
+    w.pipe(p(0.069), p(0.082), 0.01, 0xa2a9ac, 6);
+    if (!low) w.pipe([0.066, 0.048 * cz, 0.048 * cy], [0.068, 0.048 * cz, 0.048 * cy], 0.004, 0x26282a, 6);
+  }
+}
+function capGeometry(metal) {
+  const w = new Batch(metal);
+  const lathe = [
+    [0.07, 0.115],
+    [0.08, 0.116],
+    [0.085, 0.113],
+    [0.087, 0.107],
+    [0.093, 0.106],
+    [0.105, 0.097],
+    [0.118, 0.071],
+    [0.123, 0.049],
+    [0.121, 0.046],
+    [0.121, 0.036],
+    [0.117, 0.034],
+  ];
+  const row = lathe.map(([x, r]) =>
+    Array.from({ length: 37 }, (_, i) => [x, r * Math.cos((i * TAU) / 36), r * Math.sin((i * TAU) / 36)])
+  );
+  skin(w, row, { tint: (_p, _i, j) => [0.11, 0.46, 0.37, 0.08, 0.48, 0.6, 0.72, 0.62, 0.27, 0.77, 0.32][j] });
+  w.pipe([0.116, 0, 0], [0.119, 0, 0], 0.034, 0x1c2431, 30);
+  return w.make();
+}
+export function wheelGeo(style, mat, low, model = 0) {
   const w = new Batch(mat);
   const sides = low ? 20 : 36;
   const tire = 0x1a1d22,
@@ -21,26 +90,24 @@ export function wheelGeo(style, mat, low) {
   disk(0.106, 0.111, 0.273, 0x202329, 0.239, sides, true);
   disk(0.111, 0.105, 0.239, tire, 0.195, sides, true);
   disk(-0.105, -0.104, 0.27, tire);
-  disk(-0.07, 0.101, 0.198, shadow, 0.198, sides, true);
-  disk(-0.07, -0.052, 0.198, shadow);
-  disk(0.008, 0.022, 0.145, 0x66686b);
-  disk(0.022, 0.046, 0.085, 0x393d42);
-  disk(0.046, 0.084, 0.058, rim);
-  disk(0.084, 0.094, 0.027, shadow);
-  disk(0.052, 0.104, 0.187, rim, 0.196, sides, true);
-  w.ring([0.105, 0, 0], axis, 0.197, 0.009, rim, sides, 5);
+  if (style === 4) {
+    pressedWheel(w, disk, sides, model, low);
+  } else {
+    disk(-0.07, 0.101, 0.198, shadow, 0.198, sides, true);
+    disk(-0.07, -0.052, 0.198, shadow);
+    disk(0.008, 0.022, 0.145, 0x66686b);
+    disk(0.022, 0.046, 0.085, 0x393d42);
+    disk(0.046, 0.084, 0.058, rim);
+    disk(0.084, 0.094, 0.027, shadow);
+    disk(0.052, 0.104, 0.187, rim, 0.196, sides, true);
+    w.ring([0.105, 0, 0], axis, 0.197, 0.009, rim, sides, 5);
+  }
   if (!low) {
     w.ring([0.11, 0, 0], axis, 0.214, 0.0025, 0x3c4347, sides, 4);
     w.ring([0.109, 0, 0], axis, 0.255, 0.002, 0x373b40, sides, 4);
-    w.ring([0.027, 0, 0], axis, 0.133, 0.003, alloy, sides, 4);
-    for (let i = 0; i < 42; i++) {
-      const a = (TAU * i) / 42,
-        y = Math.cos(a),
-        z = Math.sin(a);
-      w.box(0, y * 0.297, z * 0.297, 0.164, 0.004, 0.015, 0x11151a, [a, i % 2 ? 0.29 : -0.29, 0]);
-      w.box(0.085, y * 0.295, z * 0.295, 0.038, 0.006, 0.021, 0x12161a, [a, 0, -0.72]);
-    }
+    if (style !== 4) w.ring([0.027, 0, 0], axis, 0.133, 0.003, alloy, sides, 4);
   }
+  if (style === 4) return w.make();
   const cnt = [10, 6, 8, 18][style],
     width = [0.032, 0.045, 0.037, 0.023][style];
   for (let i = 0; i < cnt; i++) {
@@ -79,21 +146,26 @@ export function wheelGeo(style, mat, low) {
   }
   return w.make();
 }
-export function wheels(parent, cfg, a, b, mat, low) {
-  const geo = wheelGeo(cfg.wheels, mat, low);
+export function wheels(parent, cfg, mat, low, metal) {
+  const geo = wheelGeo(cfg.wheels, mat, low, cfg.model);
+  const hub = cfg.model === 1 && cfg.wheels === 4 && !low ? capGeometry(metal) : null;
   const nodes = [];
-  for (const [i, z] of [-a, b].entries())
+  for (const [i, z] of AXLES.entries())
     for (let side of [-1, 1]) {
       const pivot = new T.Group();
-      pivot.position.set(side * (i ? 0.755 : 0.762), 0.299, z);
-      const w = castSun(new T.Mesh(geo, mat));
+      pivot.position.set(side * TRACK[i], 0.299, z);
+      const w = new T.Mesh(geo, mat);
       w.scale.x = side;
+      if (cfg.wheels === 4) w.scale.x *= 0.88;
+      if (hub) w.add(new T.Mesh(hub, metal));
       pivot.add(w);
       parent.add(pivot);
       nodes.push({ pivot, w, front: i === 0, side });
     }
-  return (state) => {
+  return (state, visible = true) => {
     for (const { pivot, w, front, side } of nodes) {
+      pivot.visible = visible;
+      if (!visible) continue;
       pivot.rotation.set(
         0,
         front ? -(side < 0 ? state.steerL : state.steerR) : 0,

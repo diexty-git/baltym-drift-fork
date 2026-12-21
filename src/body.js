@@ -1,521 +1,486 @@
-import { sideUV, portion } from './livery.js';
-import { mix, clamp, TAU } from './math.js';
+import { mix, clamp, smooth } from './math.js';
+import { AXLES, SCREEN } from './dimensions.js';
+import { sideUV } from './livery.js';
+import { bead, frame, inset, skin, black, white, rubber, chrome, satin, amber, red } from './panels.js';
 
-const black = 0x10161e,
-  rubber = 0x20252c,
-  silver = 0xc2c9cd,
-  gray = 0x525e68;
-const tinted = 0x364456,
-  amber = 0xfb8219,
-  lampRed = 0x991918;
-const width = 0.819;
-const front = -1.89,
-  rear = 2.13;
-const pane = (batch, verts, color, uv) => batch.face(verts, color, uv);
-const rect = (batch, x, y, z, w, h, tint, uv) => {
-  const a = z < 0 ? -1 : 1;
-  batch.quad(
-    [x - (w * a) / 2, y - h / 2, z],
-    [x + (w * a) / 2, y - h / 2, z],
-    [x + (w * a) / 2, y + h / 2, z],
-    [x - (w * a) / 2, y + h / 2, z],
-    tint,
-    uv
-  );
-};
-
-export function shell({ paint, trim, decals, metal, low, classic, wagon, cfg, wheelZ }) {
-  const fenders = [-1.128, 1.296];
-  const points = [
-    [front, 0.192],
-    [-1.8, 0.145],
-  ];
-  const r = 0.366;
-  for (const zc of fenders) {
-    points.push([zc - r - 0.018, 0.15]);
-    for (let i = 0; i <= 18; i++) {
-      const a = (i * Math.PI) / 18;
-      points.push([zc - r * Math.cos(a), 0.315 + r * 0.956 * Math.sin(a)]);
-    }
-    points.push([zc + r + 0.018, 0.15]);
+// Sections along each flank. The shoulder, belt crease and return under
+// the sill have independent radii. On the estate the rear pressing rolls
+// up into the slanted tailgate instead of meeting a boot lid.
+function pressing({ classic, wagon, size: d }) {
+  const overhang = (z) => clamp((-0.672 - z) / (-0.672 - d.front));
+  const trunk = (z) => clamp((z - 1.52) / (d.rear - 1.52));
+  const height = (z) =>
+    0.875 -
+    (classic ? 0.073 : 0.086) * overhang(z) ** 2 -
+    0.024 * overhang(z) ** 9 -
+    (wagon ? 0.028 : 0.058) * trunk(z) ** 1.48 -
+    0.019 * trunk(z) ** 11;
+  const crease = (z) => (classic ? 0.721 : 0.733) - 0.044 * overhang(z) ** 2 - 0.014 * trunk(z) ** 2;
+  function sideAt(sign, y, z, extra = 0) {
+    const a = overhang(z),
+      b = trunk(z),
+      k = crease(z);
+    const t = clamp((y - k) / (height(z) - k)),
+      low = clamp((k - y) / 0.51);
+    const edge = 0.012 * a ** 2 + 0.026 * a ** 21 + 0.017 * b ** 2 + 0.024 * b ** 18;
+    const inward = (classic ? 0.042 : 0.039) * t ** 2.8 + 0.009 * t;
+    // Shallow recessed channel above the black stone guard.
+    const rocker = 0.006 * smooth(0.367, 0.331, y) * (1 - smooth(0.331, 0.305, y));
+    const x =
+      d.half -
+      edge -
+      0.004 * low -
+      0.034 * low ** 3 -
+      inward -
+      rocker -
+      0.006 * smooth(k, k - 0.016, y) -
+      0.004 * smooth(k, k + 0.017, y);
+    const frontSlope = (0.117 * clamp((0.694 - y) / 0.51) + 0.009 * t ** 6) * a ** 10;
+    const backSlope =
+      (wagon ? 0.154 * clamp((y - 0.372) / 0.485) : 0.062 * clamp((0.624 - y) / 0.38) + 0.018 * t ** 4) *
+      b ** 9;
+    return [sign * (x + extra), y, z + frontSlope - backSlope];
   }
-  points.push([2.02, 0.15], [rear, 0.225]);
-  const belt = (z) =>
-    z < -0.68 ? 0.85 + (z + 0.68) * 0.038 : z > 1.5 ? 0.88 - (z - 1.5) * 0.035 : 0.85 + (z + 0.68) * 0.0138;
-  for (const side of [-1, 1]) {
-    const panel = (u, v, w, t, shade = 0xffffff) => {
-      paint.quad(u, v, w, t, shade);
-      const pts = [u, v, w, t].map(([x, y, z]) => [x + side * 0.0014, y, z]);
-      decals.face(
-        pts,
-        0xffffff,
-        pts.map((p) => sideUV(side, p[2], p[1]))
+  return { height, crease, sideAt };
+}
+
+// Sample the lip of the arch as stamped steel. The rear door follows the
+// flatter top of the back wheel opening. Drift clearance is kept inboard.
+function arch(b, form, sign, rear) {
+  const { paint, trim, metal, classic, low, cfg } = b;
+  const { sideAt } = form,
+    zc = AXLES[+rear],
+    top = rear ? 0.658 : 0.694;
+  const half = [
+    [0.406, 0.224],
+    [0.385, 0.258],
+    [0.369, 0.319],
+    [0.346, 0.402],
+    [0.318, top - 0.153],
+    [0.285, top - 0.099],
+    [0.244, top - 0.059],
+    [0.199, top - 0.033],
+    [0.139, top - 0.014],
+    [0.078, top - 0.004],
+  ];
+  if (classic) for (let i = 4; i < half.length; i++) half[i][1] += 0.012 * (1 - (i - 4) / 6);
+  const shape = [...half.map(([z, y]) => [-z, y]), [0, top], ...half.slice().reverse()];
+  function edge(t, offset) {
+    return shape.map(([z, y]) =>
+      sideAt(
+        sign,
+        y - t * clamp((y - 0.28) / 0.337) * 0.031,
+        zc + z * (1 - 0.085 * t),
+        offset + smooth(0.26, 0.52, y) * 0.005 * t
+      )
+    );
+  }
+  const a = edge(0, 0),
+    c = edge(1, 0.019);
+  skin(paint, low ? [a, c] : [a, edge(0.37, 0.012), edge(0.78, 0.018), c]);
+  const lip = edge(1.13, 0.018);
+  skin(classic ? metal : paint, [c, lip], { tint: () => (classic ? 0.64 : 0.77) });
+  const inside = edge(1.16, 0.004);
+  skin(trim, [lip, inside, inside.map(([, y, z]) => [sign * 0.526, y + smooth(0.32, 0.45, y) * 0.09, z])], {
+    tint: (_p, _i, j) => [0.009, 0.004, 0.002][j],
+  });
+  if (!low && classic) bead(metal, c, 0.004, chrome, 4);
+  const flap = cfg.vinyl === 0 ? 0x9f251c : 0x141921;
+  const at = zc + 0.38;
+  trim.box(sign * 0.706, 0.18, at, 0.205, 0.207, 0.013, flap, [0.11, 0, 0]);
+  if (!low) {
+    trim.box(sign * 0.706, 0.245, at + 0.008, 0.201, 0.026, 0.012, rubber);
+    for (const u of [0.639, 0.771])
+      metal.pipe([sign * u, 0.242, at + 0.01], [sign * u, 0.242, at + 0.018], 0.006, satin, 6);
+  }
+  return shape.map(([z, y]) => [zc + z, y]);
+}
+
+function flanks(b, form, sign) {
+  const { paint, trim, decals, metal, classic, cfg, size: d, low } = b;
+  const { height, crease, sideAt } = form;
+  const points = [
+    [d.front, 0.267],
+    [d.front + 0.025, 0.247],
+    [d.front + 0.084, 0.232],
+    ...arch(b, form, sign, false),
+    ...[-0.677, -0.57, -0.3, 0.05, 0.333, 0.58, 0.76, 0.844].map((z) => [z, 0.224]),
+    ...arch(b, form, sign, true),
+    [1.79, 0.236],
+    [1.939, 0.231],
+    [d.rear - 0.187, 0.237],
+    [d.rear - 0.078, 0.246],
+    [d.rear - 0.027, 0.261],
+    [d.rear, 0.285],
+  ];
+  const rows = (
+    low
+      ? [0, 0.123, 0.203, 0.349, 0.69, 1]
+      : [0, 0.053, 0.139, 0.157, 0.199, 0.225, 0.266, 0.42, 0.67, 0.88, 0.965, 1]
+  ).map((t) => points.map(([z, y]) => sideAt(sign, mix(y, crease(z), t), z)));
+  const shoulder = (low ? [0, 0.29, 0.81, 1] : [0, 0.087, 0.29, 0.548, 0.787, 0.93, 1]).map((t) =>
+    points.map(([z]) => sideAt(sign, mix(crease(z), height(z), t), z))
+  );
+  function skinWithVinyl(panel) {
+    skin(paint, panel, { tint: ([, y]) => mix(0.53, 1, smooth(0.21, 0.488, y)) });
+    if (cfg.vinyl !== 2) skin(decals, panel, { uv: ([, y, z]) => sideUV(sign, z, y) });
+  }
+  skinWithVinyl(rows);
+  skinWithVinyl(shoulder);
+  // The lower door is pressed inwards at the sill. Inside surfaces keep the
+  // running gear dark when the camera is very close to the road.
+  const ends = [rows[0].slice(0, 4), rows[0].slice(23, 33), rows[0].slice(-7)];
+  for (const edge of ends)
+    skin(trim, [edge, edge.map(([, y, z]) => [sign * 0.526, y + 0.008, z])], { tint: () => 0.012 });
+  trim.box(0.759 * sign, 0.218, 0.083, 0.053, 0.028, 1.616, black);
+  metal.box(0.782 * sign, 0.244, 0.084, 0.013, classic ? 0.021 : 0.009, 1.616, classic ? chrome : satin);
+  if (classic) {
+    const lengths = [
+      [d.front + 0.101, -1.435, -1.28, -1.075, -0.825, -0.571],
+      [-0.557, 0.31, 0.338],
+      [0.354, 1.213],
+    ];
+    if (sign > 0) lengths.push([1.231, 1.54, 1.77, 1.806], [1.826, 1.959], [1.982, 2.015, d.rear - 0.084]);
+    else lengths.push([1.231, 1.54, 1.77, 2.015, d.rear - 0.084]);
+    for (const zs of lengths) {
+      const strip = zs.map((z) => sideAt(sign, crease(z), z, 0.005));
+      bead(trim, strip, 0.012, black, 5);
+      bead(
+        metal,
+        strip.map(([x, y, z]) => [x + sign * 0.009, y + 0.003, z]),
+        0.0085,
+        chrome,
+        5
       );
-    };
-    const lowAt = ([z, y]) => [(0.788 + clamp(y * 1.9) * 0.031) * side, y, z];
-    const at = (z, i) => {
-      const h = belt(z);
-      const [x, y] = [
-        [width, h - 0.12],
-        [0.826, h - 0.108],
-        [0.822, h - 0.073],
-        [0.796, h - 0.014],
-        [0.767, h],
-      ][i];
-      return [x * side, y, z];
-    };
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1],
-        b = points[i],
-        z1 = a[0],
-        z2 = b[0];
-      panel(lowAt(a), lowAt(b), at(z2, 0), at(z1, 0));
-      for (let k = 0; k < 4; k++) panel(at(z1, k), at(z2, k), at(z2, k + 1), at(z1, k + 1));
-      if (classic) metal.pipe(at(z1, 1), at(z2, 1), 0.008, silver, 4);
     }
-    // Widened bolt-on arches. Leave the wheel opening free for counter-steer.
-    for (const z of fenders) {
-      for (let j = 0; j < 18; j++) {
-        function rim(i, offset, x) {
-          const a = (i * Math.PI) / 18;
-          return [x * side, 0.315 + (r * 0.956 + offset) * Math.sin(a), z - (r + offset) * Math.cos(a)];
-        }
-        const arch = classic ? metal : trim;
-        arch.quad(
-          rim(j, 0.036, 0.824),
-          rim(j + 1, 0.036, 0.824),
-          rim(j + 1, 0.008, 0.883),
-          rim(j, 0.008, 0.883),
-          classic ? silver : 0x282c34
-        );
+  }
+  const seam = (a, r = 0.0037) =>
+    bead(
+      trim,
+      a.map(([z, y]) => sideAt(sign, y, z, 0.002)),
+      r,
+      0x1e1b20,
+      4
+    );
+  const down = (z, at) => [
+    [z, 0.881],
+    [z, 0.834],
+    [z, 0.773],
+    [z, crease(z)],
+    [z, 0.719],
+    [z, 0.686],
+    [z, 0.617],
+    [at, 0.484],
+    [at, 0.405],
+    [at, 0.362],
+    [at, 0.344],
+    [at, 0.335],
+    [at, 0.323],
+    [at, 0.305],
+    [at, 0.276],
+    [at, 0.259],
+  ];
+  seam([...down(-0.567, -0.589), [-0.575, 0.251], [-0.546, 0.249], [0.814, 0.249]]);
+  seam(down(0.346, 0.346));
+  seam([
+    [1.245, 0.879],
+    [1.245, 0.843],
+    [1.24, 0.784],
+    [1.231, 0.737],
+    [1.228, 0.719],
+    [1.223, 0.693],
+    [1.202, 0.67],
+    [1.146, 0.655],
+    [1.08, 0.633],
+    [1.031, 0.604],
+    [0.978, 0.553],
+    [0.927, 0.467],
+    [0.891, 0.368],
+    [0.886, 0.346],
+    [0.88, 0.324],
+    [0.868, 0.296],
+    [0.849, 0.264],
+    [0.814, 0.249],
+  ]);
+  // Flush handles, recessed finger cups and a lock only on the front door.
+  for (const z of [0.222, 1.101]) {
+    const loc = (u, v, t) => sideAt(sign, 0.802 + v, z + u, t);
+    inset(trim, loc, 0.165, 0.058, 0.009, black, 0.006);
+    frame(
+      classic ? metal : trim,
+      loc,
+      0.172,
+      0.063,
+      0.011,
+      0.006,
+      0.006,
+      classic ? chrome : 0x313638,
+      2,
+      0.003
+    );
+    frame(metal, loc, 0.156, 0.051, 0.006, 0.004, -0.001, classic ? chrome : satin, 2, 0.01);
+    metal.box(
+      sign * (classic ? 0.811 : 0.816),
+      0.816,
+      z,
+      0.019,
+      0.018,
+      0.139,
+      classic ? chrome : satin,
+      null,
+      low ? 0 : 0.004
+    );
+    if (!low) {
+      trim.box(sign * (classic ? 0.818 : 0.823), 0.81, z, 0.008, 0.006, 0.133, rubber);
+      metal.box(sign * 0.81, 0.79, z, 0.005, 0.004, 0.091, satin);
+    }
+  }
+  const cap = (z, y, r) => {
+    const p = sideAt(sign, y, z, 0.006);
+    metal.pipe([p[0] - sign * 0.01, y, z], [p[0] + sign * 0.003, y, z], r, chrome, low ? 8 : 14);
+    if (!low) trim.box(p[0] + sign * 0.004, y, z, 0.002, r * 1.18, 0.0033, black);
+  };
+  cap(0.268, classic ? 0.762 : 0.703, 0.011);
+  const signal = (x, y, t) => sideAt(sign, 0.642 + y, -1.515 + x, t);
+  inset(trim, signal, classic ? 0.121 : 0.113, 0.046, 0.008, black, 0.004, 2);
+  inset(metal, signal, 0.106, 0.036, 0.007, classic ? chrome : satin, 0.007, 2);
+  inset(b.emissive, signal, 0.092, 0.028, 0.006, amber, 0.011, 2);
+  if (sign > 0) {
+    const z = b.wagon ? 1.829 : 1.894,
+      y = b.wagon ? 0.718 : 0.724;
+    const lid = (u, v, t) => sideAt(sign, y + v, z + u, t);
+    for (const s of [-1, 1]) {
+      const rim = [
+        [-0.061, 0.056],
+        [0.061, 0.056],
+        [0.072, 0.052],
+        [0.076, 0.042],
+        [0.076, 0.021],
+        [0.076, 0.01],
+        [0.076, 0],
+        [0.076, -0.014],
+        [0.076, -0.042],
+        [0.073, -0.052],
+        [0.061, -0.056],
+      ];
+      bead(
+        trim,
+        rim.map(([u, v]) => lid(s * u, s * v, 0.002)),
+        0.0026,
+        black,
+        4
+      );
+    }
+    trim.box(...lid(-0.065, -0.025, 0.009), 0.004, 0.017, 0.004, rubber);
+  }
+  if (!low && !b.wagon) {
+    const z = 2.046;
+    const lens = (u, v, t) => sideAt(sign, 0.653 + v, z + u, t);
+    inset(metal, lens, 0.095, 0.034, 0.007, chrome, 0.004, 2);
+    inset(trim, lens, 0.086, 0.024, 0.004, red, 0.007, 2);
+  }
+  return {
+    ridge: shoulder.at(-1),
+    front: [...rows, ...shoulder.slice(1)].map((row) => row[0]),
+    rear: [...rows, ...shoulder.slice(1)].map((row) => row.at(-1)),
+  };
+}
+
+// The bonnet and boot continue the top edge of both wings. A shallow
+// longitudinal press line catches moving reflections down either side.
+function deck(b, form, front) {
+  const { paint, metal, trim, classic, low, size: d } = b;
+  const outer = front ? d.front : d.rear,
+    inner = front ? SCREEN.z + 0.025 : d.rearFoot - 0.043;
+  const dz = front ? 1 : -1;
+  const zs = (
+    low
+      ? [0, 0.048, 0.164, 0.51, 0.85, 1]
+      : [0, 0.018, 0.048, 0.098, 0.164, 0.29, 0.51, 0.68, 0.81, 0.896, 0.969, 1]
+  ).map((t) => mix(outer, inner, t));
+  const columns = low
+    ? [-1, -0.94, -0.823, -0.61, 0, 0.61, 0.823, 0.94, 1]
+    : [
+        -1, -0.978, -0.952, -0.94, -0.928, -0.902, -0.827, -0.816, -0.796, -0.65, -0.4, -0.19, 0, 0.19, 0.4,
+        0.65, 0.796, 0.816, 0.827, 0.902, 0.928, 0.94, 0.952, 0.978, 1,
+      ];
+  function vertex(u, z, offset = 0) {
+    const y = form.height(z);
+    const [x, , endZ] = form.sideAt(1, y, z);
+    const p = Math.abs(u);
+    const t = clamp((z - outer) / (inner - outer));
+    const crown = (classic ? 0.023 : 0.017) * (1 - p ** 2);
+    const ribs =
+      (front ? (classic ? 0.011 : 0.008) : 0.006) *
+      smooth(0.009, 0.13, t) *
+      smooth(1, 0.85, t) *
+      smooth(0.84, 0.794, p) *
+      smooth(0.42, 0.799, p);
+    const lip = (1 - t) ** 22;
+    return [u * x, y + crown + ribs + offset + lip * 0.002, endZ - dz * 0.014 * (1 - u * u) * lip];
+  }
+  skin(
+    paint,
+    zs.map((z) => columns.map((x) => vertex(x, z)))
+  );
+  for (const side of [-1, 1]) {
+    const edge = zs.map((z) => vertex(0.94 * side, z, 0.001));
+    bead(trim, edge, 0.0029, 0x261f22, 4);
+    if (front) {
+      // Vent slots follow the bonnet slope. In the cabin they sit behind
+      // the wiper pivots, ahead of the demisting ducts.
+      const count = classic ? 19 : 16;
+      for (let j = 0; j < count; j++) {
+        const x = side * (0.145 + j * 0.0128);
+        const slot = (y, z) => vertex(x / 0.763, inner - z, y);
         trim.quad(
-          rim(j, 0.008, 0.883),
-          rim(j + 1, 0.008, 0.883),
-          rim(j + 1, -0.007, 0.879),
-          rim(j, -0.007, 0.879),
+          slot(0.002, 0.082),
+          slot(0.002, 0.151),
+          slot(0.002, 0.151).map((p, i) => (i === 0 ? p + 0.0064 : p)),
+          slot(0.002, 0.082).map((p, i) => (i === 0 ? p + 0.0064 : p)),
           black
         );
-        trim.quad(
-          rim(j, -0.007, 0.879),
-          rim(j + 1, -0.007, 0.879),
-          rim(j + 1, -0.015, 0.58),
-          rim(j, -0.015, 0.58),
-          0x090d12
-        );
-        if (!low && j % 3 === 0) {
-          const [x, y, z1] = rim(j + 0.5, 0.018, 0.864);
-          metal.pipe([x, y, z1], [x + side * 0.006, y, z1], 0.006, silver, 6);
+      }
+      if (!low) {
+        const [x, y, z] = vertex(0.353 * side, -0.767, 0.002);
+        trim.box(x, y, z, 0.021, 0.008, 0.014, rubber);
+        if (b.cfg.vinyl !== 2) {
+          const [u, v, w] = vertex(0.873 * side, outer + 0.144);
+          metal.pipe([u, v, w], [u, v + 0.009, w], 0.019, chrome, 12);
+          trim.box(u, v + 0.012, w, 0.01, 0.006, 0.05, rubber, [0, side * 0.28, 0]);
         }
       }
-      for (const dir of [-1, 1]) {
-        trim.box(side * 0.844, 0.238, z + dir * (r + 0.021), 0.061, 0.17, 0.033, black, [dir * 0.143, 0, 0]);
-      }
-      trim.box(
-        side * 0.756,
-        0.162,
-        z + 0.391,
-        0.22,
-        0.204,
-        0.017,
-        cfg.vinyl === 0 ? 0xaf2516 : black,
-        [0.096, 0, 0]
-      );
     }
-    // Sill extension, door seams and flush handles
-    trim.box(0.81 * side, 0.146, 0.08, 0.105, 0.072, 1.65, black);
-    paint.box(0.823 * side, 0.19, 0.08, 0.057, 0.039, 1.62, 0xffffff);
-    const seam = (y, z, Y, Z) => trim.pipe([0.826 * side, y, z], [0.826 * side, Y, Z], 0.0037, 0x2c1b23, 4);
-    seam(0.8, -0.664, 0.2, -0.697);
-    seam(0.2, -0.697, 0.202, 0.823);
-    seam(0.804, 0.255, 0.205, 0.277);
-    seam(0.794, 1.175, 0.688, 1.148);
-    seam(0.688, 1.148, 0.567, 0.987);
-    for (const z of [0.133, 1.018]) {
-      trim.box(0.832 * side, 0.715, z, 0.015, 0.049, 0.149, black);
-      metal.box(0.841 * side, 0.727, z, 0.017, 0.018, 0.139, classic ? silver : gray);
-    }
-    trim.box(0.829 * side, 0.662, 0.135, 0.018, 0.019, 0.02, silver);
-    trim.box(0.829 * side, 0.676, -1.57, 0.021, 0.044, 0.113, black);
-    metal.box(0.842 * side, 0.68, -1.57, 0.012, 0.031, 0.092, amber);
-    if (wagon) trim.box(0.814 * side, 0.669, 1.866, 0.011, 0.117, 0.153, black);
   }
-  trim.box(0, 0.183, 0.067, 1.22, 0.145, 3.91, 0x101317);
-  // Separate the engine bay and luggage well. Leave a usable footwell so
-  // the wheel, door pockets and tunnel do not intersect the exterior shell.
-  for (const [z, l] of [
-    [-1.286, 1.16],
-    [1.639, 0.81],
-  ])
-    trim.box(0, 0.461, z, 1.216, 0.515, l, black);
-  trim.box(0, 0.419, 0.074, 0.271, 0.223, 1.982, black);
-  trim.box(0, 0.308, 0.298, 1.573, 0.141, 2.046, black);
-  for (const z of [-1.714, 1.904]) trim.box(0, 0.448, z, 1.58, 0.38, 0.373, black);
-  for (const [z1, z2] of [
-    [front, -0.682],
-    [1.477, rear],
-  ]) {
-    const q = (z, x) => [x, belt(z) + 0.019 * (1 - (x / 0.767) ** 2), z];
-    const xs = [-0.767, -0.705, -0.665, -0.58, -0.365, 0, 0.365, 0.58, 0.665, 0.705, 0.767];
-    const zs = [z1, mix(z1, z2, 0.33), mix(z1, z2, 0.67), z2];
-    crownedPanel(paint, xs, zs, (i, j) => {
-      const v = q(zs[j], xs[i]);
-      v[1] += Math.sin((j * Math.PI) / 3) * 0.0035 * (1 - (xs[i] / 0.767) ** 2);
-      return v;
+  if (!front || classic) {
+    const line = columns
+      .filter((x) => Math.abs(x) <= 0.94)
+      .map((x) => vertex(x, inner - dz * (front ? 0.055 : 0.087), 0.002));
+    bead(trim, line, 0.0025, black, 4);
+  }
+  return columns.map((x) => vertex(x, outer));
+}
+
+// Round both ends into the wings. The centre of the tail panel steps
+// inward for the number and lamp housings. The top row welds to the lid.
+function valance(b, edge, front, top) {
+  const { paint, classic, wagon } = b,
+    right = front ? edge.front : edge.rear;
+  const us = b.low
+    ? [-1, -0.975, -0.92, -0.49, -0.419, 0, 0.419, 0.49, 0.92, 0.975, 1]
+    : [
+        -1, -0.992, -0.975, -0.946, -0.89, -0.61, -0.517, -0.49, -0.468, -0.438, -0.37, 0, 0.37, 0.438, 0.468,
+        0.49, 0.517, 0.61, 0.89, 0.946, 0.975, 0.992, 1,
+      ];
+  const rows = right.map(([x, y, z], j) => {
+    const lip = smooth(0.18, 0.41, y);
+    return us.map((u) => {
+      const corner = 0.025 * (1 - Math.abs(u) ** 13);
+      const recess =
+        (front ? 0 : classic ? 0.024 : wagon ? 0.018 : 0.022) *
+        smooth(0.513, 0.389, Math.abs(u)) *
+        smooth(0.435, 0.522, y) *
+        smooth(0.799, 0.72, y);
+      const offset = corner * (0.59 + 0.41 * lip) - recess;
+      return [x * u, y, z + (front ? -offset : offset)];
     });
-    for (const side of [-1, 1]) {
-      trim.pipe(q(z1, 0.695 * side), q(z2, 0.695 * side), 0.0036, black, 4);
-      if (z1 < 0) paint.pipe(q(z1 + 0.06, 0.645 * side), q(z2 - 0.055, 0.645 * side), 0.009, 0xffffff, 5);
+  });
+  // Tuck the front apron under the bumper.
+  for (let j = 0; j < rows.length; j++) {
+    const t = j / (rows.length - 1);
+    for (const p of rows[j]) {
+      p[1] -= Math.max(0, 1 - t * 3) * 0.022 * (1 - Math.abs(p[0]) ** 4);
     }
   }
-  // The base of the cabin and the two end panels.
-  trim.box(0, 0.302, 0.412, 1.552, 0.134, 2.198, black);
-  trim.box(0, 0.675, 1.201, 1.353, 0.274, 0.544, 0x12161b);
-  paint.box(0, 0.505, -1.858, 1.605, 0.596, 0.067, 0xffffff, null, 0.029);
-  paint.box(0, 0.516, 2.09, 1.604, 0.689, 0.081, 0xffffff, null, 0.026);
-  for (let i = 0; i < 11; i++) {
-    for (const d of [-1, 1]) {
-      trim.box(d * (0.175 + i * 0.029), 0.866, -0.748, 0.013, 0.008, 0.09, black, [-0.04, 0, 0]);
-    }
+  if (top) {
+    const n = top.length;
+    rows[rows.length - 1] = us.map((u) => {
+      const x = u * top[n - 1][0];
+      let j = 0;
+      while (j + 1 < n && top[j + 1][0] <= x) j++;
+      const l = top[j],
+        r = top[j + 1] || l;
+      return l.map((v, k) => mix(v, r[k], (x - l[0]) / (r[0] - l[0] || 1)));
+    });
   }
-  if (!low)
-    for (const side of [-1, 1]) {
-      const x = side * 0.561;
-      metal.pipe([x, 0.826, -1.717], [x, 0.842, -1.717], 0.022, silver, 10);
-      trim.box(x, 0.845, -1.717, 0.013, 0.006, 0.058, black);
-    }
-  if (cfg.wing === 0 && !wagon) {
-    paint.box(0, 0.898, 2.08, 1.584, 0.079, 0.123, 0xffffff, [0.22, 0, 0], 0.02);
-    trim.box(0, 0.939, 2.09, 1.592, 0.021, 0.146, rubber, [0.22, 0, 0]);
-  }
-  if (wagon && cfg.wing === 0) trim.box(0, 1.386, 1.99, 1.375, 0.056, 0.235, rubber, [-0.11, 0, 0]);
-  if (cfg.wing === 2) {
-    const base = wagon ? 1.33 : 0.87,
-      z = wagon ? 1.89 : 2;
-    for (let side of [-1, 1]) {
-      trim.box(side * 0.504, base + 0.092, z, 0.027, 0.23, 0.132, rubber, [0.29, 0, 0]);
-      trim.box(side * 0.826, base + 0.22, z + 0.028, 0.021, 0.131, 0.319, black, [-0.19, 0, 0]);
-    }
-    trim.box(0, base + 0.214, z + 0.03, 1.655, 0.04, 0.241, rubber, [0.19, 0, 0]);
-    paint.box(0, base + 0.247, z + 0.145, 1.654, 0.022, 0.02, 0xffffff);
-  }
+  skin(paint, rows, { tint: ([x, y]) => 0.69 + 0.31 * smooth(0.24, 0.53, y) });
+  skin(paint, [rows[0], rows[0].map(([x, y, z]) => [x * 0.91, y + 0.003, z + (front ? 0.1 : -0.15)])], {
+    tint: () => 0.34,
+  });
 }
 
-// Share each vertex between neighbouring curved strips so that the
-// reflection of the sky travels across the stamped sheet metal continuously.
-// Adjacent seams, window frames and panel gaps keep their sharp edges.
-function crownedPanel(batch, xs, zs, point) {
-  const base = batch.p.length / 3,
-    w = xs.length;
-  const slope = (a, b, axis) => (b[1] - a[1]) / (b[axis] - a[axis]);
-  for (let j = 0; j < zs.length; j++)
-    for (let i = 0; i < w; i++) {
-      const here = point(i, j);
-      const dx = slope(point(Math.max(0, i - 1), j), point(Math.min(w - 1, i + 1), j), 0);
-      const dz = slope(point(i, Math.max(0, j - 1)), point(i, Math.min(zs.length - 1, j + 1)), 2);
-      const mag = Math.hypot(dx, 1, dz);
-      batch.p.push(...here);
-      batch.n.push(-dx / mag, 1 / mag, -dz / mag);
-      batch.col.push(1, 1, 1);
-      batch.uv.push(i / (w - 1), j / (zs.length - 1));
-      if (i && j) {
-        const a = base + (j - 1) * w + i - 1;
-        batch.idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+function runningGear({ trim, metal, low, size: d }) {
+  // An open footwell, dark inner arches and visible axle/muffler in low views.
+  trim.box(0, 0.237, 0.221, 1.127, 0.121, 3.55, black);
+  trim.box(0, 0.46, -1.118, 1.196, 0.539, 0.965, black);
+  trim.box(0, 0.485, 1.696, 1.187, 0.48, 0.857, black);
+  trim.box(0, 0.408, 0.074, 0.271, 0.223, 1.982, black);
+  trim.box(0, 0.308, 0.298, 1.474, 0.141, 2.028, black);
+  trim.box(0, 0.658, 1.209, 1.361, 0.296, 0.556, 0x14181b);
+  trim.box(0, 0.393, 1.903, 1.515, 0.297, 0.331, black);
+  for (const z of AXLES) {
+    trim.pipe([-0.694, 0.297, z], [0.694, 0.297, z], 0.038, 0x303741, 9);
+    trim.box(0, 0.265, z, 0.275, 0.201, 0.169, black, null, low ? 0 : 0.042);
+    if (!low)
+      for (const s of [-1, 1]) {
+        trim.pipe([s * 0.365, 0.195, z + 0.036], [s * 0.683, 0.192, z], 0.024, rubber, 7);
+        metal.pipe([s * 0.544, 0.226, z], [s * 0.57, 0.563, z], 0.024, satin, 7);
       }
-    }
-}
-export function cabin({ paint, trim, driver, decals, metal, glass, classic, wagon, low, cfg }) {
-  const end = wagon ? 1.92 : 1.047;
-  const sillY = 0.854;
-  const a0 = -0.685,
-    a1 = -0.168,
-    b0 = wagon ? 2.115 : 1.539,
-    b1 = end;
-  const sideX = (y) => 0.765 - (y - sillY) * 0.229;
-  const roofY = 1.345;
-  const shade = 0xffffff;
-  // Gently crowned roof with rolled edges and rain gutters.
-  const xs = [-0.671, -0.647, -0.6, -0.42, 0, 0.42, 0.6, 0.647, 0.671];
-  const zs = [a1 - 0.033, a1 + 0.041, 0.142, end - 0.196, end - 0.041, end + 0.024];
-  const pt = (i, j) => [
-    xs[i],
-    1.412 -
-      [0.063, 0.036, 0.017, 0.005, 0, 0.005, 0.017, 0.036, 0.063][i] -
-      [0.042, 0.015, 0, 0, 0.008, 0.041][j],
-    zs[j],
-  ];
-  crownedPanel(paint, xs, zs, pt);
-  paint.box(0, 1.339, (end + a1) * 0.5, 1.308, 0.058, end - a1 + 0.016, shade, null, 0.025);
-  for (const side of [-1, 1]) {
-    const xyz = (y, z, d = 0) => [side * (sideX(y) + d), y, z];
-    const sideQuad = (batch, coordinates, color = shade, d = 0, uv) => {
-      const p = coordinates.map(([y, z]) => xyz(y, z, d));
-      batch.face(p, color, uv);
-    };
-    const panel = (z1, z2, z3, z4, y1 = sillY, y2 = 1.335) => [
-      [y1, z1],
-      [y1, z2],
-      [y2, z3],
-      [y2, z4],
-    ];
-    const rearCorner = wagon ? 1.88 : 1.032;
-    sideQuad(paint, panel(a0 - 0.034, a0 + 0.101, a1 + 0.1, a1 - 0.039, 0.84, 1.343));
-    sideQuad(
-      paint,
-      panel(b0 - (wagon ? 0.142 : 0.356), b0 + 0.009, end + 0.034, rearCorner - 0.112, 0.848, 1.341)
-    );
-    sideQuad(paint, panel(a0 + 0.046, b0, end, a1, 0.836, 0.91));
-    sideQuad(paint, panel(a1 - 0.071, end + 0.071, end, a1, 1.265, 1.352));
-    if (wagon) sideQuad(paint, panel(1.13, 1.225, 1.214, 1.141, 0.85, 1.342));
-    else sideQuad(paint, panel(1.107, 1.293, 1.038, 0.957, 0.849, 1.324));
-    sideQuad(paint, panel(0.199, 0.307, 0.305, 0.202, 0.85, 1.335), shade, 0.004);
-    const line = (batch, a, b, r, tint, d = 0.014) =>
-      batch.pipe(xyz(...a, d), xyz(...b, d), r, tint, low ? 4 : 6);
-    const window = (shape) => {
-      sideQuad(glass, shape, shade, 0.012);
-      for (let i = 0; i < 4; i++) {
-        const a = shape[i],
-          b = shape[(i + 1) % 4];
-        line(trim, a, b, 0.017, black, 0.016);
-        if (classic) line(metal, a, b, 0.005, silver, 0.033);
-      }
-    };
-    window(panel(-0.601, 0.208, 0.213, -0.143, 0.886, 1.302));
-    window(panel(0.302, 1.118, wagon ? 1.13 : 0.947, 0.292, 0.886, 1.302));
-    if (wagon) window(panel(1.21, 1.997, 1.835, 1.212, 0.898, 1.296));
-    line(trim, [0.89, classic ? -0.385 : -0.494], [classic ? 1.105 : 1, -0.398], 0.012, black);
-    if (!classic)
-      sideQuad(
-        trim,
-        [
-          [0.897, -0.592],
-          [0.897, -0.447],
-          [1.01, -0.442],
-          [1.01, -0.469],
-        ],
-        black,
-        0.021
-      );
-    line(trim, [0.894, 0.904], [1.293, 0.87], 0.01, black);
-    line(trim, [0.857, -0.65], [0.882, b0 - 0.02], 0.011, black, 0.027);
-    line(paint, [1.346, a1 - 0.042], [1.346, end + 0.043], 0.016, shade, 0.022);
-    line(
-      classic ? metal : trim,
-      [1.331, a1 - 0.04],
-      [1.331, end + 0.052],
-      0.007,
-      classic ? silver : 0x353b42,
-      0.044
-    );
-    // Square mirrors, rollover cage and four-point seats.
-    trim.pipe(xyz(0.929, -0.49), [side * 0.901, 0.962, -0.549], 0.024, black);
-    trim.box(side * 0.915, 0.996, -0.545, 0.178, 0.107, 0.084, black, [0, -side * 0.19, 0], 0.021);
-    metal.box(side * 0.917, 0.998, -0.504, 0.154, 0.085, 0.015, silver, [0, -side * 0.19, 0]);
-    const cage = cfg.vinyl === 2 ? 0x444e5a : 0xa7acb3;
-    trim.pipe([side * 0.559, 0.45, 0.305], [side * 0.554, 1.285, 0.307], 0.023, cage);
-    trim.pipe([side * 0.554, 1.285, 0.307], [-side * 0.482, 0.707, wagon ? 1.79 : 1.005], 0.026, cage);
-    trim.pipe([side * 0.554, 1.307, 0.307], [side * 0.605, 1.324, -0.13], 0.019, 0x171d25);
-    driver.box(side * 0.345, 0.853, 0.187, 0.44, 0.477, 0.149, black, [0.204, 0, 0], 0.049);
-    driver.box(side * 0.345, 1.128, 0.231, 0.239, 0.216, 0.139, black, [0.018, 0, 0], 0.045);
-    for (const off of [-0.087, 0.087])
-      driver.box(side * 0.345 + off, 0.915, 0.117, 0.042, 0.284, 0.018, 0xdd321a, [0.204, 0, off * 0.76]);
-    if (!low) {
-      const number = panel(0.39, 0.766, 0.766, 0.39, 1.092, 1.276);
-      sideQuad(
-        decals,
-        side < 0 ? number : [number[1], number[0], number[3], number[2]],
-        shade,
-        0.026,
-        portion(25, 903, 246, 117)
-      );
-    }
-    if (!wagon) {
-      for (let i = 0; i < 4; i++) {
-        const z = 1.122 + i * 0.031;
-        line(trim, [1.053, z + 0.049], [1.149, z - 0.015], 0.007, black, 0.019);
-      }
-    }
   }
-  for (const back of [false, true]) {
-    const dir = back ? 1 : -1,
-      z0 = back ? b0 : a0,
-      z1 = back ? b1 : a1;
-    const bot = back ? 0.875 : 0.847,
-      top = 1.347;
-    const point = (s, k, d = 0) => [
-      s * mix(0.749, 0.644, k),
-      mix(bot, top, k) + d * 0.45,
-      mix(z0, z1, k) + dir * d,
-    ];
-    const strip = (k1, k2, w1 = 1, w2 = 1, d = 0) => [
-      point(-dir * w1, k1, d),
-      point(dir * w1, k1, d),
-      point(dir * w2, k2, d),
-      point(-dir * w2, k2, d),
-    ];
-    const glassPts = strip(0, 1);
-    glass.face(glassPts, shade);
-    for (let j = 0; j < 4; j++) {
-      const a = glassPts[j],
-        b = glassPts[(j + 1) % 4];
-      trim.pipe(a, b, 0.022, black, 6);
-      if (classic)
-        metal.pipe([a[0], a[1], a[2] + dir * 0.018], [b[0], b[1], b[2] + dir * 0.018], 0.006, silver, 5);
-    }
-    if (cfg.vinyl !== 2)
-      decals.face(
-        strip(0.801, 0.977, 0.975, 0.971, 0.007),
-        shade,
-        portion(579, back ? 907 : 772, 1455, back ? 112 : 115)
-      );
-    if (back) {
-      if (!low)
-        for (let j = 0; j < 10; j++) {
-          const k = 0.12 + j * 0.067;
-          trim.pipe(point(-0.92, k, 0.0015), point(0.92, k, 0.0015), 0.0014, 0x553a34, 3);
-        }
-      if (wagon) trim.pipe(point(-0.25, 0.084, 0.029), point(0.644, 0.105, 0.024), 0.011, black);
-    } else if (low) {
-      for (let j of [-0.5, 0.39]) {
-        trim.pipe(point(j, 0.021, 0.024), point(j + 0.338, 0.14, 0.018), 0.006, black);
-        trim.pipe(point(j - 0.09, 0.126, 0.021), point(j + 0.625, 0.144, 0.021), 0.009, black, 5);
-      }
-    }
-  }
-  driver.box(0, 0.832, -0.437, 1.421, 0.081, 0.4, black);
-  trim.box(0, 0.832, 1.156, 1.454, 0.073, 0.602, black);
-  driver.box(0, 1.238, -0.183, 0.22, 0.064, 0.026, rubber);
-  driver.pipe([0, 1.24, -0.179], [0, 1.343, -0.142], 0.014, black);
-  if (!low) {
-    driver.ring([-0.348, 0.93, -0.225], [0, 0.38, 1], 0.148, 0.014, black);
-    driver.pipe([-0.348, 0.93, -0.225], [-0.348, 0.782, -0.576], 0.035, black);
-    // Driver in a white rally helmet with a dark visor.
-    driver.pipe([-0.336, 1.004, -0.049], [-0.336, 1.201, -0.056], 0.115, 0xd0d6d7, 12, 0.102);
-    driver.pipe([-0.336, 1.2, -0.056], [-0.336, 1.235, -0.05], 0.102, 0xd0d6d7, 12, 0.061);
-    driver.box(-0.339, 1.131, -0.135, 0.186, 0.067, 0.088, black, null, 0.027);
-  }
-  if (wagon)
-    for (const x of [-0.53, 0.53]) {
-      trim.box(x, 1.414, 0.901, 0.037, 0.052, 1.772, black);
-      for (const z of [0.213, 1.596]) trim.box(0, 1.454, z, 1.246, 0.047, 0.054, rubber);
-    }
+  const { pipe: x, tail: z } = d;
+  trim.pipe([x, 0.235, 1.681], [x, 0.231, z - 0.283], 0.091, 0x485058, 14);
+  metal.pipe([x, 0.218, z - 0.327], [x, 0.202, z - 0.019], 0.041, satin, 16, 0.043, true);
+  metal.ring([x, 0.202, z - 0.019], [0, 0, 1], 0.042, 0.0037, chrome, low ? 12 : 22, 4);
+  trim.pipe([x, 0.203, z - 0.15], [x, 0.202, z - 0.024], 0.04, 0x0a0b0f, 16);
 }
 
-export function lamps({ paint, trim, metal, decals, emissive, brakes, reversing, classic, wagon, cfg, low }) {
-  const chrome = classic ? silver : rubber,
-    light = cfg.lights === 1 ? 0xe9faff : 0xffedb7;
-  const sky = 0xb5bcc1,
-    w = 0xffffff;
-  // The recessed grille, painted valance and running lamps.
-  trim.box(0, 0.642, -1.91, 1.578, 0.253, 0.05, black, null, 0.013);
-  trim.box(0, 0.279, -1.89, 0.967, 0.106, 0.028, black);
-  trim.box(0, 0.446, -1.955, 1.686, classic ? 0.092 : 0.116, 0.131, rubber, null, 0.024);
-  metal.box(0, 0.46, -2.02, 1.611, classic ? 0.072 : 0.039, 0.009, silver);
-  trim.box(0, 0.18, -1.917, 1.592, 0.087, 0.104, rubber);
-  trim.box(0, 0.132, -1.929, 1.711, 0.03, 0.206, black);
-  for (let i = 0; i < 6; i++) {
-    metal.box(0, 0.562 + i * 0.033, -1.946, 0.764, 0.013, 0.02, classic ? silver : gray);
+function spoilers(b, form) {
+  const { cfg, wagon, paint, trim, size: d } = b;
+  if (cfg.wing === 1) return;
+  const z = wagon ? d.roof : d.rear - 0.089,
+    base = wagon ? 1.348 : form.height(z) + 0.002;
+  if (!cfg.wing) {
+    const edge = [-0.711, -0.675, -0.555, -0.282, 0, 0.282, 0.555, 0.675, 0.711];
+    const wing = (y, u) =>
+      edge.map((x) => [
+        x * (wagon ? 0.905 : 1),
+        base + y - 0.023 * (x / 0.711) ** 4,
+        z + u - 0.036 * (x / 0.711) ** 4,
+      ]);
+    const rows = [
+      wing(0.008, -0.086),
+      wing(0.018, -0.052),
+      wing(0.067, 0.046),
+      wing(0.069, 0.078),
+      wing(-0.041, 0.069),
+      wing(0.008, -0.086),
+    ];
+    skin(wagon ? trim : paint, rows, { tint: () => (wagon ? 0.021 : 1) });
+    skin(trim, [wing(0.058, 0.034), wing(0.075, 0.052), wing(0.071, 0.083), wing(0.052, 0.082)], {
+      tint: () => 0.016,
+    });
+    for (const i of [0, edge.length - 1])
+      (wagon ? trim : paint).face(
+        rows.slice(0, -1).map((r) => r[i]),
+        wagon ? black : white
+      );
+    return;
   }
-  for (let i = 0; i < 10; i++) trim.box(-0.341 + i * 0.076, 0.645, -1.947, 0.008, 0.199, 0.013, 0x242b31);
-  trim.box(0, 0.652, -1.967, 0.072, 0.119, 0.025, 0x0b0e12);
-  metal.box(0, 0.655, -1.984, 0.064, 0.094, 0.008, silver);
-  trim.box(0, 0.656, -1.99, 0.052, 0.079, 0.006, 0x922523);
-  metal.box(0, 0.653, -1.995, 0.009, 0.054, 0.004, silver, [0, 0, 0.22]);
-  trim.box(0, 0.349, -2.018, 0.565, 0.138, 0.026, black);
-  rect(decals, 0, 0.351, -2.035, 0.53, 0.116, w, portion(0, 768, 560, 122));
-  metal.ring([0.478, 0.261, -1.989], [0, 0, 1], 0.047, 0.009, 0xe52a13, 16, 5);
-  if (!low) for (let i = 0; i < 3; i++) trim.box(0, 0.241 + i * 0.03, -1.912, 1, 0.006, 0.014, gray);
   for (const side of [-1, 1]) {
-    trim.box(side * 0.813, 0.444, -1.796, 0.071, 0.109, 0.365, rubber);
-    if (classic) {
-      trim.box(side * 0.509, 0.44, -2.039, 0.071, 0.196, 0.09, black, null, 0.016);
-      for (let j = 0; j < 2; j++) {
-        const x = side * (0.488 + 0.189 * j);
-        metal.pipe([x, 0.647, -1.922], [x, 0.647, -1.967], 0.093, silver, 24);
-        trim.pipe([x, 0.647, -1.965], [x, 0.647, -1.973], 0.086, black, 24);
-        emissive.pipe([x, 0.647, -1.97], [x, 0.647, -1.98], 0.078, j ? light : 0xd4cdaf, 24);
-        emissive.pipe([x, 0.647, -1.979], [x, 0.647, -1.983], 0.049, w, 20);
-      }
-      metal.box(side * 0.554, 0.518, -1.95, 0.178, 0.036, 0.049, silver);
-      emissive.box(side * 0.554, 0.518, -1.979, 0.162, 0.029, 0.021, amber);
-    } else {
-      metal.box(side * 0.583, 0.649, -1.944, 0.384, 0.186, 0.023, sky);
-      emissive.box(side * 0.546, 0.651, -1.963, 0.296, 0.163, 0.025, light);
-      emissive.box(side * 0.546, 0.659, -1.979, 0.237, 0.104, 0.014, 0xfffbea);
-      emissive.box(side * 0.738, 0.651, -1.968, 0.073, 0.164, 0.03, amber);
-      trim.box(side * 0.696, 0.651, -1.986, 0.01, 0.176, 0.021, black);
-      if (!low)
-        for (let i = 0; i < 21; i++) {
-          const x = side * (0.406 + 0.0142 * i);
-          metal.box(x, 0.651, -1.987, 0.0018, 0.152, 0.003, sky);
-        }
-    }
-    if (cfg.lights === 2) {
-      const x = side * 0.294;
-      trim.pipe([x, 0.535, -1.95], [x, 0.535, -2.095], 0.12, black, 22);
-      metal.pipe([x, 0.535, -2.094], [x, 0.535, -2.11], 0.108, silver, 22);
-      emissive.pipe([x, 0.535, -2.108], [x, 0.535, -2.118], 0.097, 0xffe47b, 22);
-    }
-    if (classic) metal.box(0, 0.737, 2.143, 1.529, 0.021, 0.022, silver);
-    // Separate segmented rear lamps, lit brake filaments and reversing lights.
-    const cx = wagon ? 0.693 : 0.579;
-    trim.box(
-      side * cx,
-      0.602,
-      2.139,
-      wagon ? 0.207 : 0.441,
-      wagon ? 0.36 : 0.211,
-      0.052,
-      classic ? silver : black
-    );
-    if (wagon) {
-      for (let i = 0; i < 3; i++) {
-        const h = 0.495 + i * 0.112;
-        (i === 1 ? brakes : i === 2 ? emissive : reversing).box(
-          side * cx,
-          h,
-          2.171,
-          0.184,
-          0.098,
-          0.023,
-          i === 2 ? 0xf0791b : w
-        );
-      }
-    } else {
-      for (let j = 0; j < 3; j++) {
-        const x = side * (0.443 + j * 0.135);
-        (j === 0 ? reversing : j === 1 ? brakes : emissive).box(
-          x,
-          0.643,
-          2.171,
-          0.129,
-          0.074,
-          0.027,
-          j === 2 ? 0xed6815 : w
-        );
-        brakes.box(x, 0.556, 2.17, 0.13, 0.078, 0.023, w);
-        if (!low)
-          for (let k = 0; k < 5; k++) {
-            metal.box(x - 0.055 + k * 0.027, 0.6, 2.186, 0.002, 0.158, 0.003, lampRed);
-          }
-      }
-    }
-    trim.box(side * 0.819, 0.391, 2.022, 0.054, 0.104, 0.315, rubber);
-    if (classic) trim.box(side * 0.531, 0.385, 2.239, 0.068, 0.183, 0.09, black);
-    trim.box(side * 0.596, 0.298, 2.142, 0.163, 0.047, 0.039, lampRed);
+    trim.box(side * 0.49, base + 0.126, z - 0.021, 0.022, 0.274, 0.104, rubber, [0.29, 0, 0]);
+    trim.box(side * 0.49, base + 0.007, z - 0.067, 0.08, 0.038, 0.171, black);
+    trim.box(side * 0.809, base + 0.244, z + 0.028, 0.018, 0.116, 0.272, black, [-0.19, 0, 0]);
   }
-  trim.box(0, 0.392, 2.174, 1.69, 0.114, 0.121, rubber, null, 0.016);
-  metal.box(0, 0.396, 2.236, 1.62, classic ? 0.072 : 0.035, 0.01, silver);
-  trim.box(0, 0.591, 2.149, 0.592, 0.164, 0.028, black);
-  rect(decals, 0, 0.597, 2.17, 0.535, 0.116, w, portion(0, 768, 560, 122));
-  metal.box(0, 0.704, 2.155, 0.278, 0.037, 0.027, gray);
-  metal.box(0.527, 0.796, 2.138, 0.242, 0.027, 0.019, silver);
-  trim.box(0.526, 0.797, 2.149, 0.206, 0.012, 0.011, black);
-  metal.pipe([-0.538, 0.204, 1.877], [-0.538, 0.21, 2.266], 0.058, silver, 18);
-  trim.pipe([-0.538, 0.21, 2.255], [-0.538, 0.21, 2.269], 0.049, black, 18);
-  if (!low) {
-    for (const z of [-1.128, 1.296]) {
-      trim.pipe([-0.764, 0.292, z], [0.764, 0.292, z], 0.05, gray);
-      trim.box(0, 0.26, z, 0.32, 0.195, 0.222, black);
-    }
-  }
+  trim.box(0, base + 0.242, z + 0.03, 1.618, 0.04, 0.241, rubber, [0.18, 0, 0], 0.013);
+  paint.box(0, base + 0.272, z + 0.143, 1.616, 0.018, 0.019, white);
+}
+
+export function shell(b) {
+  const form = pressing(b);
+  flanks(b, form, -1);
+  const right = flanks(b, form, 1);
+  valance(b, right, true, deck(b, form, true));
+  valance(b, right, false, b.wagon ? null : deck(b, form, false));
+  runningGear(b);
+  spoilers(b, form);
 }

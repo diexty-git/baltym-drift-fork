@@ -2,8 +2,10 @@ import { clamp, DEG, damp, mix, move, smooth, wrap } from './math.js';
 import { steeringTarget } from './assist.js';
 import { vehicleSpec } from './specs.js';
 
+import { BASE } from './dimensions.js';
+
 export const STEP = 1 / 120,
-  WB = 2.424,
+  WB = BASE,
   TRACK = 1.44;
 const g = 9.81,
   wheelRadius = 0.298;
@@ -254,10 +256,11 @@ export class Car {
       s = Math.sin(this.yaw);
     const longitudinal = nx * s - nz * c,
       lateral = nx * c + nz * s;
-    const length = longitudinal > 0 ? 1.88 : 2.1;
-    const halfWidth = 0.68,
-      radius = 0.115;
-    const extent = abs(longitudinal) * length + abs(lateral) * halfWidth + radius;
+    const radius = 0.115,
+      length = this.spec.bodyLength * 0.5 - radius,
+      halfWidth = 0.81 - radius,
+      offset = this.spec.bodyOffset;
+    const extent = abs(longitudinal) * length - longitudinal * offset + abs(lateral) * halfWidth + radius;
     const depth = abs(p.offset) + extent - half;
     // Loose snow at the lip loads the tyres before the body hits the packed wall.
     const axle = abs(longitudinal) * (longitudinal > 0 ? this.a : this.b);
@@ -266,7 +269,7 @@ export class Car {
     // Blend the moment arm over a small angle to avoid sudden reversals when
     // both bumpers touch together. The snow deforms and dissipates energy.
     const arm =
-      length * clamp(longitudinal * 8, -1, 1) * lateral -
+      (length * clamp(longitudinal * 8, -1, 1) - offset) * lateral -
       halfWidth * clamp(lateral * 8, -1, 1) * longitudinal;
     const velocity = this.vx * nx + this.vz * nz;
     const contactSpeed = velocity + arm * this.r;

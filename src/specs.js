@@ -1,5 +1,7 @@
 import { clamp } from './math.js';
 
+import { AXLES, BASE, dimensions } from './dimensions.js';
+
 export const CARS = [
   {
     id: '2105',
@@ -94,8 +96,8 @@ export const STYLES = [
   {
     key: 'wheels',
     title: 'Диски',
-    levels: ['Белый ралли', 'Графит', 'Бронза', 'Турбина'],
-    costs: [0, 0, 300, 600],
+    levels: ['Белый ралли', 'Графит', 'Бронза', 'Турбина', 'Штампы R13'],
+    costs: [0, 0, 300, 600, 0],
   },
   { key: 'wing', title: 'Спойлер', levels: ['Лип', 'Без спойлера', 'Крыло'], costs: [0, 0, 450] },
   { key: 'lights', title: 'Свет', levels: ['Тёплый', 'Ксенон', 'Ралли'], costs: [0, 0, 400] },
@@ -124,10 +126,12 @@ export function cleanConfig(raw = {}) {
 }
 export function vehicleSpec(config) {
   const cfg = cleanConfig(config),
-    car = CARS[cfg.model];
+    car = CARS[cfg.model],
+    shell = dimensions(cfg.model);
   return {
     ...car,
-    bodyOffset: 0.1 + 1.128 - 2.424 * (1 - car.front),
+    bodyOffset: shell.center - AXLES[0] - BASE * (1 - car.front),
+    bodyLength: shell.length,
     hp: car.hp + PARTS[2].levels[cfg.engine],
     mu: 0.674 + 0.049 * cfg.tires,
     lock: PARTS[1].levels[cfg.rack],
