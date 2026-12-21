@@ -289,13 +289,14 @@ export class Run {
 // The coach uses only pedals and steering. Curvature ahead determines its braking
 // point and the actual velocity vector feeds the steering loop during drift.
 export class Coach {
-  constructor(track, offset = 1.45, setup = {}) {
+  constructor(track, offset = 1.45, setup = {}, pursuing = false) {
     this.track = track;
     this.offset = offset;
     this.car = new Car({
       model: 1,
       tires: setup.tires >= 2 ? 3 : 2,
-      rack: Math.round((setup.rack || 0) * 0.55),
+      // A shorter lock keeps pursuit corrections from turning into a deep slide.
+      rack: Math.round((setup.rack || 0) * (pursuing ? 0.33 : 0.55)),
       engine: Math.max(1, setup.engine || 0),
       springs: setup.springs,
     });

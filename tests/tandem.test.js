@@ -107,18 +107,57 @@ for (const track of TRACKS)
       assert.ok(r.done && r.resetCount === 0);
       assert.ok(r.maxAngle > 30 && r.driftTime > r.time * 0.38);
       assert.ok(r.pairTime > r.time * 0.23);
+      assert.ok(r.bestBoost > 7.5 && r.closeBest > 3.5);
       assert.ok(close / samples > 0.65);
       assert.ok(overlap / samples < 0.04);
       assert.ok(contact / samples < 0.06);
     });
   }
 
+test('A slowing leader only requests a lift if the player is on a collision course', () => {
+  for (const offset of [0, -6, 6]) {
+    const r = new Run(TRACKS[0], {}, 0, 'pair');
+    const bot = new Coach(r.track, offset);
+    r.distance = 0;
+    r.car.reset(r.track.at(0), 17);
+    r.near = r.track.nearest(r.car.x, r.car.z);
+    bot.reset(3.8, 13);
+    bot.tandem(r);
+    if (offset) {
+      assert.equal(bot.car.guard, 0);
+      assert.ok(approachPressure(r.car, bot.car) === 0);
+    } else assert.ok(bot.car.guard > 0.5);
+  }
+});
+
+test('An over-rotated coach lifts to catch the slide after a push in either direction', () => {
+  for (const side of [-1, 1]) {
+    const r = new Run(TRACKS[0], {}, 0, 'pair');
+    const bot = new Coach(r.track, 0);
+    r.distance = 0;
+    r.car.reset(r.track.at(0), 15);
+    r.near = r.track.nearest(r.car.x, r.car.z);
+    bot.reset(4.9, 15);
+    bot.car.r = side * 0.52;
+    bot.car.beta = side * 55 * DEG;
+    bot.car.yaw += bot.car.beta;
+    bot.car.throttle = 1;
+    for (let i = 0; i < 180; i++) {
+      bot.tandem(r);
+      if (!i) assert.ok(bot.gas < 0.1);
+      r.step({ gas: 1 }, 2, [bot.car]);
+      assert.ok(Math.abs(bot.near.offset) < r.track.half);
+    }
+    assert.ok(Math.abs(bot.car.beta) < 35 * DEG);
+  }
+});
+
 test('A pursuing coach reacts to a hard stop before the bumpers overlap and can set off again', () => {
   for (let model = 0; model < 3; model++)
     for (const level of [0, 3]) {
       const cfg = { model, tires: level, engine: level, rack: level, springs: level };
       const r = new Run(TRACKS[0], cfg, 0, 'pair', true);
-      const partner = new Coach(r.track, 1.15, cfg);
+      const partner = new Coach(r.track, 1.15, cfg, true);
       partner.reset(-17);
       for (let tick = 0; tick < 1440; tick++) {
         const input = tick < 468 || tick >= 1080 ? { gas: 1 } : { brake: r.car.speed > 1.45 ? 1 : 0 };

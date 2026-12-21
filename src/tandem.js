@@ -1,4 +1,4 @@
-import { clamp, damp, mix, wrap, smooth } from './math.js';
+import { clamp, damp, DEG, mix, wrap, smooth } from './math.js';
 
 import { clearance } from './contact.js';
 export { clearance, bodyGap } from './contact.js';
@@ -58,7 +58,10 @@ export function pacePartner(bot, run, dt) {
   const path = clamp(run.near.offset * (chasing ? 0.32 : 0.18) + bias, -3.7, 3.7);
   bot.offset = damp(bot.offset, path, 2.65, dt);
   const previousSteer = bot.steer;
-  bot.plan(clamp(1.072 + 0.024 * delta, 0.92, 1.32));
+  // Faster studs allow a higher corner speed. Without this margin a
+  // fully upgraded leader pulls away from the coach on successive bends.
+  const grip = chasing ? smooth(0.674, 0.772, p.spec.mu) : 0;
+  bot.plan(clamp(1.072 + 0.11 * grip + 0.024 * delta, 0.92, 1.32));
   const travel = c.yaw - c.beta;
   const look = clamp(v * 1.3, 9, 30);
   const aim = bot.track.at(n.s + look, bot.offset);
@@ -67,7 +70,10 @@ export function pacePartner(bot, run, dt) {
   const aimSteer = clamp(mix(bot.steer, command, 0.18), -1, 1);
   const travelError = wrap(travel - (p.yaw - p.beta) - mid.k * clamp(course, -7, 7));
   const adjust = -off * 0.075 - travelError * 1.9;
-  const match = chasing ? mix(p.turn, p.beta / 0.66, 0.55) * 0.82 + adjust : mix(p.turn, p.beta / 0.66, 0.22);
+  // At wide lock slip peaks well after the driver has begun to unwind.
+  // Follow the steering cue earlier to line up the next transition.
+  const lag = 0.55 * (1 - smooth(43, 55, p.spec.lock));
+  const match = chasing ? mix(p.turn, p.beta / 0.66, lag) * 0.82 + adjust : mix(p.turn, p.beta / 0.66, 0.22);
   const tracing =
     close *
     (1 - smooth(1.5, 5, Math.abs(off))) *
@@ -107,7 +113,20 @@ export function pacePartner(bot, run, dt) {
       bot.brake = Math.max(bot.brake, 0.82);
     }
   }
-  c.guard = chasing || course < 0 || v < 2.5 ? 0 : clamp(((tuning.span - course) * 0.47 + dv * 0.53) * close);
+  // A nudge at full lock may leave the rear swinging faster than the front
+  // wheels can catch it. Lift before the rack saturates to recover rear grip.
+  const excess = Math.abs(c.beta) / DEG - c.spec.lock;
+  if (v > 4.5 && excess > -1) {
+    bot.gas *= 1 - 0.93 * smooth(-1, 6, excess);
+  }
+  // Ignore a leader who has already slid off our line. Closing on a car
+  // several metres to the side should never apply the player's brakes.
+  c.guard = 0;
+  if (!chasing && course >= 0 && v >= 2.5 && close) {
+    const space = Math.min(clearance(p, c), clearance(p, c, 0.45));
+    const risk = 1 - smooth(0.5, 2.15, space);
+    c.guard = clamp(((tuning.span - course) * 0.47 + dv * 0.53) * close) * risk;
+  }
 }
 
 // Predict the space the tail will sweep through, not just the current gap.

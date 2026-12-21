@@ -145,6 +145,24 @@ test('Door distance and sustained synchronized drifting multiply the score up to
   hold(0.2);
   assert.equal(r.pairBoost, 1);
 });
+test('The coach can catch upgraded cars through the transitions on the slalom', () => {
+  for (const model of [0, 1, 2]) {
+    const setup = { model, tires: 3, rack: 3, engine: 3, springs: 3 };
+    const r = new Run(TRACKS[1], setup, 0, 'pair', true, 2);
+    const mate = new Coach(r.track, 1.15, setup, true);
+    mate.reset(-17);
+    let together = 0;
+    follow(r, mate, () => {
+      const gap = Math.hypot(mate.car.x - r.car.x, mate.car.z - r.car.z);
+      if (gap < 6.5) together += STEP;
+      return true;
+    });
+    assert.equal(r.completed, 2);
+    assert.ok(together > 0.68 * r.time);
+    assert.ok(r.bestBoost > 7.5);
+  }
+});
+
 test('The bonus is attainable with only a gas button and intermittent steering in both roles', () => {
   for (const lead of [true, false]) {
     const r = new Run(TRACKS[0], {}, 0, 'pair', lead, 0);

@@ -188,7 +188,7 @@ function start(
   world.traces.clear();
   world.route.userData.snow.clear();
   world.spray.reset();
-  coach = mode === 'pair' ? new Coach(track, 1.15, current(p)) : null;
+  coach = mode === 'pair' ? new Coach(track, 1.15, current(p), run.lead) : null;
   if (coach) {
     if (run.lead) coach.reset(-17);
     world.introduce('coach', {
