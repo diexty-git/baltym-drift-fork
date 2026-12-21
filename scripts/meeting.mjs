@@ -57,7 +57,11 @@ async function page(i, hash = '#meet') {
     );
     localStorage.setItem(
       'baltym-drift-v1',
-      JSON.stringify({ model: i % 3, settings: { quality: i ? 'low' : 'auto', sound: i === 0 } })
+      JSON.stringify({
+        name: i === 1 ? 'Юля' : 'Пилот',
+        model: i % 3,
+        settings: { quality: i ? 'low' : 'auto', sound: i === 0 },
+      })
     );
     window.timings = [];
     function frame(t) {
@@ -75,7 +79,7 @@ async function page(i, hash = '#meet') {
   });
   await setupVoice(p);
   await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
-  await p.locator('#netName').fill(['Север', 'Юля', 'Рыжий'][i] || 'Гость');
+  if (!hash.startsWith('#room=')) await p.locator('#netName').fill(['Север', 'Юля', 'Рыжий'][i] || 'Гость');
   games.push(p);
   return p;
 }
@@ -101,9 +105,10 @@ const audio = (p, n) =>
 const drive = (p, gas) => p.keyboard[gas ? 'down' : 'up']('w');
 async function join(i, code) {
   const p = await page(i, i === 1 ? '#room=' + code + '&meet=1' : '#meet');
-  if (i === 1) assert.equal(await p.locator('#roomCode').inputValue(), code);
-  else await p.locator('#roomCode').fill(code.toLowerCase());
-  await p.locator('#roomForm button[type=submit]').tap();
+  if (i !== 1) {
+    await p.locator('#roomCode').fill(code.toLowerCase());
+    await p.locator('#roomForm button[type=submit]').tap();
+  }
   await ready(p);
   return p;
 }

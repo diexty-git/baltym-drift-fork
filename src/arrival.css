@@ -70,7 +70,7 @@ body {
   color: #c0d7ee;
   margin: 18px auto 0 !important;
 }
-#loading:not(.blocked) #arrival-status:before {
+#loading:not(.blocked):not(.handoff) #arrival-status:before {
   content: '';
   display: inline-block;
   vertical-align: -2px;
@@ -114,6 +114,75 @@ body {
 }
 #loading #arrival-open {
   background: #f95017;
+}
+#loading.handoff #arrival-ticket {
+  background: linear-gradient(120deg, #152e47, #101e31);
+  border: 1px solid #98cfff45;
+  border-top: 3px solid #ff6a2b;
+  box-shadow: 0 12px 26px #040d1833;
+}
+#loading.handoff #arrival-open {
+  position: relative;
+  flex: 1 1 100%;
+  background: linear-gradient(115deg, #ff631f, #eb3a10);
+  box-shadow: 0 5px 21px #eb480e36;
+  font-size: 17px;
+  min-height: 52px;
+  font-weight: 760;
+}
+#loading.handoff #arrival-open::after,
+#loading.handoff #arrival-open::before {
+  content: '';
+  position: absolute;
+  right: 18px;
+  top: calc(50% - 7px);
+}
+#loading.handoff #arrival-open::after {
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid;
+  border-top: 2px solid;
+}
+#loading.handoff #arrival-open::before {
+  height: 2px;
+  width: 17px;
+  background: currentColor;
+  transform-origin: right;
+  transform: rotate(-45deg);
+}
+#loading.handoff button,
+#loading.handoff a {
+  -webkit-tap-highlight-color: transparent;
+}
+#loading.handoff button:active,
+#loading.handoff a:active {
+  filter: brightness(1.2);
+}
+#loading.handoff #arrival-here {
+  background: #21405a;
+  border: 1px solid #7596b751;
+}
+#loading.handoff #arrival-copy {
+  background: #12263c;
+  border: 1px solid #7596b751;
+}
+#arrival-prefs {
+  flex-basis: 100%;
+  color: #bfd2e3;
+  font-size: 13px;
+}
+#arrival-prefs summary {
+  padding: 10px 0;
+  font-weight: 650;
+  color: #ffca88;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#arrival-path {
+  text-align: left;
+  background: #0e1c2d;
+  border-radius: 10px;
+  padding: 10px 14px;
 }
 #loading #arrival-lite {
   background: #1d655f;

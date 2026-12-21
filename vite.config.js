@@ -27,6 +27,13 @@ function arrival() {
         const styles = html.match(/<link [^>]*rel="stylesheet"[^>]*>/g) || [];
         const urls = styles.map((tag) => tag.match(/href="([^"]+)"/)[1]);
         for (const tag of styles) html = html.replace(tag, '');
+        // Do not start a second game behind Telegram while switching to
+        // Safari or Chrome. Leave Vite's development client untouched.
+        const entry = html.match(
+          /<script [^>]*type="module"[^>]*src="([^"]*(?:assets\/index-[\w-]+|src\/main)\.js)"[^>]*><\/script>/
+        );
+        if (!entry) throw new Error('Missing game module for the invitation screen');
+        html = html.replace(entry[0], '');
         return html
           .replace('<!--arrival-style-->', () => '<style>' + css + '</style>')
           .replace(
@@ -34,7 +41,9 @@ function arrival() {
             () =>
               '<script>' +
               output[0].code +
-              '\nwindow.baltymArrival.styles(' +
+              '\nwindow.baltymArrival.start(' +
+              JSON.stringify(entry[1]) +
+              ',' +
               JSON.stringify(urls) +
               ');</script>'
           );

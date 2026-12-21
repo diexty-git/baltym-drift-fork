@@ -46,18 +46,66 @@ export function cleanAddress(loc) {
   if (readInvite(loc).code) {
     url.searchParams.delete('room');
     url.searchParams.delete('meet');
+    url.searchParams.delete('via');
+    url.searchParams.delete('play');
     url.hash = '';
   }
   url.searchParams.delete('refresh');
   return url.pathname + url.search + url.hash;
 }
-export function browserChoice(ua, touch = 0) {
+// Telegram's in-app browsers can use the same UA as Chrome and Safari.
+// Check only for the presence of the app's WebView interfaces. Do not
+// invoke them or read any user, message or launch data.
+function telegramView(env) {
+  try {
+    if (env?.TelegramWebviewProxy) return true;
+    const handlers = env?.webkit?.messageHandlers;
+    return !!(handlers?.performAction && handlers.contentInterface && handlers.blobInterface);
+  } catch {
+    return false;
+  }
+}
+export function browserChoice(ua, touch = 0, env = typeof window === 'undefined' ? undefined : window) {
   const ios = /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/.test(ua) && touch > 1);
   const android = /android/i.test(ua);
   const inside =
+    telegramView(env) ||
     /telegram|\bwv\b|instagram|FBAN|FBAV|VKApp|Line\//i.test(ua) ||
     (ios && /AppleWebKit/i.test(ua) && !/Safari|CriOS|FxiOS|EdgiOS/i.test(ua));
   return { ios, android, inside, name: ios ? 'Safari' : android ? 'Chrome' : 'браузере' };
+}
+// The external browser and the messenger must never both take a seat.
+// WebViews may have no storage at all, so a returned intent is marked in
+// its URL. Only an explicit "play here" starts the game in that WebView.
+export function inviteMode(loc, platform, { framed = false, preview = false, standalone = false } = {}) {
+  if (!readInvite(loc).code) return 'none';
+  if (framed || preview) return 'manual';
+  const params = new URLSearchParams(loc.search);
+  if (
+    standalone ||
+    !platform.inside ||
+    (!platform.ios && !platform.android) ||
+    loc.protocol !== 'https:' ||
+    params.get('play') === '1' ||
+    params.get('lite') === '1'
+  )
+    return 'join';
+  return params.get('via') === 'browser' ? 'choice' : 'handoff';
+}
+export function whenVisible(doc, fn) {
+  const check = () => {
+    if (doc.hidden || doc.prerendering) return;
+    cancel();
+    fn();
+  };
+  const cancel = () => {
+    doc.removeEventListener('visibilitychange', check);
+    doc.removeEventListener('prerenderingchange', check);
+  };
+  doc.addEventListener('visibilitychange', check);
+  doc.addEventListener('prerenderingchange', check);
+  check();
+  return cancel;
 }
 export function externalLink(link, platform) {
   const url = new URL(link);
@@ -66,6 +114,7 @@ export function externalLink(link, platform) {
   // tokens or arbitrary intent parameters from the address bar.
   const invite = readInvite(url);
   let safe = inviteLink(url, invite.code, invite.meet);
+  if (invite.code) safe += '&via=browser';
   if (!invite.code && url.hash === '#meet') safe += '?venue=1';
   if (platform.ios) return 'x-safari-' + safe;
   if (platform.android)

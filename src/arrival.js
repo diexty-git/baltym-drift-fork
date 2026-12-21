@@ -1,12 +1,21 @@
 // Built into the opening HTML. No chunk, font, web storage or canvas is
 // required to see an invitation, copy it or switch to the system browser.
-import { readInvite, inviteLink, externalLink, browserChoice } from './invites.js';
+import { readInvite, inviteLink, externalLink, browserChoice, inviteMode, whenVisible } from './invites.js';
 
 const by = (id) => document.getElementById(id);
 const shell = by('loading');
 const status = by('arrival-status');
 const invite = readInvite(location);
 const platform = browserChoice(navigator.userAgent, navigator.maxTouchPoints);
+const mode = inviteMode(location, platform, {
+  framed: window.top !== window,
+  preview:
+    /TelegramBot|Twitterbot|facebookexternalhit|WhatsApp.*crawler|Googlebot|bingbot|Slackbot|Discordbot/i.test(
+      navigator.userAgent
+    ),
+  standalone: navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches,
+});
+const handoff = mode === 'handoff' || mode === 'choice';
 const url = invite.code
   ? inviteLink(location, invite.code, invite.meet)
   : location.origin +
@@ -28,10 +37,7 @@ const slow = (msg) => {
     shell.classList.add('blocked');
   }
 };
-let late = setTimeout(
-  () => slow('Загрузка идёт дольше обычного. Можно открыть игру в другом браузере.'),
-  9500
-);
+let late;
 function fail(message) {
   clearTimeout(late);
   slow(message || 'Не все файлы игры загрузились. Попробуй открыть ссылку ещё раз.');
@@ -43,21 +49,24 @@ if (invite.code) {
   by('arrival-title').textContent = invite.meet ? 'Встреча на льду' : 'Приглашение в заезд';
   by('arrival-code').textContent = invite.code;
   show('arrival-ticket');
-  show('arrival-tools');
 }
-if (platform.inside) show('arrival-tools');
-if (other) {
+// Once the external browser has the invitation, avoid offering a second
+// launch. Copy, retry and the light renderer still appear on a slow load.
+if (platform.inside || mode === 'manual') show('arrival-tools');
+if (other && (platform.inside || !invite.code)) {
   const open = by('arrival-open');
   open.href = other;
   open.textContent = 'Открыть в ' + platform.name;
   show('arrival-open');
 }
 by('arrival-help').textContent =
-  platform.ios || platform.android
+  platform.inside && (platform.ios || platform.android)
     ? 'Если открыл в Telegram, нажми ⋯ и выбери «Открыть в браузере» или скопируй ссылку в ' +
       platform.name +
       '.'
-    : 'Скопируй ссылку и открой её в обычном браузере.';
+    : invite.code
+      ? 'При повторной загрузке код комнаты сохранится.'
+      : 'Скопируй ссылку и открой её в обычном браузере.';
 const copy = by('arrival-copy');
 const field = by('arrival-link');
 field.value = url;
@@ -77,6 +86,7 @@ copy.onclick = async () => {
 function restart(lite) {
   const u = new URL(url);
   u.searchParams.set('refresh', Date.now().toString(36));
+  if (invite.code && platform.inside) u.searchParams.set('play', '1');
   if (lite) u.searchParams.set('lite', '1');
   location.replace(u.href);
 }
@@ -87,7 +97,7 @@ lite.onclick = () => (chooseLite ? chooseLite() : restart(true));
 // Retry only on a failed entry download. The 3D module imports this same
 // entry by its original URL. A fresh document clears the failed module map
 // for both, including when storage is disabled by the messenger.
-const entry = document.querySelector('script[type="module"][src^="./assets/index-"]');
+let entry;
 const address = new URL(location.href);
 const retried = address.searchParams.get('retry') === '1';
 if (retried) {
@@ -133,8 +143,74 @@ const sheet = (path, retry = false) =>
     };
     document.head.appendChild(link);
   });
-window.addEventListener('error', error, true);
+// Hand off before requesting the game bundle, and do it at most once.
+// Never interpret a tab coming back into view as a failed handoff.
+function offerBrowser(play) {
+  shell.classList.add('handoff');
+  const here = by('arrival-here');
+  const prefs = by('arrival-prefs');
+  const help = by('arrival-help');
+  const helpBefore = help.textContent;
+  const browser = platform.name;
+  const path = platform.ios
+    ? 'Настройки → Конфиденциальность → Браузер → Открывать ссылки в…'
+    : 'Настройки → Настройки чатов → Встроенный браузер';
+  by('arrival-path').textContent =
+    'В Telegram открой «' +
+    path +
+    '». Добавь ' +
+    location.hostname +
+    ' в список сайтов для внешнего браузера. Это касается всех ссылок с этого домена.';
+  show('arrival-prefs');
+  show('arrival-here');
+  status.textContent = 'Игра сама подключит тебя к комнате.';
+  help.textContent = 'Если ' + browser + ' не открылся, нажми ⋯ и выбери «Открыть в браузере».';
+  let cancel;
+  here.onclick = () => {
+    cancel?.();
+    here.disabled = true;
+    here.hidden = prefs.hidden = true;
+    shell.classList.remove('handoff');
+    help.textContent = helpBefore;
+    address.searchParams.delete('via');
+    address.searchParams.set('play', '1');
+    try {
+      history.replaceState(history.state, '', address.href);
+    } catch {}
+    play();
+  };
+  if (mode !== 'handoff') return;
+  cancel = whenVisible(document, () => {
+    address.searchParams.set('via', 'browser');
+    try {
+      history.replaceState(history.state, '', address.href);
+    } catch {}
+    try {
+      location.assign(other);
+    } catch {}
+  });
+}
 window.baltymArrival = {
+  manual: mode === 'manual',
+  start(src, paths) {
+    const play = () => {
+      if (entry) return;
+      progress(invite.code ? 'Готовим игру для входа в комнату…' : 'Загружаем игру…');
+      late = setTimeout(
+        () => slow('Загрузка идёт дольше обычного. Можно открыть игру в другом браузере.'),
+        9500
+      );
+      window.addEventListener('error', error, true);
+      this.ready = Promise.all(paths.map((path) => sheet(path))).then((results) => results.every(Boolean));
+      entry = document.createElement('script');
+      entry.type = 'module';
+      entry.crossOrigin = 'anonymous';
+      entry.src = src;
+      document.head.appendChild(entry);
+    };
+    if (handoff && other) offerBrowser(play);
+    else play();
+  },
   fail,
   progress,
   // Once the core game and styles are ready, choosing the overhead view
@@ -166,9 +242,6 @@ window.baltymArrival = {
       progress('Готовим лёд…');
       late = setTimeout(() => slow('Запуск затянулся. Можно выбрать лёгкий режим.'), 9500);
     }
-  },
-  styles(paths) {
-    this.ready = Promise.all(paths.map((path) => sheet(path))).then((results) => results.every(Boolean));
   },
   done() {
     clearTimeout(late);

@@ -61,23 +61,32 @@ async function open(i, hash = '') {
     );
   });
   if (voiceTest) await setupVoice(p);
+  if (hash)
+    await p.addInitScript(
+      (name) => localStorage.setItem('baltym-drift-v1', JSON.stringify({ name })),
+      'Пилот ' + (i + 1)
+    );
   await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
-  await p.locator('.home').waitFor();
-  if (!hash) await p.locator('[data-action=online]').click();
-  await p.locator('#netName').fill('Пилот ' + (i + 1));
+  if (!hash) {
+    await p.locator('.home').waitFor();
+    await p.locator('[data-action=online]').click();
+    await p.locator('#netName').fill('Пилот ' + (i + 1));
+  }
   pages[i] = p;
   return p;
 }
 async function join(i, code) {
   const p = await open(i, i === 1 ? '#room=' + code : '');
-  if (i !== 1) await p.locator('#roomCode').fill(code);
-  else assert.equal(await p.locator('#roomCode').inputValue(), code);
-  await p.locator('#roomForm [type="submit"]').click();
+  if (i !== 1) {
+    await p.locator('#roomCode').fill(code);
+    await p.locator('#roomForm [type="submit"]').click();
+  }
   await p.locator('.lobby,.warning').first().waitFor({ timeout: 22000 });
   if (await p.locator('.warning').count()) {
     console.log('warning', i, await p.locator('.warning').textContent());
     return false;
   }
+  if (i === 1) assert.equal((await p.locator('.bigCode').innerText()).trim(), code);
   return true;
 }
 try {

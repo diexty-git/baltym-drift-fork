@@ -8,6 +8,8 @@ import {
   cleanAddress,
   externalLink,
   inviteLink,
+  inviteMode,
+  whenVisible,
 } from '../src/invites.js';
 import { CODE, roomCode } from '../src/netcode.js';
 
@@ -57,8 +59,8 @@ test('A handoff never forwards messenger payloads, unrelated query strings or un
   const app = browserChoice('Android; wv Telegram', 5);
   const ios = browserChoice('iPhone; AppleWebKit/609 Mobile/17');
   const desktop = browserChoice('Linux Firefox');
-  const link = base + '?room=RACER3&meet=1';
-  const raw = link + '&other=unrelated#tgWebAppData=private';
+  const link = base + '?room=RACER3&meet=1&via=browser';
+  const raw = base + '?room=RACER3&meet=1&other=unrelated&play=1#tgWebAppData=private';
   assert.equal(externalLink(raw, ios), 'x-safari-' + link);
   assert.equal(
     externalLink(raw, app),
@@ -75,4 +77,86 @@ test('A handoff never forwards messenger payloads, unrelated query strings or un
     false
   );
   assert.equal(ios.inside, true);
+});
+test('each Telegram invite gets at most one automatic handoff, even without storage', () => {
+  for (const [embedded, browser] of [
+    ['Android 14; wv Telegram-Android/12.2', 'Android 14; Chrome/123.0 Mobile Safari/537.3'],
+    ['iPhone AppleWebKit/605.1 Mobile/15E148', 'iPhone AppleWebKit/605.1 Mobile/15E148 Safari/604.1'],
+    ['Macintosh AppleWebKit/605.1 Telegram-iOS/11.0', 'Macintosh AppleWebKit/605.1 Safari/605.1'],
+  ]) {
+    const app = browserChoice(embedded, 5);
+    const external = browserChoice(browser, 5);
+    for (const incoming of ['?room=RACER3', '?room=RACER3&meet=1', '#room=RACER3&meet=1']) {
+      const loc = open(incoming);
+      const { code, meet } = readInvite(loc);
+      assert.equal(inviteMode(loc, app), 'handoff');
+      assert.equal(inviteMode(loc, external), 'join');
+      const link = externalLink(loc.href, app);
+      const target = new URL(
+        app.ios ? link.slice('x-safari-'.length) : link.split('#')[0].replace('intent:', 'https:')
+      );
+      assert.deepEqual(readInvite(target), { code, meet });
+      assert.equal(inviteMode(target, external), 'join');
+      assert.equal(inviteMode(target, app), 'choice');
+      assert.equal(cleanAddress(target), '/baltym-drift/');
+      target.searchParams.set('play', '1');
+      assert.equal(inviteMode(target, app), 'join');
+      assert.equal(cleanAddress(target), '/baltym-drift/');
+      assert.equal(inviteMode(loc, app, { standalone: true }), 'join');
+      assert.equal(inviteMode(loc, app, { preview: true }), 'manual');
+      assert.equal(inviteMode(loc, external, { framed: true }), 'manual');
+    }
+    assert.equal(inviteMode(open('?room=bad'), app), 'none');
+    assert.equal(inviteMode(open('#meet'), app), 'none');
+    assert.equal(inviteMode(open('?room=RACER3&lite=1'), app), 'join');
+  }
+});
+test('a background preview does not join or hand off until active, or twice on return', () => {
+  const doc = Object.assign(new EventTarget(), { hidden: true, prerendering: true });
+  let starts = 0;
+  const cancel = whenVisible(doc, () => starts++);
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(starts, 0);
+  doc.prerendering = false;
+  doc.dispatchEvent(new Event('prerenderingchange'));
+  assert.equal(starts, 1);
+  doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(starts, 1);
+  cancel();
+  doc.hidden = true;
+  whenVisible(doc, () => starts++)();
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(starts, 1);
+});
+test('a Telegram view can have the same user agent as the target browser', () => {
+  const loc = open('?room=RACER3');
+  const ios = 'iPhone AppleWebKit/605.1.15 Version/18.0 Mobile/22A3354 Safari/604.1';
+  const android = 'Linux; Android 13; K AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36';
+  const stub = {
+    postMessage() {
+      assert.fail('should not invoke native interfaces');
+    },
+  };
+  const data = { performAction: stub, contentInterface: stub, blobInterface: stub };
+  for (const [ua, env] of [
+    [ios, { webkit: { messageHandlers: data } }],
+    [android, { TelegramWebviewProxy: stub }],
+  ]) {
+    assert.equal(inviteMode(loc, browserChoice(ua, 5, env)), 'handoff');
+    assert.equal(inviteMode(loc, browserChoice(ua, 5, {})), 'join');
+    assert.equal(
+      inviteMode(
+        loc,
+        browserChoice(ua, 5, {
+          get webkit() {
+            throw Error('denied');
+          },
+        })
+      ),
+      'join'
+    );
+  }
+  assert.equal(browserChoice(ios, 5, { webkit: { messageHandlers: { performAction: stub } } }).inside, false);
 });

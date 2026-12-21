@@ -964,12 +964,16 @@ async function boot() {
   drawSetup();
   world.render(0);
   worldDirty = false;
-  if (code) network.open(code);
+  const manualInvite = arrival?.manual;
+  if (code) network.followInvite(manualInvite);
   else startLinkedSession();
   arrival?.done();
   loading.hidden = true;
   if (world.lite) toast('Лёгкий режим · Вид сверху');
-  window.addEventListener('hashchange', startLinkedSession);
+  window.addEventListener('hashchange', () => {
+    if (inviteCode()) network.followInvite(manualInvite);
+    else startLinkedSession();
+  });
   requestAnimationFrame(frame);
   if (import.meta.env.PROD) {
     try {

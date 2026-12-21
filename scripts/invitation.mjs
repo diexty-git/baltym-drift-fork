@@ -17,6 +17,9 @@ const method = process.argv.includes('--server')
     ? 'http'
     : 'auto';
 const race = process.argv.includes('--race');
+const here = process.argv.includes('--here');
+const direct = process.argv.includes('--direct');
+const guest3d = process.argv.includes('--3d');
 const interrupt = process.argv.includes('--interrupt');
 let dropped = 0;
 let attempts = 0;
@@ -37,7 +40,12 @@ const model = ios ? 'ios' : 'android';
 const ua = ios
   ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Telegram-iOS/11.0'
   : 'Mozilla/5.0 (Linux; Android 11; Mobile; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/105.0.5195.136 Mobile Safari/537.36 Telegram-Android/11.6';
+const mobile = ios
+  ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.3 Mobile/15E148 Safari/604.1'
+  : 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36';
+const mobileRoot = base.startsWith('http://127.0.0.1') ? 'https://baltym.test/game/' : base;
 const errors = [];
+const launchRequests = new WeakMap();
 if (shots) await mkdir('qa', { recursive: true });
 const shot = async (p, id) => {
   if (shots) await p.screenshot({ path: 'qa/inv-' + model + '-' + id + '.jpg', quality: 92 });
@@ -53,9 +61,18 @@ async function open(role, path, imitateApp = false, mask = '') {
     hasTouch: true,
     serviceWorkers: 'block',
     viewport: imitateApp ? { width: 390, height: 735 } : { width: 844, height: 390 },
-    ...(imitateApp ? { userAgent: ua } : {}),
+    userAgent: imitateApp && role !== 'messenger' ? ua : mobile,
   });
   p.setDefaultTimeout(45000);
+  if (role === 'messenger' && !wk) {
+    const launches = [];
+    launchRequests.set(p, launches);
+    const cdp = await p.context().newCDPSession(p);
+    await cdp.send('Page.enable');
+    cdp.on('Page.frameRequestedNavigation', ({ url }) => {
+      if (/^(intent|x-safari-https):/.test(url)) launches.push(url);
+    });
+  }
   if (role === 'host' && process.argv.includes('--away')) await p.clock.install({ time: new Date() });
   // Storage denial also prevents reading the test-only opt-out setting.
   // Never let a simulated visitor write to the real leaderboard.
@@ -70,9 +87,9 @@ async function open(role, path, imitateApp = false, mask = '') {
       return r.continue();
     });
   }
-  if (mocked)
-    await p.route(url + '**', async (route) => {
-      const target = new URL(route.request().url().slice(url.length), base).href;
+  if (mocked || (role === 'messenger' && mobileRoot !== base))
+    await p.route(mobileRoot + '**', async (route) => {
+      const target = new URL(route.request().url().slice(mobileRoot.length), base).href;
       await route.fulfill({ response: await route.fetch({ url: target }) });
     });
   p.on('pageerror', (e) => {
@@ -80,8 +97,31 @@ async function open(role, path, imitateApp = false, mask = '') {
     console.error(role, e.stack?.slice(0, 365));
   });
   await p.addInitScript(
-    ({ block, mask, imitateApp }) => {
+    ({ block, mask, imitateApp, role, ios }) => {
       if (window !== top) return;
+      if (role === 'messenger') {
+        // Main Telegram browsers may identify exactly like Safari/Chrome.
+        if (ios)
+          Object.defineProperty(window, 'webkit', {
+            value: {
+              messageHandlers: {
+                performAction: {},
+                contentInterface: {},
+                blobInterface: {},
+              },
+            },
+          });
+        else Object.defineProperty(window, 'TelegramWebviewProxy', { value: {} });
+      }
+      // Dummy boot links must never send a join to any live room.
+      if (role === 'preview') Object.defineProperty(navigator, 'onLine', { value: false });
+      if (role === 'guest') localStorage.setItem('baltym-drift-v1', JSON.stringify({ name: 'Штурман' }));
+      window.micRequests = 0;
+      if (navigator.mediaDevices)
+        navigator.mediaDevices.getUserMedia = async () => {
+          window.micRequests++;
+          throw Error('Automatic microphone request');
+        };
       Object.defineProperty(navigator, 'share', {
         value(opts) {
           window.invitation = opts;
@@ -128,7 +168,7 @@ async function open(role, path, imitateApp = false, mask = '') {
         window.webkitRTCPeerConnection = undefined;
       }
     },
-    { block: method !== 'auto' && (role === 'guest' || down), mask, imitateApp }
+    { block: method !== 'auto' && (role === 'guest' || down), mask, imitateApp, role, ios }
   );
   if (mask === 'three') await p.route(/\/three-[^\/]*\.js/, (r) => r.abort());
   if (mask === 'quick') await p.route(/\/three-[^\/]*\.js/, () => {});
@@ -154,6 +194,25 @@ async function open(role, path, imitateApp = false, mask = '') {
   }
   await p.goto(path, { waitUntil: 'commit' });
   return p;
+}
+async function handoffLink(p, link) {
+  await p.locator('#arrival-here').waitFor();
+  assert.equal(new URL(p.url()).searchParams.get('via'), 'browser');
+  const other = await p.locator('#arrival-open').getAttribute('href');
+  if (launchRequests.has(p)) assert.deepEqual(launchRequests.get(p), [other]);
+  const target = link + '&via=browser';
+  if (ios) assert.equal(other, 'x-safari-' + target);
+  else {
+    assert.equal(other.split('#')[0], target.replace('https:', 'intent:'));
+    assert.ok(other.includes('package=com.android.chrome;'));
+    assert.ok(other.includes('S.browser_fallback_url=' + encodeURIComponent(target) + ';'));
+  }
+  assert.equal(await p.locator('script[type=module],.netWait,#roomForm').count(), 0);
+  assert.equal(
+    await p.evaluate(() => performance.getEntriesByType('resource').some((x) => x.name.includes('/assets/'))),
+    false
+  );
+  return target;
 }
 const ready = async (p) => {
   await p
@@ -183,11 +242,15 @@ try {
         true,
         scenario
       );
+      await handoffLink(p, link);
+      if (scenario === 'entry') await shot(p, 'handoff');
+      await p.locator('#arrival-here').tap();
+      const playing = link + '&play=1';
       if (scenario === 'entry' || scenario === 'css') {
         if (scenario === 'entry') {
           await p.locator('#arrival-retry').waitFor();
           assert.equal(failedEntries, 2);
-          assert.equal(p.url(), link);
+          assert.equal(p.url(), playing);
         }
         await p.locator('#arrival-open').waitFor();
         await p.locator('#arrival-copy').tap();
@@ -207,9 +270,9 @@ try {
         await p.locator('#roomCode').waitFor();
         if (scenario === 'retry') {
           assert.equal(attempts, 2);
-          assert.equal(p.url(), link);
+          assert.equal(p.url(), playing);
         }
-        if (scenario === 'quick') assert.equal(p.url(), link);
+        if (scenario === 'quick') assert.equal(p.url(), playing);
         assert.equal(await p.locator('#roomCode').inputValue(), 'RACER3');
         assert.equal(
           await p.locator('body.lightMode').count(),
@@ -262,32 +325,52 @@ try {
       console.log('Kept original invite after 20 s suspension');
     }
     if (!race) await press(host, 'continue-online');
-    const guest = await open('guest', share.url, true, 'canvas');
-    await guest.locator('#roomCode').waitFor();
-    if (url.startsWith('https:')) {
-      assert.match(
-        await guest.locator('.joinHandoff a').getAttribute('href'),
-        ios ? /^x-safari-https:/ : /^intent:/
-      );
+    let target = share.url,
+      messenger;
+    if (!here && !direct) {
+      // Simulate the OS opening the HTTPS target in another browser. Leave
+      // the first view open to prove it never joins on behalf of the guest.
+      const source = share.url.replace(base, mobileRoot);
+      messenger = await open('messenger', source, true, 'canvas');
+      target = (await handoffLink(messenger, source)).replace(mobileRoot, base);
+      await shot(messenger, 'handoff');
+      await messenger.locator('#arrival-prefs summary').tap();
+      await shot(messenger, 'prefs');
+      await messenger.reload({ waitUntil: 'commit' });
+      await handoffLink(messenger, source);
     }
-    assert.equal(await guest.locator('#roomCode').inputValue(), code);
-    assert.ok(await guest.locator('body.lightMode').count());
-    await guest.locator('#netName').fill('Пилот');
+    const at = performance.now();
+    const guest = await open('guest', target, here, guest3d ? '' : 'canvas');
+    if (here && url.startsWith('https:')) {
+      await handoffLink(guest, share.url);
+      await guest.locator('#arrival-here').tap();
+    }
+    await ready(guest);
+    console.log(
+      'Automatic join',
+      race ? 'race' : 'arena',
+      here ? 'embedded' : direct ? 'browser' : 'handoff',
+      Math.round(performance.now() - at),
+      'ms'
+    );
+    assert.equal(await guest.locator('#roomForm').count(), 0);
+    assert.equal(await guest.evaluate(() => window.micRequests), 0);
+    if (messenger) await handoffLink(messenger, share.url.replace(base, mobileRoot));
+    assert.equal(await guest.locator('body.lightMode').count(), guest3d ? 0 : 1);
     await guest.waitForTimeout(340);
     await shot(guest, 'guest');
     await guest.setViewportSize({ width: 812, height: 375 });
     await guest.waitForTimeout(290);
     await shot(guest, 'guest-wide');
-    const at = performance.now();
-    await guest.locator('#roomForm [type=submit]').tap();
-    await ready(guest);
     if (method !== 'auto') {
       if (race) await guest.locator('.radioLabel').filter({ hasText: 'без голоса' }).waitFor();
       else await guest.locator('[data-action=mic]').first().waitFor();
     }
-    console.log('joined', race ? 'race' : 'arena', method, Math.round(performance.now() - at), 'ms');
     if (race) {
       await host.locator('.roomRow b').nth(1).waitFor();
+      assert.equal((await guest.locator('.bigCode').innerText()).trim(), code);
+      assert.equal(await host.locator('.roomRow b').count(), 2);
+      if (!here) assert.ok((await host.locator('.drivers').textContent()).includes('Штурман'));
       await press(host, 'launch');
       for (const p of [host, guest]) await p.locator('#kmh').waitFor();
     } else {
@@ -320,6 +403,7 @@ try {
     await press(guest, 'exit');
     await press(guest, 'leave');
     await guest.locator('.home').waitFor();
+    assert.equal(new URL(guest.url()).search, '');
     if (!race) await host.waitForFunction(() => document.querySelector('#progress')?.textContent === '1/20');
     else await host.waitForFunction(() => document.querySelectorAll('#rank div').length === 1);
     console.log('Left cleanly');

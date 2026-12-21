@@ -152,6 +152,19 @@
   font-size: 15px;
   color: var(--gray);
 }
+.joiningRoom {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: #c6d6e4;
+}
+.joiningRoom b {
+  color: white;
+  letter-spacing: 0.14em;
+  font: 700 22px monospace;
+}
 .netWait {
   display: flex;
   align-items: center;

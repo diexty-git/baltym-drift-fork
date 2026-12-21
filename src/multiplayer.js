@@ -20,6 +20,7 @@ import {
   browserChoice,
   externalLink,
   cleanAddress,
+  whenVisible,
 } from './invites.js';
 
 export function inviteCode() {
@@ -70,10 +71,6 @@ export class Multiplayer {
     this.raceNo = 0;
     this.code = '';
     this.live = false;
-    window.addEventListener('hashchange', () => {
-      const c = inviteCode();
-      if (c && !this.active && !this.h.isRacing()) this.open(c);
-    });
     document.addEventListener('visibilitychange', () => {
       if (!this.ready) return;
       // Returning from a messenger may resume clocks before network events.
@@ -82,6 +79,20 @@ export class Multiplayer {
         this.lastHost = performance.now();
         this.ping();
       }
+    });
+  }
+  followInvite(manual = false) {
+    const { code, meet } = readInvite(location);
+    if (!code || this.active || this.h.isRacing()) return;
+    if (manual || window.top !== window) return this.open(code);
+    if (!document.hidden && !document.prerendering) return this.connect(false, code, meet);
+    // A browser may preload the URL before the recipient actually opens it.
+    // Do not take a place for a hidden tab.
+    this.active = true;
+    this.cancelInvite = whenVisible(document, () => {
+      this.active = false;
+      this.cancelInvite = null;
+      this.followInvite();
     });
   }
   clearHash() {
@@ -403,6 +414,8 @@ export class Multiplayer {
   }
   async connect(isHost, code, meet = false, retried = false, carry = null, only = false) {
     if (navigator.onLine === false) {
+      if (meet && !isHost && !carry && code !== PUBLIC_CODE)
+        return this.meeting.invite(code, 'Нет интернета. Проверь сеть и нажми «Войти на лёд».');
       if (meet) return this.meeting.open('Без сети можно выехать на лёд одному.');
       this.open(
         isHost ? '' : code,
@@ -438,8 +451,9 @@ export class Multiplayer {
     this.h.openDialog(
       'online',
       panel(
-        isHost ? 'Открываем комнату' : 'Подключаемся',
-        '<div class="netWait"><i></i><span id="linkStep">' +
+        isHost ? 'Открываем комнату' : meet ? 'Встреча на льду' : 'Подключаемся',
+        (isHost ? '' : `<div class="joiningRoom"><b>${code}</b> <span>${this.p.name}</span></div>`) +
+          '<div class="netWait"><i></i><span id="linkStep">' +
           (this.radioOnly ? 'Подключаемся через сервер…' : 'Ищем прямое соединение…') +
           '</span></div>' +
           action('close', 'Отмена', 'close', 'secondary'),
@@ -1160,7 +1174,12 @@ export class Multiplayer {
     const url = inviteLink(location, this.code, this.meet);
     if (navigator.share) {
       try {
-        await navigator.share({ url, title: 'Балтым Дрифт', text: 'Заходи в комнату ' + this.code });
+        const label = this.meet ? 'Встреча на льду' : 'Заезд на Балтыме';
+        await navigator.share({
+          url,
+          title: 'Балтым Дрифт',
+          text: label + ' · ' + this.code + '\nОткрой ссылку, чтобы присоединиться.',
+        });
         return;
       } catch (e) {
         if (e.name === 'AbortError') return;
@@ -1191,6 +1210,8 @@ export class Multiplayer {
     else this.open(code, failText[reason] || failText.failed);
   }
   leave() {
+    this.cancelInvite?.();
+    this.cancelInvite = null;
     this.voice.close();
     this.meeting.reset();
     this.awaitingHost = null;

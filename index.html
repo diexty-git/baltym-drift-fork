@@ -39,11 +39,16 @@
         <p id="arrival-status" role="status">Загружаем игру…</p>
         <div id="arrival-tools" hidden>
           <a id="arrival-open" hidden></a>
+          <button id="arrival-here" type="button" hidden>Играть здесь</button>
           <button id="arrival-copy" type="button">Скопировать ссылку</button>
           <input id="arrival-link" readonly aria-label="Ссылка на игру" hidden/>
           <button id="arrival-retry" type="button" hidden>Загрузить заново</button>
           <button id="arrival-lite" type="button" hidden>Лёгкий режим</button>
           <p id="arrival-help"></p>
+          <details id="arrival-prefs" hidden>
+            <summary>Как всегда открывать игру в браузере?</summary>
+            <p id="arrival-path"></p>
+          </details>
         </div>
         <noscript>Включи JavaScript или открой ссылку в Safari или Chrome.</noscript>
       </article>
