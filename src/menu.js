@@ -24,7 +24,7 @@ export function home(p) {
   return `<section class="home safe">
     <header class="mainTop">
       <button class="profile" data-action="profile">${icon('player')}<span>${p.name}</span>${icon('edit')}</button>
-      <div class="tools">${credits(p.credits)}${sound(p)}${btn('settings', 'settings', 'Настройки')}${full()}</div>
+      <div class="tools">${credits(p.credits)}${btn('trophy', 'stats', 'Статистика')}${btn('music', 'music', 'Яндекс Музыка')}${sound(p)}${btn('settings', 'settings', 'Настройки')}${full()}</div>
     </header>
     <div class="menuLeft">
       <div class="brand">
@@ -43,7 +43,10 @@ export function home(p) {
       </div>
     </div>
     <div class="homeCar">${vehicleSelector(p)}</div>
-    <button data-action="how" class="how">${icon('help')}<span>Как играть</span></button>
+    <div class="how">
+      <button data-action="how" aria-label="Как играть">${icon('help')}<span>Как играть</span></button>
+      <button data-action="clips" aria-label="Записи заездов">${icon('film')}<span>Записи</span></button>
+    </div>
   </section>`;
 }
 const panel = (title, content, cls = '', close = 'close') => `
@@ -157,6 +160,9 @@ export function help() {
     <div>${icon('trophy')}<p><b>Очки</b>Нужны скорость от 17 км/ч и угол от 9°. Связывай дуги и проходи у жёлтых вешек. Касание вала или разворот обрывает серию.</p></div>
     <div>${icon('users')}<p><b>Парный дрифт</b>Скользите в одну сторону с зазором до 1,75 м. Через 4 с зазор до 75 см даёт ×8. Лёгкое касание и быстрая перекладка сохраняют серию.</p></div>
     <div>${icon('flag')}<p><b>Свободный заезд</b>Выбери ∞ в разделе «Трассы». Награды сохраняются каждый круг. В паузе можно завершить заезд и забрать очки текущего круга.</p></div>
+    <div>${icon('gamepad')}<p><b>Геймпад</b>Подключи его к устройству и нажми любую кнопку. Левый стик — руль, RT и LT — педали, A — ручник. В настройках можно назначить свои кнопки.</p></div>
+    <div>${icon('film')}<p><b>Запись заезда</b>Нажми красный круг или K для старта и остановки. Видео можно скачать в разделе «Записи».</p></div>
+    <div>${icon('mic')}<p><b>Голос в комнате</b>Нажми микрофон или V, разреши доступ. Нажми повторно для отключения. После сворачивания игры включи заново.</p></div>
     <div>${icon('reset')}<p><b>Если застрял</b>Удерживай тормоз до включения заднего хода или нажми возврат. Возврат прибавляет 2 секунды.</p></div>
   </div>
   <p class="keysText">WASD или стрелки · Пробел — ручник · C — камера · R — возврат · Esc — пауза · F — полный экран</p>
@@ -170,7 +176,7 @@ export function profile(p) {
     `<form id="pilotForm" class="pilotForm">
     <label>Твой ник<input aria-label="Твой ник" id="nickname" type="text" maxlength="14" autocomplete="off" value="${p.name}"></label>
     <div class="line"><span>Кругов пройдено</span><b>${p.laps}</b></div>
-    <p class="helpText">Прогресс хранится на этом устройстве. В сетевой комнате друзья увидят твой ник, машину и результат.</p>
+    <p class="helpText">Гараж хранится на устройстве. В комнате друзья увидят твой ник. Общий зачёт по умолчанию использует случайный позывной. Публикация настраивается в статистике.</p>
     <button class="primary skew" type="submit"><span>Сохранить</span>${icon('tick')}</button>
   </form>`,
     'short'
@@ -182,6 +188,7 @@ export function settings(p) {
     'Настройки',
     `
     <div class="options">
+      <button type="button" class="wideTool" data-action="controller">${icon('gamepad')}Геймпад<small id="padSummary">${s.pad.on ? 'Кнопки и стики' : 'Выключен'}</small>${icon('next')}</button>
       <div><label>Управление</label>${tabs('steering', ['Кнопки', 'Ползунок'], s.controls === 'keys' ? 0 : 1)}</div>
       <div><label>Помощники</label>${tabs('assist', ['Сам', 'Спорт', 'Помощь'], s.assist)}</div>
       <p class="helpText">${['Руль полностью в твоих руках. Начни с коротких нажатий.', 'Мягкое контрруление. Темп и дистанцию выбираешь сам.', 'Контрруление и плавное торможение перед крутыми поворотами и при сближении в паре.'][s.assist]}</p>
@@ -213,6 +220,7 @@ export function lessonResult(run) {
    <p class="helpText">${tip}</p>
    <div class="buttonStack">
     ${action('practice', 'Ещё раз', 'reset')}
+    ${run.hasReplay || run.hasClip ? `<div class="actions">${run.hasReplay ? action('replay', 'Повтор', 'play', 'secondary') : ''}${action('clips', 'Записи', 'film', 'secondary')}</div>` : ''}
     ${action('practice-pair', 'В паре', 'users', 'secondary')}
     ${action('home', 'В меню', 'home', 'secondary')}
    </div>`,
@@ -227,8 +235,8 @@ export function paused(run) {
     ${action('resume', 'Продолжить', 'play')}
     ${run.mode !== 'practice' && run.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
     ${action('restart', 'Заново', 'reset', 'secondary')}
-    ${action('settings', 'Настройки', 'settings', 'secondary')}
-    ${action('home', 'В меню', 'home', 'secondary')}</div>`,
+    <div class="actions">${action('settings', 'Настройки', 'settings', 'secondary')}${action('music', 'Музыка', 'music', 'secondary')}</div>
+    <div class="actions">${action('clips', 'Записи', 'film', 'secondary')}${action('home', 'В меню', 'home', 'secondary')}</div></div>`,
     'short',
     'resume'
   );
@@ -250,6 +258,7 @@ export function results(run, p, gain, online = false) {
     ${run.lapLimit !== 1 && run.completed ? '<p class="helpText">Лучший круг · ' + formatTime(run.bestLapTime) + ' &nbsp; Рекорд заезда · ' + number(run.bestLapScore) + '</p>' : run.stars < 3 && !run.stopEarly ? '<p class="helpText">До следующей звезды ещё ' + number(run.track.goals[run.stars] - run.total) + ' очк.</p>' : ''}
     <div class="line"><span>Награда</span><b>+ ${credits(gain)}</b></div>
     <div class="buttonStack">${online ? action('lobby', 'В комнату', 'users') : action('restart', run.lapLimit === 1 ? 'Ещё круг' : 'Ещё заезд', 'reset')}
+    ${run.hasReplay || run.hasClip ? `<div class="actions">${run.hasReplay ? action('replay', 'Повтор', 'play', 'secondary') : ''}${action('clips', 'Записи', 'film', 'secondary')}</div>` : ''}
     <div class="actions">${online ? '' : action('garage', 'Гараж', 'garage', 'secondary')}${action('home', 'В меню', 'home', 'secondary')}</div>
     </div>`,
     'result',

@@ -38,6 +38,7 @@ export class Run {
     this.maxAngle = 0;
     this.topSpeed = 0;
     this.driftTime = 0;
+    this.metres = 0;
     this.pairTime = 0;
     this.pairBoost = 1;
     this.closeTime = 0;
@@ -176,6 +177,7 @@ export class Run {
         ? moderate(c, input, this.lead ? [] : rivals, dt, this.mode === 'online', cornerPressure(this, input))
         : input;
     c.step(actual, dt, assist);
+    this.metres += c.speed * dt;
     this.contact = null;
     // If another contact pushes us back into the previous neighbour,
     // settle the whole group before moving the camera or awarding points.

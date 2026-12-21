@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Batch } from './geometry.js';
+import { castSun } from './sun-shadow.js';
 import { TAU } from './math.js';
 
 const rims = [0xf5f5ec, 0x44484b, 0xda9247, 0xced4dc];
@@ -85,7 +86,7 @@ export function wheels(parent, cfg, a, b, mat, low) {
     for (let side of [-1, 1]) {
       const pivot = new T.Group();
       pivot.position.set(side * (i ? 0.755 : 0.762), 0.299, z);
-      const w = new T.Mesh(geo, mat);
+      const w = castSun(new T.Mesh(geo, mat));
       w.scale.x = side;
       pivot.add(w);
       parent.add(pivot);

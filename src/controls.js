@@ -33,6 +33,8 @@ const choices = {
   KeyP: 'pause',
   KeyM: 'audio',
   KeyF: 'fullscreen',
+  KeyV: 'mic',
+  KeyK: 'record',
 };
 const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 function contains(rect, x, y) {
@@ -45,6 +47,7 @@ export class Controls {
     this.settings = settings;
     this.active = false;
     this.keys = new Set();
+    this.pad = { steer: 0, gas: 0, brake: 0, hand: 0 };
     this.touches = new Map();
     this.nodes = {};
     this.value = { steer: 0, gas: 0, brake: 0, hand: 0 };
@@ -125,14 +128,25 @@ export class Controls {
   reset() {
     this.keys.clear();
     this.touches.clear();
+    Object.assign(this.pad, { steer: 0, gas: 0, brake: 0, hand: 0 });
+    this.read();
+  }
+  applyPad(steer = 0, gas = 0, brake = 0, hand = 0) {
+    if (!this.active) return;
+    const p = this.pad;
+    if (p.steer === steer && p.gas === gas && p.brake === brake && p.hand === hand) return;
+    p.steer = steer;
+    p.gas = gas;
+    p.brake = brake;
+    p.hand = hand;
     this.read();
   }
   read() {
     const key = (...codes) => (codes.some((k) => this.keys.has(k)) ? 1 : 0);
-    let steer = key('ArrowRight', 'KeyD') - key('ArrowLeft', 'KeyA');
-    let gas = key('ArrowUp', 'KeyW'),
-      brake = key('ArrowDown', 'KeyS'),
-      hand = key('Space', 'ShiftLeft', 'ShiftRight');
+    let steer = key('ArrowRight', 'KeyD') - key('ArrowLeft', 'KeyA') || this.pad.steer;
+    let gas = key('ArrowUp', 'KeyW') || this.pad.gas,
+      brake = key('ArrowDown', 'KeyS') || this.pad.brake,
+      hand = key('Space', 'ShiftLeft', 'ShiftRight') || this.pad.hand;
     for (const { start, x, y, origin, travel } of this.touches.values()) {
       if (['left', 'right', 'turn'].includes(start)) {
         const rect = this.left.getBoundingClientRect();

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { castSun } from './sun-shadow.js';
 import { receiveLamps } from './lights.js';
 import { Batch, canvasMap, matte, flat } from './geometry.js';
 import { random, TAU, clamp } from './math.js';
@@ -180,7 +181,7 @@ function setup(maps, theme, drivable = false) {
     plain.box(x, 1.025, z, 0.48, 0.106, 0.48, 0xfefefe);
   }
   const finish = () => {
-    for (const b of [plain, lit, flags, banner]) b.finish(root);
+    for (const b of [plain, lit, flags, banner]) castSun(b.finish(root));
     const bank = hills.finish(root);
     if (drivable) root.userData.snow = new SnowPack(bank.geometry);
     else bank.geometry.attributes.uv.array.fill(0);

@@ -1,3 +1,5 @@
+import { setupVoice, checkVoice, drivingVoice, leftVoice } from './voice-check.mjs';
+const voiceTest = process.argv.includes('--voice');
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 const b = await chromium.launch({
@@ -6,6 +8,9 @@ const b = await chromium.launch({
   args: [
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
+    ...(voiceTest
+      ? ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio']
+      : []),
     '--disable-backgrounding-occluded-windows',
   ],
 });
@@ -22,6 +27,14 @@ async function open(i, hash = '') {
     errors.push(e);
     console.log('PAGE', e.stack?.slice(0, 450));
   });
+  await p.addInitScript(() => {
+    if (window !== top || localStorage.getItem('baltym-results-v1')) return;
+    localStorage.setItem(
+      'baltym-results-v1',
+      JSON.stringify({ policy: 'off', key: '', tag: '', lastName: '', pending: [], local: {} })
+    );
+  });
+  if (voiceTest) await setupVoice(p);
   await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
   await p.locator('.home').waitFor();
   if (!hash) await p.locator('[data-action=online]').click();
@@ -56,6 +69,7 @@ try {
   assert.equal(await join(4, code), false);
   await pages[4].close();
   const all = pages.slice(0, 4);
+  if (voiceTest) await checkVoice(all);
   await pages[2].locator('[data-action=lobby-car]').click();
   await Promise.all(all.map((p) => p.locator('.drivers').getByText('ВАЗ-2106').waitFor()));
   console.log('Vehicle change received by all four peers');
@@ -72,6 +86,7 @@ try {
   await host.locator('[data-action=launch]').click();
   await Promise.all(all.map((p) => p.locator('#countdown').waitFor({ state: 'attached' })));
   await host.waitForTimeout(1450);
+  if (voiceTest) await drivingVoice(all);
 
   await Promise.all(all.map((p) => p.keyboard.down('w')));
   await host.waitForTimeout(4950);
@@ -140,6 +155,7 @@ try {
   }
   await host.waitForFunction(() => document.querySelector('[data-action=launch]')?.disabled === false);
   await pages[3].locator('.leaveBtn').click();
+  if (voiceTest) await leftVoice(pages[3]);
   await host.waitForFunction(() => document.querySelectorAll('.drivers b').length === 3);
   console.log('rejoin lobby, remove player OK');
   await host.locator('.leaveBtn').click();

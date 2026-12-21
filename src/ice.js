@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Batch, canvasMap } from './geometry.js';
 import { random, TAU } from './math.js';
 import { headlamps, lampUniforms, placeLight } from './lights.js';
+import { sunOcclusion } from './sun-shadow.js';
 import { WEATHER } from './sky.js';
 
 // R = worn surface, G = scratches, B = compacted tyre marks.
@@ -92,6 +93,7 @@ const frag = `
   uniform vec3 sun, snowColor,fogColor,sunTint;
   uniform float surface,mirrorPower,haze;
   ${headlamps}
+  ${sunOcclusion}
   uniform vec3 poles;
   void main(){
     vec3 cam=cameraPosition-p;
@@ -151,6 +153,7 @@ const frag = `
       float lip=1.-smoothstep(.0,2.13,dx-1.6+tiny.x*.55);
       finalColor*=1.-.29*lip;
     }
+    finalColor*=1.-vec3(1.,.87,.68)*castShade(p);
     vec3 litPool=lightSpill(vec3(q.x+.039*tiny.x, p.y,q.y+.039*tiny.y),iceN,1.);
     finalColor+=litPool*(.54+.45*grain.r+.37*powder+.41*highlights+.23*flake);
     float fog=1.-exp(-haze*haze*dist*dist);
@@ -174,6 +177,7 @@ export function makeIce(maps, lighting, mirror, scene) {
     sunTint: { value: new T.Color() },
     haze: { value: 0.003 },
     ...lampUniforms(),
+    ...maps.sunShadow.uniforms,
     poles: { value: new T.Vector3() },
 
     mirrorPower: { value: 1 },
@@ -193,8 +197,10 @@ export function makeIce(maps, lighting, mirror, scene) {
   });
   const ground = new T.Mesh(new T.PlaneGeometry(1700, 1700), groundMat);
   ground.rotation.x = -Math.PI / 2;
+  ground.renderOrder = 8;
   scene.add(ground);
   const road = new T.Mesh(new T.BufferGeometry(), roadMat);
+  road.renderOrder = 7;
   scene.add(road);
   function set(track, theme, showroom) {
     const wx = WEATHER[theme];

@@ -31,7 +31,7 @@ export class Hud {
         <div class="lapBar"><i id="lapFill"></i></div>
         <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
       </div>
-      <div class="hudTools">${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
+      <div class="hudTools">${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
       <div class="points">
         <div class="scoreLine"><span id="total">0</span><small>очк.</small><b id="combo">×1,0</b></div>
         ${
@@ -45,6 +45,7 @@ export class Hud {
       <div id="raceHint">
         <span id="prompt"></span>
         <div class="keyGuide"><b>W A S D</b> управление <b>Пробел</b> ручник <b>C</b> камера</div>
+        <span class="padGuide">RT / R2 — газ · LT / L2 — тормоз · А / × — ручник</span>
         <span class="touchGuide">Удерживай газ, чтобы начать</span>
       </div>
       <div class="meter">

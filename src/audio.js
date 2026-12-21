@@ -33,6 +33,7 @@ export class MotorAudio {
     comp.threshold.value = -12;
     comp.knee.value = 9;
     comp.ratio.value = 4;
+    this.output = comp;
     comp.connect(ctx.destination);
     this.master = gain(0, comp);
     this.tone = filter('lowpass', 600, 1.15, this.master);
@@ -82,6 +83,23 @@ export class MotorAudio {
     this.lastImpact = -1;
     this.gear = 1;
     ctx.resume().catch(() => {});
+  }
+  // Only the engine/effects submix reaches a clip. Never request an input device.
+  tap() {
+    if (!this.options.sound || !this.output || !this.ctx?.createMediaStreamDestination) return null;
+    try {
+      const tap = this.ctx.createMediaStreamDestination();
+      this.output.connect(tap);
+      return tap;
+    } catch {
+      return null;
+    }
+  }
+  closeTap(tap) {
+    try {
+      this.output.disconnect(tap);
+    } catch {}
+    for (const t of tap.stream.getTracks()) t.stop();
   }
   ping(hz = 730, count = 1) {
     if (!this.ctx || !this.options.sound) return;

@@ -1,6 +1,9 @@
 import './main.css';
 import './panels.css';
 import './hud.css';
+import './extras.css';
+import { Statistics } from './stats.js';
+import { BoardPanel } from './stats-ui.js';
 import { World, CAMERAS } from './world.js';
 import {
   readProfile,
@@ -18,6 +21,12 @@ import { LAPS, themeFor } from './rules.js';
 import { STEP } from './physics.js';
 import { Run, Coach } from './session.js';
 import { Lesson } from './lesson.js';
+import { Gallery } from './gallery.js';
+import { Replays } from './replay.js';
+import { PoseSmoother } from './motion.js';
+import { Recorder } from './recorder.js';
+import { Music } from './music.js';
+import { Controller } from './gamepad.js';
 import { Controls } from './controls.js';
 import { Hud } from './hud.js';
 import { MotorAudio } from './audio.js';
@@ -33,8 +42,15 @@ const ui = $('ui'),
   pad = $('controls'),
   loading = $('loading');
 const p = readProfile();
+const music = new Music();
+const stats = new Statistics(p);
+const ranking = new BoardPanel(stats, openDialog, toast);
 const hud = new Hud($('hud')),
   sound = new MotorAudio(p.settings);
+const recorder = new Recorder(canvas, sound, toast),
+  replays = new Replays(recorder, sound, toast),
+  gallery = new Gallery(recorder, openDialog, toast, replays);
+let poses = new PoseSmoother();
 const controls = new Controls(pad, p.settings, dispatch, () => sound.unlock());
 let screen = 'boot',
   popup = '',
@@ -50,6 +66,16 @@ let lastTime = 0,
   hapticTimer = 0,
   worldDirty = false;
 let mutedByBlur = false;
+const controller = new Controller({
+  p,
+  controls,
+  action: dispatch,
+  dialog: () => popup,
+  open: openDialog,
+  canPause: () => run?.mode !== 'online',
+  save,
+  toast,
+});
 const network = new Multiplayer({
   p,
   overlay,
@@ -58,6 +84,9 @@ const network = new Multiplayer({
   drawSetup,
   openDialog,
   leaveRace: () => {
+    stats.end();
+    recorder.end();
+    if (replays.finish() && run) run.hasReplay = true;
     run = null;
     netStart = 0;
     changeScreen('home');
@@ -72,6 +101,7 @@ const network = new Multiplayer({
   isLobby: () => popup === 'lobby',
 });
 function save() {
+  if (stats.name !== stats.state.lastName) stats.flush();
   if (!saveProfile(p)) toast('Браузер не разрешил сохранить прогресс');
 }
 function toast(text) {
@@ -82,6 +112,7 @@ function toast(text) {
   noticeTimer = setTimeout(() => t.classList.remove('on'), 2450);
 }
 function vibrate(ms) {
+  if (p.settings.vibration && controller.vibrate(ms)) return;
   if (p.settings.vibration && navigator.vibrate && performance.now() > hapticTimer) {
     try {
       navigator.vibrate(ms);
@@ -90,6 +121,8 @@ function vibrate(ms) {
   }
 }
 function changeScreen(next) {
+  if (screen === 'replay' && next !== 'replay') replays.stop();
+  music.hide();
   $('toast').classList.remove('on');
   screen = next;
   document.body.dataset.screen = screen;
@@ -103,6 +136,7 @@ function changeScreen(next) {
   worldDirty = true;
 }
 function openDialog(kind, html) {
+  if (kind !== 'clips' && gallery.shown) gallery.close();
   const reflow = kind && popup === kind;
   const scroll = reflow ? overlay.querySelector('.window')?.scrollTop : 0;
   popup = kind;
@@ -111,6 +145,10 @@ function openDialog(kind, html) {
   pad.inert = !!kind;
   if (screen === 'drive' && controls.active === !!kind) controls.enable(!kind);
   overlay.innerHTML = html || '';
+  if (network.ready && kind === 'result') {
+    overlay.querySelector('header h2')?.insertAdjacentHTML('afterend', network.voice.markup(true));
+  }
+  if (kind === 'lobby' || kind === 'exit' || kind === 'result') network.voice.render();
   const panel = overlay.querySelector('.window');
   if (reflow && panel) {
     panel.style.animation = 'none';
@@ -128,9 +166,12 @@ function drawSetup() {
   worldDirty = true;
 }
 function switchMenu(dest = 'home') {
+  stats.end();
+  recorder.end();
+  if (replays.finish() && run) run.hasReplay = true;
   if (network.active) network.leave();
   network.clearHash();
-  if (location.hash === '#practice' || location.hash === '#night')
+  if (['#practice', '#night', '#stats', '#clips'].includes(location.hash))
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
@@ -150,6 +191,13 @@ function dialog(kind) {
   else if (kind === 'pause') openDialog(kind, menu.paused(run));
 }
 function closeDialog() {
+  if (popup === 'stats' && location.hash === '#stats')
+    history.replaceState(null, '', location.pathname + location.search);
+  if (popup === 'clips') {
+    if (location.hash === '#clips') history.replaceState(null, '', location.pathname + location.search);
+    if (screen === 'result') return resultWindow();
+  }
+  if (popup === 'controller') return dialog('settings');
   if (popup === 'pause') return resume();
   if (popup === 'exit') return network.resume();
   if (popup === 'tracks' && network.configuring) return network.open();
@@ -161,7 +209,9 @@ function closeDialog() {
 }
 function startLinkedSession() {
   if (screen !== 'home' || popup || network.active) return;
-  if (location.hash === '#practice') start('practice', 1);
+  if (location.hash === '#clips') gallery.handle('clips');
+  else if (location.hash === '#stats') ranking.handle('stats');
+  else if (location.hash === '#practice') start('practice', 1);
   else if (location.hash === '#night') start('pair', 0, 0, 0, { lead: false, lapLimit: 0, daylight: 3 });
 }
 function start(
@@ -176,6 +226,7 @@ function start(
     mode === 'practice'
       ? new Lesson(track, current(p))
       : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
+  stats.begin(run);
   accumulator = 0;
   netStart = startAt;
   ui.replaceChildren();
@@ -202,6 +253,10 @@ function start(
   }
   if (mode === 'online') network.prepare();
   hud.start(run);
+  poses = new PoseSmoother();
+  replays.begin(world, run);
+  recorder.begin(run);
+  if (mode === 'online') network.voice.render();
   lastTime = performance.now();
   if (navigator.userActivation?.hasBeenActive !== false) sound.unlock();
 }
@@ -216,6 +271,8 @@ function recover() {
 }
 function pause() {
   if (screen !== 'drive' || run.mode === 'online') return;
+  stats.checkpoint();
+  recorder.pause();
   changeScreen('pause');
   dialog('pause');
 }
@@ -223,19 +280,29 @@ function resume() {
   if (screen !== 'pause') return;
   changeScreen('drive');
   openDialog('', '');
+  recorder.resume();
   hud.root.hidden = false;
   lastTime = performance.now();
   sound.unlock();
 }
 function finish() {
+  stats.end();
+  recorder.end();
+  if (replays.finish() && run) run.hasReplay = true;
   changeScreen('result');
-  if (run.mode === 'practice') return openDialog('result', menu.lessonResult(run));
+  if (run.mode === 'practice') return resultWindow();
   reward(p, run);
   save();
   sound.ping(551, 3);
   vibrate([27, 40, 38]);
-  openDialog('result', menu.results(run, p, run.reward, run.mode === 'online'));
+  resultWindow();
   if (run.mode === 'online') network.finish(run);
+}
+function resultWindow() {
+  openDialog(
+    'result',
+    run.mode === 'practice' ? menu.lessonResult(run) : menu.results(run, p, run.reward, run.mode === 'online')
+  );
 }
 function refreshGarage() {
   const y = ui.querySelector('.garagePanel')?.scrollTop;
@@ -272,7 +339,34 @@ async function fullscreen() {
 }
 function dispatch(id, value) {
   if (screen === 'boot') return;
+  if (id === 'mic' && (!network.active || !network.ready)) return;
   const n = Number(value);
+  if (music.handle(id) || gallery.handle(id, n)) return;
+  if (id === 'replay' && replays.latest && ['home', 'result'].includes(screen)) {
+    const origin = screen;
+    openDialog('', '');
+    ui.replaceChildren();
+    changeScreen('replay');
+    replays.start(world, origin, network.ready ? network.voice : null);
+    lastTime = performance.now();
+    return;
+  }
+  if (screen === 'replay' && !['fullscreen', 'audio', 'mic'].includes(id)) {
+    if (id === 'escape' || id === 'replay-close') {
+      const origin = replays.origin;
+      changeScreen(origin);
+      if (origin === 'result') resultWindow();
+      else {
+        drawSetup();
+        gallery.handle('clips');
+      }
+    } else replays.handle(id);
+    return;
+  }
+  if (id === 'record') {
+    if (screen === 'drive' && !popup) recorder.toggle(run);
+    return;
+  }
   if (id === 'escape') {
     if (popup === 'lobby') return switchMenu();
     if (popup) return closeDialog();
@@ -322,6 +416,8 @@ function dispatch(id, value) {
     }
     return;
   }
+  if (controller.handle(id, value)) return;
+  if (ranking.handle(id, n)) return;
   if (network.handle(id, value)) return;
   if (id === 'pick-online') return dialog('tracks');
   if (id === 'practice' || (id === 'restart' && run?.mode === 'practice')) return start('practice', 1);
@@ -421,9 +517,10 @@ document.addEventListener('submit', (e) => {
     p.name = nickname($('nickname').value);
     save();
     closeDialog();
-  } else network.submit(e.target.id);
+  } else if (e.target.id === 'roomForm') network.submit(e.target.id);
 });
 document.addEventListener('input', (e) => {
+  if (controller.slider(e.target)) return;
   if (e.target.id === 'volume') {
     p.settings.volume = +e.target.value;
     save();
@@ -432,6 +529,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'number') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2);
 });
 document.addEventListener('change', (e) => {
+  if (ranking.select(e.target)) return;
   if (e.target.id === 'number') {
     const cfg = current(p);
     cfg.number = clamp(parseInt(e.target.value) || cfg.number, 1, 99);
@@ -459,6 +557,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     controls.reset();
     sound.mute();
+    if (screen === 'replay') replays.play(false);
+    if (run?.mode === 'online') recorder.end();
     pause();
   }
   lastTime = performance.now();
@@ -478,8 +578,12 @@ window.addEventListener('resize', () => {
 document.addEventListener('fullscreenchange', () => {
   if (screen === 'home' && !popup) drawSetup();
 });
+window.addEventListener('online', () => stats.flush(true));
 window.addEventListener('pagehide', () => {
+  stats.checkpoint();
   network.leave();
+  replays.finish();
+  recorder.end();
   sound.mute();
 });
 canvas.addEventListener('webglcontextlost', (e) => {
@@ -503,6 +607,10 @@ function tick(dt, now) {
     others = [coach.car];
   }
   while (accumulator >= STEP && !run.done) {
+    if (accumulator < STEP * 2) {
+      poses.capture(run.car);
+      for (const other of others) poses.capture(other);
+    }
     if (coach && (run.started || controls.value.gas > 0)) {
       coach.tandem(run);
     }
@@ -511,21 +619,31 @@ function tick(dt, now) {
       for (const other of others) advancePose(other, STEP);
     }
     run.step(controls.value, p.settings.assist, others);
+    if (run.started) replays.current?.capture(run.car, others);
     accumulator -= STEP;
   }
   if (!run.done && run.mode !== 'practice' && run.completed > (run.paidLaps || 0)) {
     reward(p, run);
     save();
   }
+  stats.step(run);
   if (online) network.publish(run, now);
   if (run.car.impact > 0.48) vibrate(42);
   else if (run.car.nudge > 0.36) vibrate(14);
-  world.render(dt, run.car, others, p.settings.camera);
+  const fraction = run.done ? 1 : clamp(accumulator / STEP);
+  world.render(
+    dt,
+    poses.sample(run.car, fraction),
+    others.map((car) => poses.sample(car, fraction)),
+    p.settings.camera
+  );
+  if (recorder.active) recorder.frame(now, run);
   hud.update(run, others, world, wait, online ? network.ranking(run) : []);
   sound.update(run.car, !mutedByBlur && !document.hidden);
   if (run.done) finish();
 }
 function frame(now) {
+  if (!music.shown) controller.poll(now);
   const raw = (now - lastTime) / 1000;
   const menuMode = screen === 'home' || screen === 'garage';
   if (menuMode && !worldDirty && !drag && raw < 0.031) {
@@ -538,7 +656,8 @@ function frame(now) {
     if (screen === 'drive') {
       tick(dt, now);
       world.adapt(raw);
-    } else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
+    } else if (screen === 'replay') replays.tick(dt, now, worldDirty, mutedByBlur);
+    else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
     else if (worldDirty) world.render(0, run.car, coach ? [coach.car] : [], p.settings.camera);
     worldDirty = false;
   }
@@ -554,6 +673,7 @@ async function boot() {
     world.init(),
     Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1700))]),
   ]);
+  stats.flush();
   const code = inviteCode();
   changeScreen('home');
   drawSetup();
@@ -581,6 +701,10 @@ async function boot() {
         return coach;
       },
       controls,
+      controller,
+      recorder,
+      replays,
+      stats,
       network,
     };
 }

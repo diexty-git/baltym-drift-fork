@@ -23,7 +23,15 @@ export function validRoster(data) {
     )
       return null;
     set.add(q.slot);
-    players.push({ slot: q.slot, name: nickname(q.name), cfg: cleanConfig(q.cfg) });
+    const voicePeer =
+      typeof q.voicePeer === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(q.voicePeer) ? q.voicePeer : '';
+    players.push({
+      slot: q.slot,
+      name: nickname(q.name),
+      cfg: cleanConfig(q.cfg),
+      voicePeer,
+      talk: q.talk === true,
+    });
   }
   return players;
 }

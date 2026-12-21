@@ -1,4 +1,18 @@
 const paths = {
+  gamepad:
+    '<path d="M7 5h10c3 0 4 5 5 11 1 4-2 5-4 3l-3-3H9l-3 3c-2 2-5 1-4-3C3 10 4 5 7 5Z"/><path d="M6 10.5h4M8 8.5v4M15 11.5h.3m2.2-2H18"/>',
+  record:
+    '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="4.9" fill="currentColor" stroke="none"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
+  music:
+    '<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.6"/><ellipse cx="18" cy="15.5" rx="3" ry="2.6"/>',
+  mic: '<rect x="9" y="2.3" width="6" height="12" rx="3"/><path d="M5.5 10v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5M9 21.5h6"/>',
+  micOff:
+    '<path d="M9 5a3 3 0 0 1 6 0v6M9 9v2a3 3 0 0 0 4.7 2.5M5.5 10v1a6.5 6.5 0 0 0 10.4 5.2M18 13.4c.4-.8.5-1.3.5-3.4M12 18v3.5M9 21.5h6M3 3l18 18"/>',
+  film: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v18M17 3v18M3 8h4M3 15h4M17 8h4M17 15h4M7 12h10"/>',
+  download: '<path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+  share: '<path d="M12 16V2m-5 5 5-5 5 5M4 10v11h16V10"/>',
+
   sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
   fullscreen: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6M3 15v6h6"/>',

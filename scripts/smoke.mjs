@@ -36,6 +36,13 @@ async function mobile(engine) {
     assert.equal(await page.evaluate(() => !!window.baltym), false);
   };
   try {
+    await page.addInitScript(() => {
+      if (window !== top || localStorage.getItem('baltym-results-v1')) return;
+      localStorage.setItem(
+        'baltym-results-v1',
+        JSON.stringify({ policy: 'off', key: '', tag: '', lastName: '', pending: [], local: {} })
+      );
+    });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await home();
     await tap('garage');

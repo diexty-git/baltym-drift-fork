@@ -77,7 +77,7 @@ export function lighting(scene, maps) {
   const rim = new T.DirectionalLight(0xc1defe, 0.64);
   scene.add(hemisphere, key, rim);
   const skyMat = new T.ShaderMaterial({
-    depthTest: false,
+    depthTest: true,
     depthWrite: false,
     side: T.BackSide,
     uniforms: {
@@ -154,7 +154,8 @@ export function lighting(scene, maps) {
       }`,
   });
   const sky = new T.Mesh(new T.SphereGeometry(1, 32, 16), skyMat);
-  sky.renderOrder = -100;
+  // Let early depth testing skip sky pixels hidden behind terrain and cars.
+  sky.renderOrder = 20;
   sky.frustumCulled = false;
   scene.add(sky);
   const cube = new T.WebGLCubeRenderTarget(128, {
@@ -171,7 +172,7 @@ export function lighting(scene, maps) {
     sun.set(...info.dir).normalize();
     key.color.set(info.sun);
     key.intensity = info.power;
-    key.position.set(sun.x, 0.54, sun.z).normalize().multiplyScalar(150);
+    key.position.set(sun.x, Math.max(0.31, sun.y), sun.z).normalize().multiplyScalar(150);
     rim.position.set(-sun.x, 0.4, -sun.z).multiplyScalar(80);
     hemisphere.color.set(info.top);
     hemisphere.intensity = info.fill;

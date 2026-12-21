@@ -7,12 +7,13 @@ import { panel, action } from './menu.js';
 import { icon } from './icons.js';
 import { number } from './math.js';
 import './online.css';
+import { RoomVoice } from './voice.js';
 
 export function inviteCode() {
   const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase();
   return CODE.test(code) ? code : '';
 }
-const prefix = 'baltym-ice-v2-';
+const prefix = 'baltym-ice-v3-';
 const validTrack = (id) => Number.isInteger(id) && !!TRACKS[id] && id >= 0;
 const nickField = (p) =>
   `<label>Твой ник<input id="netName" aria-label="Твой ник" autocomplete="off" type="text" maxlength="14" value="${p.name}"></label>`;
@@ -40,6 +41,7 @@ function send(conn, msg) {
 export class Multiplayer {
   constructor(hooks) {
     this.h = hooks;
+    this.voice = new RoomVoice(this);
     this.p = hooks.p;
     this.active = false;
     this.configuring = false;
@@ -102,6 +104,7 @@ export class Multiplayer {
     this.connect(false, code);
   }
   handle(id) {
+    if (this.voice.action(id)) return true;
     switch (id) {
       case 'online':
         this.open();
@@ -153,8 +156,26 @@ export class Multiplayer {
     this.h.openDialog('', '');
     this.h.drawSetup();
   }
+  announceMic(talk) {
+    if (!this.ready) return;
+    if (this.isHost) this.setSpeaker(this.slot, talk);
+    else send(this.hostConn, { op: 'mic', talk });
+  }
+  setSpeaker(slot, talk) {
+    const player = this.roster.find((q) => q.slot === slot);
+    if (!player || typeof talk !== 'boolean' || player.talk === talk) return;
+    player.talk = talk;
+    if (this.isHost) this.broadcast({ op: 'mic', slot, talk });
+    this.voice.sync();
+  }
   assign(slot) {
-    return { slot, name: this.p.name, cfg: cleanConfig(current(this.p)) };
+    return {
+      slot,
+      name: this.p.name,
+      cfg: cleanConfig(current(this.p)),
+      voicePeer: this.peer?.id || '',
+      talk: !!this.voice.stream,
+    };
   }
   async connect(isHost, code) {
     if (navigator.onLine === false) {
@@ -192,6 +213,7 @@ export class Multiplayer {
       const { Peer } = await import('peerjs');
       if (epoch !== this.epoch) return;
       const peer = (this.peer = new Peer(isHost ? prefix + code : undefined, { debug: 0 }));
+      this.voice.attach(peer);
       peer.on('error', (error) => {
         if (epoch !== this.epoch) return;
         if (!this.ready) {
@@ -283,7 +305,13 @@ export class Multiplayer {
         if (!slot) return;
         admitted = true;
         this.connections.set(slot, conn);
-        const user = { slot, name: nickname(msg.name), cfg: cleanConfig(msg.cfg) };
+        const user = {
+          slot,
+          name: nickname(msg.name),
+          cfg: cleanConfig(msg.cfg),
+          voicePeer: conn.peer,
+          talk: false,
+        };
         this.roster.push(user);
         this.roster.sort((a, b) => a.slot - b.slot);
         send(conn, {
@@ -301,6 +329,10 @@ export class Multiplayer {
       if (msg.op === 'leave') {
         close();
         conn.close();
+        return;
+      }
+      if (msg.op === 'mic') {
+        this.setSpeaker(slot, msg.talk);
         return;
       }
       if (msg.op === 'ping') {
@@ -341,6 +373,7 @@ export class Multiplayer {
     clearTimeout(this.timeout);
     this.ready = true;
     this.live = false;
+    this.voice.sync();
     this.h.openDialog('lobby', this.lobby());
     if (!this.isHost) {
       this.ping();
@@ -374,6 +407,9 @@ export class Multiplayer {
     }
     if (!this.ready) return;
     switch (msg.op) {
+      case 'mic':
+        this.setSpeaker(msg.slot, msg.talk);
+        break;
       case 'course': {
         if (this.live || !validTrack(msg.track)) return;
         this.track = msg.track;
@@ -392,6 +428,7 @@ export class Multiplayer {
             this.h.remove('player' + q.slot);
           }
         this.roster = r;
+        this.voice.sync();
         const me = r.find((q) => q.slot === this.slot);
         if (me && this.pendingCar === me.cfg.model) {
           this.p.model = this.pendingCar;
@@ -453,6 +490,7 @@ export class Multiplayer {
   }
   broadcastRoster() {
     this.broadcast({ op: 'list', roster: this.roster });
+    this.voice.sync();
     this.checkLobby();
   }
   checkLobby() {
@@ -496,7 +534,7 @@ export class Multiplayer {
       const user = this.roster.find((q) => q.slot === i);
       const row = user
         ? `<i style="background:${playerColor(user.cfg)}"></i>
-         <b>${user.name}${this.slot === i ? ' · ты' : ''}</b>
+         <b>${user.name}${this.slot === i ? ' · ты' : ''}</b><em data-voice-slot="${i}" ${user.talk ? '' : 'hidden'}>${icon('mic')}</em>
          <span>${this.finals.has(i) ? number(this.finals.get(i)) + ' очк.' : 'ВАЗ-' + CARS[user.cfg.model].id}</span>`
         : '<i></i><span>Свободно</span>';
       rows.push('<div class="roomRow">' + row + '</div>');
@@ -531,6 +569,7 @@ export class Multiplayer {
         <button data-action="lobby-day" aria-label="Сменить время суток" ${!this.isHost || this.live ? 'disabled' : ''}>${icon(['dawn', 'sun', 'dusk', 'moon'][themeFor(t, this.rules.daylight)])}${LIGHTS[themeFor(t, this.rules.daylight)]}${this.isHost && !this.live ? icon('next') : ''}</button>
       </div>
       <div class="drivers">${rows.join('')}</div>
+      ${this.voice.markup()}
       <p class="helpText">${hint}</p>
       ${this.isHost ? action('launch', 'Старт', 'go').replace('<button ', '<button ' + (enable ? '' : 'disabled ')) : ''}
       <button class="leaveBtn" data-action="leave">${this.isHost ? 'Закрыть комнату' : 'Выйти из комнаты'}</button>`,
@@ -619,6 +658,8 @@ export class Multiplayer {
       panel(
         'Сетевой заезд',
         `<p class="helpText">Заезд продолжается. ${this.isHost ? 'Если закроешь комнату, остальные выйдут из неё.' : ''}</p>
+      ${this.voice.markup()}
+      ${action('music', 'Музыка', 'music', 'secondary')}
       ${action('continue-online', 'Продолжить', 'play')}
       ${this.rules.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
       ${action('lobby', 'В комнату', 'users', 'secondary')}
@@ -658,6 +699,7 @@ export class Multiplayer {
     this.open(code, failText[reason] || failText.failed);
   }
   leave() {
+    this.voice.close();
     this.epoch++;
     clearTimeout(this.timeout);
     clearTimeout(this.retry);

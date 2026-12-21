@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { sunOcclusion } from './sun-shadow.js';
 import { headlamps } from './lights.js';
 import { random, smooth } from './math.js';
 
@@ -23,6 +24,7 @@ export function bankMaterial(maps) {
     side: T.DoubleSide,
     vertexColors: true,
     uniforms: {
+      ...maps.sunShadow.uniforms,
       snowNormal,
       heightTex,
       snowColor,
@@ -57,6 +59,7 @@ export function bankMaterial(maps) {
       uniform vec3 snowColor,sun,sunTint,fogColor;
       uniform float haze;
       ${headlamps}
+      ${sunOcclusion}
       void main(){
         vec2 q=p.xz+p.y*vec2(.21,.39);
         vec2 micro=texture2D(snowNormal,q*.51).xy*2.-1.;
@@ -70,6 +73,7 @@ export function bankMaterial(maps) {
         vec3 snow=snowColor*col*ao*(.88+.33*h);
         snow*=vec3(.68,.74,.85)+sunTint*(.065+.47*max(0.,light))+.13*light;
         snow*=1.-.20*compaction.x+.16*compaction.y*(1.-compaction.x);
+        snow*=1.-vec3(1.,.87,.68)*castShade(p);
         snow+=lightSpill(p,normal,.44)*(.5+h);
         float d=length(cameraPosition-p);
         gl_FragColor=vec4(mix(snow,fogColor,1.-exp(-haze*haze*d*d)),1.);

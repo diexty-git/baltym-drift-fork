@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Batch, matte, flat, canvasMap, sprite, plane, disposeGroup } from './geometry.js';
 import { PAINT, cleanConfig, vehicleSpec } from './specs.js';
 import { makeCockpit } from './cockpit.js';
+import { castSun } from './sun-shadow.js';
 import { wheels } from './wheels.js';
 import { shell, cabin, lamps } from './body.js';
 import { decalAtlas } from './livery.js';
@@ -97,7 +98,11 @@ export function createVehicle(scene, config, maps, low = false) {
   shell(b);
   cabin(b);
   lamps(b);
-  for (const batch of Object.values(b)) if (batch instanceof Batch && batch !== b.driver) batch.finish(body);
+  for (const batch of Object.values(b))
+    if (batch instanceof Batch && batch !== b.driver) {
+      const mesh = batch.finish(body);
+      if ([b.paint, b.trim, b.glass, b.metal].includes(batch)) castSun(mesh);
+    }
   const pilot = b.driver.finish(body);
   let cockpit = null;
   const wheelState = wheels(chassis, cfg, 1.128, 1.296, b.trim.mat, low);

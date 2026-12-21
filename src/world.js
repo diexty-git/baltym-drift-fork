@@ -4,6 +4,8 @@ import { loadMaps, lighting, WEATHER } from './sky.js';
 import { beamShadows } from './lights.js';
 import { makeIce } from './ice.js';
 import { createVehicle, parked } from './car.js';
+import { SunShadow } from './sun-shadow.js';
+import { FilmCamera } from './film.js';
 import { Mirror } from './mirror.js';
 import { course, paddock } from './route-art.js';
 import { buildShore } from './shore.js';
@@ -28,7 +30,7 @@ export class World {
     this.resScale = 1;
     this.sampleTime = 0;
     this.frames = 0;
-    this.lowFrames = 0;
+    this.lowFrames = this.fastFrames = this.upgradeDelay = 0;
     this.scene = new T.Scene();
     this.cam = new T.PerspectiveCamera(52, 1, 0.085, 1100);
     this.mirror = new Mirror(this.renderer, this.scene);
@@ -36,6 +38,7 @@ export class World {
     this.orbitTarget = this.angle;
     this.age = 0;
     this.foes = new Map();
+    this.film = new FilmCamera();
     this.resize();
   }
   async init() {
@@ -46,6 +49,8 @@ export class World {
     maps.rear = this.rearBuffer.texture;
     maps.rear.userData.shared = true;
     this.lastRear = -1;
+    this.sunShadow = maps.sunShadow = new SunShadow();
+    this.renderer.initRenderTarget(this.sunShadow.target);
     this.lighting = lighting(scene, maps);
     this.ice = makeIce(maps, this.lighting, this.mirror, scene);
     this.shore = buildShore(maps);
@@ -79,10 +84,10 @@ export class World {
     this.resScale = 1;
     this.frames = 0;
     this.sampleTime = 0;
-    this.lowFrames = 0;
-    this.resize();
+    this.lowFrames = this.fastFrames = this.upgradeDelay = 0;
+    this.resize(false);
   }
-  resize() {
+  resize(resetCamera = true) {
     const w = innerWidth,
       h = innerHeight;
     if (!w || !h) return;
@@ -97,14 +102,14 @@ export class World {
         Math.sqrt(cap / (w * h))
       ) * this.resScale
     );
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
+    this.renderer.setDrawingBufferSize(w, h, dpr);
     this.cam.aspect = w / h;
     this.cam.clearViewOffset();
     this.mirror.resize(w, h, tier === 2);
     this.mirror.enabled = tier > 0;
     this.px = h * dpr;
-    this.first = true;
+    this.mirrorSkip = 0;
+    if (resetCamera) this.first = true;
   }
   setLocation(track, show = true, theme = track.theme) {
     const change = this.show !== show || this.theme !== theme || (!show && track !== this.track);
@@ -136,6 +141,7 @@ export class World {
     const capture = this.lighting.capture;
     this.ice.uniforms.mirrorPower.value = 0;
     this.flakes.snow.visible = false;
+    this.sunShadow.disable();
     capture.position.set(0, 1.12, 0);
     capture.update(this.renderer, this.scene);
     this.flakes.snow.visible = true;
@@ -317,7 +323,10 @@ export class World {
     const tier = this.performance,
       cam = this.cam;
     if (this.show) this.showcase(dt, garage);
-    else this.follow(state, mode, dt, others);
+    else if (mode >= 4) {
+      this.film.update(this, state, others, mode, dt);
+      this.lastMode = mode;
+    } else this.follow(state, mode, dt, others);
     this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show);
     this.ice.light(state, this.driver);
     const snow = this.show ? null : this.route.userData.snow;
@@ -340,6 +349,7 @@ export class World {
     this.spray.tick(dt, this.px, this.theme);
     const r = this.renderer;
     r.info.reset();
+    this.sunShadow.draw(this, state, tier);
     if (this.first || tier === 2 || this.mirrorSkip++ % 2 === 0) {
       this.mirror.draw(cam, [...this.mirrorHidden, ...visible.flatMap((c) => [c.shadow, c.trail])]);
     }
@@ -366,20 +376,26 @@ export class World {
     this.first = false;
   }
   adapt(dt) {
-    if (dt <= 0 || this.age < 1.2 || this.quality !== 'auto' || this.resScale <= 0.731) return;
-    this.sampleTime += Math.min(0.25, dt);
+    if (dt <= 0 || this.age < 1.2 || this.quality !== 'auto') return;
+    // Avoid reacting to a single compile or a tab switch. Drop a tier promptly
+    // on sustained overload, recover resolution only after long stable periods.
+    this.sampleTime += Math.min(0.12, dt);
     this.frames++;
-    if (this.sampleTime >= 2) {
-      const fps = this.frames / this.sampleTime;
-      this.lowFrames = fps < 38 ? this.lowFrames + 1 : 0;
-      if (this.lowFrames >= 2) {
-        if (this.auto > 0) this.auto--;
-        else this.resScale = Math.max(0.73, this.resScale - 0.09);
-        this.resize();
-        this.lowFrames = 0;
-      }
-      this.sampleTime = 0;
-      this.frames = 0;
-    }
+    if (this.sampleTime < 1.6) return;
+    const fps = this.frames / this.sampleTime;
+    this.sampleTime = this.frames = 0;
+    this.upgradeDelay = Math.max(0, this.upgradeDelay - 1);
+    this.lowFrames = fps < (this.auto ? 43 : 36) ? this.lowFrames + 1 : 0;
+    this.fastFrames = fps > 56 && !this.upgradeDelay ? this.fastFrames + 1 : 0;
+    if ((this.lowFrames >= 2 || fps < 24) && (this.auto > 0 || this.resScale > 0.731)) {
+      if (this.auto > 0) this.auto--;
+      else this.resScale = Math.max(0.73, this.resScale - 0.09);
+      this.upgradeDelay = 10;
+    } else if (this.fastFrames >= 6 && (this.auto < 2 || this.resScale < 0.999)) {
+      if (this.resScale < 0.999) this.resScale = Math.min(1, this.resScale + 0.09);
+      else this.auto++;
+    } else return;
+    this.fastFrames = this.lowFrames = 0;
+    this.resize(false);
   }
 }

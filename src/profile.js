@@ -1,4 +1,5 @@
 import { CARS, STYLES, PARTS, cleanConfig, DEFAULT_CONFIG } from './specs.js';
+import { padConfig } from './pad-input.js';
 import { courseRules } from './rules.js';
 import { clamp } from './math.js';
 
@@ -28,6 +29,7 @@ export const newProfile = () => ({
   laps: 0,
   settings: {
     sound: true,
+    pad: padConfig(),
     camera: 0,
     assist: 2,
     controls: 'keys',
@@ -59,6 +61,7 @@ export function readProfile(store) {
       : [];
     p.settings = {
       sound: raw.sound !== false,
+      pad: padConfig(raw.pad),
       camera: int(raw.camera, 3),
       assist: int(raw.assist, 2, 2),
       controls: raw.controls === 'slider' ? 'slider' : 'keys',

@@ -1,0 +1,194 @@
+import { wrap, mix, clamp } from './math.js';
+import { STEP } from './physics.js';
+import { vehicleSpec, cleanConfig } from './specs.js';
+
+const fields = [
+  'x',
+  'z',
+  'yaw',
+  'vx',
+  'vz',
+  'r',
+  'steerL',
+  'steerR',
+  'roll',
+  'pitch',
+  'frontSpin',
+  'rearSpin',
+  'speed',
+  'u',
+  'v',
+  'beta',
+  'spin',
+  'off',
+  'brake',
+  'hand',
+  'throttle',
+  'rpm',
+  'impact',
+  'nudge',
+  'scrape',
+  'shift',
+  'gear',
+];
+const stride = fields.length;
+const rate = 40;
+const sampleStep = Math.round(1 / (rate * STEP));
+const slots = 180 * rate + 1;
+function interpolated(key, a, b, k) {
+  if (key === 'gear') return k >= 0.5 ? b : a;
+  if (key === 'yaw' || key === 'frontSpin' || key === 'rearSpin') return wrap(a + wrap(b - a) * k);
+  return mix(a, b, k);
+}
+
+// Keep fixed-step simulation, score and impacts independent from the display.
+// Draw between the two last physics samples, including on 90/144 Hz panels.
+export class PoseSmoother {
+  constructor() {
+    this.cache = new WeakMap();
+  }
+  capture(car) {
+    let item = this.cache.get(car);
+    if (!item) {
+      item = { before: {}, view: { id: car.id, spec: car.spec } };
+      this.cache.set(car, item);
+    }
+    for (const key of fields) item.before[key] = car[key] || 0;
+  }
+  sample(car, fraction) {
+    const item = this.cache.get(car);
+    if (!item) return car;
+    const { before, view } = item;
+    if ((before.x - car.x) ** 2 + (before.z - car.z) ** 2 > 4) return car;
+    for (const key of fields) view[key] = interpolated(key, before[key], car[key] || 0, fraction);
+    return view;
+  }
+}
+
+// A circular buffer of three minutes. Even a four-car replay stays below 3.2 MB.
+// It contains motion and livery only, with no audio, nicknames or network IDs.
+function driver(id, cfg) {
+  const car = { id, spec: vehicleSpec(cfg) };
+  return {
+    id,
+    cfg: cleanConfig(cfg),
+    car,
+    data: new Float32Array(slots * stride),
+    present: new Uint8Array(slots),
+  };
+}
+function writePose(slot, index, car) {
+  slot.present[index] = car ? 1 : 0;
+  if (!car) return;
+  let i = index * stride;
+  for (const key of fields) slot.data[i++] = car[key] || 0;
+}
+function readPose(slot, a, b, k) {
+  if (!slot.present[a]) return null;
+  if (!slot.present[b]) b = a;
+  const data = slot.data;
+  let i = a * stride,
+    j = b * stride;
+  // Recovery is a jump. Never draw a fast sweep across intervening bends.
+  if ((data[i] - data[j]) ** 2 + (data[i + 1] - data[j + 1]) ** 2 > 12.25) j = i;
+  for (const key of fields) slot.car[key] = interpolated(key, data[i++], data[j++], k);
+  return slot.car;
+}
+export class Tape {
+  constructor(track, theme, mode, own, foes = []) {
+    this.track = track;
+    this.theme = theme;
+    this.mode = mode;
+    this.drivers = [driver('self', own), ...foes.map(([id, cfg]) => driver(id, cfg))];
+    this.count = 0;
+    this.next = 0;
+    this.step = 0;
+  }
+  get duration() {
+    return Math.max(0, (this.count - 1) / rate);
+  }
+  capture(car, rivals) {
+    if (this.step++ % sampleStep) return;
+    const n = this.next;
+    this.next = (n + 1) % slots;
+    this.count = Math.min(slots, this.count + 1);
+    writePose(this.drivers[0], n, car);
+    for (let i = 1; i < this.drivers.length; i++) {
+      const d = this.drivers[i];
+      writePose(
+        d,
+        n,
+        rivals.find((o) => o.id === d.id)
+      );
+    }
+  }
+  sample(time) {
+    const t = clamp(time * rate, 0, Math.max(0, this.count - 1)),
+      j = Math.floor(t);
+    const a = (this.next + slots - this.count + j) % slots,
+      b = j === this.count - 1 ? a : (a + 1) % slots;
+    const car = readPose(this.drivers[0], a, b, t - j),
+      others = [];
+    for (let i = 1; i < this.drivers.length; i++) {
+      const other = readPose(this.drivers[i], a, b, t - j);
+      if (other) others.push(other);
+    }
+    return { car, others };
+  }
+  pack() {
+    return {
+      version: 1,
+      track: this.track,
+      theme: this.theme,
+      mode: this.mode,
+      count: this.count,
+      next: this.next,
+      drivers: this.drivers.map(({ id, cfg, data, present }) => ({
+        id,
+        cfg,
+        data: this.count === slots ? data : data.slice(0, this.count * stride),
+        present: present.slice(0, this.count),
+      })),
+    };
+  }
+  static restore(raw, tracks) {
+    if (
+      !raw ||
+      raw.version !== 1 ||
+      !tracks[raw.track] ||
+      !Number.isInteger(raw.track) ||
+      ![0, 1, 2, 3].includes(raw.theme) ||
+      !Number.isInteger(raw.count) ||
+      raw.count < 2 ||
+      raw.count > slots ||
+      !Number.isInteger(raw.next) ||
+      raw.next < 0 ||
+      raw.next >= slots ||
+      (raw.count < slots && raw.next !== raw.count) ||
+      !Array.isArray(raw.drivers) ||
+      raw.drivers.length < 1 ||
+      raw.drivers.length > 4
+    )
+      return null;
+    const t = Object.create(Tape.prototype);
+    t.track = raw.track;
+    t.theme = raw.theme;
+    t.mode = raw.mode;
+    t.count = raw.count;
+    t.next = raw.next;
+    t.drivers = [];
+    for (const d of raw.drivers) {
+      if (
+        !(d?.data instanceof Float32Array) ||
+        d.data.length !== t.count * stride ||
+        !(d.present instanceof Uint8Array) ||
+        d.present.length !== t.count
+      )
+        return null;
+      const cfg = cleanConfig(d.cfg),
+        id = 'car' + t.drivers.length;
+      t.drivers.push({ id, cfg, data: d.data, present: d.present, car: { id, spec: vehicleSpec(cfg) } });
+    }
+    return t;
+  }
+}
