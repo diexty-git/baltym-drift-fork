@@ -16,6 +16,7 @@ import { STYLES, CARS } from './specs.js';
 import { TRACKS } from './tracks.js';
 import { STEP } from './physics.js';
 import { Run, Coach } from './session.js';
+import { Lesson } from './lesson.js';
 import { Controls } from './controls.js';
 import { Hud } from './hud.js';
 import { MotorAudio } from './audio.js';
@@ -116,6 +117,7 @@ function drawSetup() {
 function switchMenu(dest = 'home') {
   if (network.active) network.leave();
   network.clearHash();
+  if (location.hash === '#practice') history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
   run = null;
@@ -146,7 +148,7 @@ function closeDialog() {
 }
 function start(mode = p.mode, id = p.track, slot = 0, startAt = 0) {
   const track = TRACKS[id];
-  run = new Run(track, current(p), slot, mode, p.lead);
+  run = mode === 'practice' ? new Lesson(track, current(p)) : new Run(track, current(p), slot, mode, p.lead);
   accumulator = 0;
   netStart = startAt;
   ui.replaceChildren();
@@ -158,7 +160,7 @@ function start(mode = p.mode, id = p.track, slot = 0, startAt = 0) {
   world.first = true;
   world.traces.clear();
   world.spray.reset();
-  coach = mode === 'pair' ? new Coach(track, 1.15) : null;
+  coach = mode === 'pair' ? new Coach(track, 1.15, current(p)) : null;
   if (coach) {
     if (run.lead) coach.reset(-17);
     world.introduce('coach', {
@@ -176,6 +178,7 @@ function start(mode = p.mode, id = p.track, slot = 0, startAt = 0) {
   sound.unlock();
 }
 function recover() {
+  if (run?.mode === 'practice') return start('practice', 1);
   if (!run?.started || run.done || netStart > performance.now()) return;
   run.recover();
   world.first = true;
@@ -198,6 +201,7 @@ function resume() {
 }
 function finish() {
   changeScreen('result');
+  if (run.mode === 'practice') return openDialog('result', menu.lessonResult(run));
   const gain = reward(p, run);
   save();
   sound.ping(551, 3);
@@ -282,6 +286,12 @@ function dispatch(id, value) {
   }
   if (network.handle(id, value)) return;
   if (id === 'pick-online') return dialog('tracks');
+  if (id === 'practice' || (id === 'restart' && run?.mode === 'practice')) return start('practice', 1);
+  if (id === 'practice-pair') {
+    p.mode = 'pair';
+    switchMenu();
+    return dialog('tracks');
+  }
   if (id === 'start' || id === 'restart') return start();
   if (id === 'prev-car' || id === 'next-car') return changeCar(id === 'prev-car' ? -1 : 1);
   if (['how', 'profile', 'tracks', 'settings'].includes(id)) return dialog(id);
@@ -494,6 +504,10 @@ async function boot() {
   world.render(0);
   loading.hidden = true;
   if (code) network.open(code);
+  else if (location.hash === '#practice') start('practice', 1);
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#practice' && screen === 'home' && !popup && !network.active) start('practice', 1);
+  });
   requestAnimationFrame(frame);
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker

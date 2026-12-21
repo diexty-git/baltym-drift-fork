@@ -128,7 +128,14 @@ export class Controls {
       if (['left', 'right', 'turn'].includes(start)) {
         const rect = this.left.getBoundingClientRect();
         const t = clamp((x - rect.left - rect.width * 0.5) / (0.38 * rect.width), -1, 1);
-        steer = this.settings.controls === 'slider' ? (Math.abs(t) < 0.07 ? 0 : t) : Math.sign(t);
+        steer =
+          this.settings.controls === 'slider'
+            ? Math.abs(t) < 0.07
+              ? 0
+              : t
+            : Math.abs(t) < 0.14
+              ? 0
+              : Math.sign(t);
       } else if (start === 'gas') {
         gas = 1;
         if (contains(this.nodes.hand.getBoundingClientRect(), x, y)) hand = 1;

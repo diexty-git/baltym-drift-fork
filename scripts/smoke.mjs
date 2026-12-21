@@ -118,6 +118,48 @@ async function mobile(engine) {
     await tap('pause');
     await tap('home');
     await home();
+    const saved = await page.evaluate(() => localStorage.getItem('baltym-drift-v1'));
+    await tap('how');
+    await tap('practice');
+    await page.locator('[data-cue="ready"]').waitFor();
+    if (chrome) {
+      const cdp = await context.newCDPSession(page);
+      const gas = await page.locator('.gas').boundingBox();
+      const pad = await page.locator('#steer-pad').boundingBox();
+      const finger = (id, b, f = 0.5) => ({
+        id,
+        x: b.x + f * b.width,
+        y: b.y + 0.5 * b.height,
+        radiusX: 5,
+        radiusY: 5,
+        force: 1,
+      });
+      const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+      await touch('touchStart', finger(1, gas));
+      await touch('touchStart', finger(1, gas), finger(2, pad, 0.86));
+      await page.waitForFunction(() => document.querySelector('[data-cue="release"]'));
+      await touch('touchMove', finger(1, gas), finger(2, pad));
+      await page.waitForFunction(() => document.querySelector('[data-cue="caught"]'));
+      assert.equal(await page.locator('.pressed').count(), 1);
+      assert.equal(await page.locator('.gas.pressed').count(), 1);
+      await touch('touchEnd');
+    } else {
+      await page.keyboard.down('ArrowUp');
+      await page.keyboard.down('ArrowRight');
+      await page.waitForFunction(() => document.querySelector('[data-cue="release"]'));
+      await page.keyboard.up('ArrowRight');
+      await page.waitForFunction(() => document.querySelector('[data-cue="caught"]'));
+      await page.keyboard.up('ArrowUp');
+    }
+    const angles = page.locator('.lessonStats b');
+    await angles.last().waitFor();
+    const entry = parseInt(await angles.first().textContent()),
+      exit = parseInt(await angles.last().textContent());
+    assert.ok(entry > 26 && exit > 12 && exit < entry);
+    console.log(engine.name(), 'steering release', entry, 'to', -exit);
+    await tap('home');
+    await home();
+    assert.equal(await page.evaluate(() => localStorage.getItem('baltym-drift-v1')), saved);
     assert.deepEqual(errors, []);
     console.log(engine.name(), 'mobile OK');
   } finally {

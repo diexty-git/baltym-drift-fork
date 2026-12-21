@@ -140,14 +140,14 @@ export function help() {
     'Как играть',
     `
   <div class="manual">
-    <div>${icon('steer')}<p><b>Руль и педали</b>Разгонись до 40–55 км/ч. На входе зажми поворот и газ. Слишком широко? Сбрось газ до поворота и притормози.</p></div>
-    <div>${icon('hand')}<p><b>Ручник и перекладка</b>Коротко дёрни ручник. Можно сдвинуть палец с газа на ручник и обратно. Контрруление по умолчанию помогает поймать занос.</p></div>
+    <div>${icon('steer')}<p><b>Руль и педали</b>На 40–55 км/ч зажми поворот и газ. Для резкого входа коротко дёрни ручник — можно сдвинуть на него палец с газа.</p></div>
+    <div>${icon('hand')}<p><b>Перекладка по инерции</b>Набери угол 25–35°. Отпусти руль, газ держи. Кузов качнётся в другую сторону. Для большего угла коротко нажми встречную стрелку.</p></div>
     <div>${icon('trophy')}<p><b>Очки</b>Нужны скорость от 17 км/ч и угол от 9°. Связывай дуги и проходи у жёлтых вешек. Касание вала или разворот обрывает серию.</p></div>
-    <div>${icon('users')}<p><b>Парный дрифт</b>В выборе трасс нажми «В паре» либо пригласи друзей через «Онлайн». Держись в 4–12 м и скользите в одну сторону.</p></div>
+    <div>${icon('users')}<p><b>Парный дрифт</b>Выбери «В паре» или пригласи друзей через «Онлайн». Скользите в одну сторону. На экране виден зазор между кузовами.</p></div>
     <div>${icon('reset')}<p><b>Если застрял</b>Удерживай тормоз до включения заднего хода или нажми возврат. Возврат прибавляет 2 секунды.</p></div>
   </div>
   <p class="keysText">WASD или стрелки · Пробел — ручник · C — камера · R — возврат · Esc — пауза · F — полный экран</p>
-  ${action('close', 'Понятно', 'tick')}`,
+  ${action('practice', 'Попробовать перекладку', 'play')}`,
     'help'
   );
 }
@@ -170,8 +170,8 @@ export function settings(p) {
     `
     <div class="options">
       <div><label>Управление</label>${tabs('steering', ['Кнопки', 'Ползунок'], s.controls === 'keys' ? 0 : 1)}</div>
-      <div><label>Контрруление</label>${tabs('assist', ['Сам', 'Спорт', 'Помощь'], s.assist)}</div>
-      <p class="helpText">${['Руль полностью в твоих руках. Начни с коротких нажатий.', 'Помощник страхует на больших углах.', 'Держи поворот и газ, помощник подхватит занос.'][s.assist]}</p>
+      <div><label>Помощники</label>${tabs('assist', ['Сам', 'Спорт', 'Помощь'], s.assist)}</div>
+      <p class="helpText">${['Руль полностью в твоих руках. Начни с коротких нажатий.', 'Мягкое контрруление. Темп и дистанцию выбираешь сам.', 'Контрруление и плавное торможение перед крутыми поворотами и при сближении в паре.'][s.assist]}</p>
       <div><label>Графика</label>${tabs('quality', ['Авто', 'Низкая', 'Средняя', 'Высокая'], ['auto', 'low', 'medium', 'high'].indexOf(s.quality))}</div>
       <div class="line"><label for="volume">Громкость</label><input id="volume" type="range" min="0" max="100" value="${s.volume}">${sound(p)}</div>
       ${navigator.vibrate ? `<div class="line"><span>Вибрация</span><button data-action="vibration" class="textButton">${s.vibration ? 'Вкл.' : 'Выкл.'}</button></div>` : ''}
@@ -180,10 +180,36 @@ export function settings(p) {
     'settings'
   );
 }
+export function lessonResult(run) {
+  const title = run.success ? 'Перекладка!' : 'Ещё попытка';
+  const tip = run.success
+    ? run.countered
+      ? 'Ты помог рулём. Попробуй ещё раз и после первого заноса оставь только газ.'
+      : 'Машину переложило по инерции. Чтобы увеличить угол, коротко нажми влево, когда отпускаешь правую стрелку.'
+    : run.onEdge
+      ? 'Раньше отпусти руль. Не жди, пока машина окажется у сугроба.'
+      : run.lifted
+        ? 'Оставь газ нажатым. Сброс газа гасит перекладку.'
+        : run.entry < 22
+          ? 'Дольше держи газ и вправо. Для перекладки нужен угол хотя бы 25°.'
+          : 'На 26° отпусти поворот и держи только газ.';
+  return panel(
+    title,
+    `
+   <div class="lessonStats"><div><small>Вход вправо</small><b>${Math.round(run.entry)}°</b></div>${icon('go')}<div><small>Выход влево</small><b>${Math.round(run.exit)}°</b></div></div>
+   <p class="helpText">${tip}</p>
+   <div class="buttonStack">
+    ${action('practice', 'Ещё раз', 'reset')}
+    ${action('practice-pair', 'В паре', 'users', 'secondary')}
+    ${action('home', 'В меню', 'home', 'secondary')}
+   </div>`,
+    'short lessonResult'
+  );
+}
 export function paused(run) {
   return panel(
     'Пауза',
-    `<p class="helpText">${run.track.name} · ${formatTime(run.time)} · ${number(run.total)} очк.</p>
+    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : run.track.name + ' · ' + formatTime(run.time) + ' · ' + number(run.total) + ' очк.'}</p>
     <div class="buttonStack">
     ${action('resume', 'Продолжить', 'play')}
     ${action('restart', 'Заново', 'reset', 'secondary')}

@@ -114,7 +114,8 @@ export class RemoteDriver {
     const s = this.pose;
     s.x = value(1) + value(4) * further;
     s.z = value(2) + value(5) * further;
-    s.yaw = wrap(a[3] / 1000 + wrap((b[3] - a[3]) / 1000) * ratio + value(6, 1000) * further);
+    s.r = this.done ? 0 : value(6, 1000);
+    s.yaw = wrap(a[3] / 1000 + wrap((b[3] - a[3]) / 1000) * ratio + s.r * further);
     s.vx = value(4);
     s.vz = value(5);
     s.speed = this.done ? 0 : Math.hypot(s.vx, s.vz);

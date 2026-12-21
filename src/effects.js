@@ -78,23 +78,32 @@ export class Spray {
         attribute vec4 data;
         uniform float res;
         varying vec4 state;
+        varying vec3 ice;
         void main(){
           vec4 mv=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*mv;
           state=data;
           gl_PointSize=clamp(data.x*res/max(1.,-mv.z),1.,310.);
           state.y*=smoothstep(.3,1.4,-mv.z);
+          // World elevation across the billboard, including camera roll.
+          // Fade the plume before it intersects the flat ice.
+          float metric=gl_PointSize*2.*max(1.,-mv.z)/max(1.,res);
+          ice=vec3(position.y,metric*viewMatrix[1][0]/projectionMatrix[1][1],-metric*viewMatrix[1][1]/projectionMatrix[1][1]);
         }`,
         fragmentShader: `
         varying vec4 state;
+        varying vec3 ice;
         uniform sampler2D uMap;
         uniform vec3 hue;
         void main(){
           vec2 v=(gl_PointCoord-.5);
           float s=sin(state.z),c=cos(state.z);
           vec2 t=mat2(c,-s,s,c)*v+.5;
-          float alpha=texture2D(uMap,t).a;
-          if(state.w>.5)alpha=(1.-smoothstep(.1,.48,length(v)));
+          float edge=length(v);
+          float alpha=texture2D(uMap,t).a*(1.-smoothstep(.32,.495,edge));
+          float elevation=ice.x+dot(v,ice.yz);
+          if(state.w>.5) alpha=1.-smoothstep(.1,.48,edge);
+          else alpha*=smoothstep(0.,.16,elevation);
           gl_FragColor=vec4(hue,state.y*alpha);
           #include <colorspace_fragment>
         }`,

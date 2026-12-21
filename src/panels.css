@@ -915,7 +915,7 @@ h2 {
     gap: 7px;
   }
   .settings .options {
-    gap: 9px 13px;
+    gap: 6px 13px;
   }
   .settings .options > div {
     gap: 3px;
@@ -956,4 +956,32 @@ h2 {
   .tracks {
     gap: 9px;
   }
+}
+
+.lessonStats {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  justify-content: space-evenly;
+  padding: 0.6em;
+  background: #071928a6;
+  text-align: center;
+  border-radius: 12px;
+}
+.lessonStats small {
+  display: block;
+  color: #bdcddc;
+}
+.lessonStats b {
+  font:
+    italic clamp(23px, 5vmin, 47px) 'Russo One',
+    sans-serif;
+}
+.lessonStats .icon {
+  width: 2.2em;
+  color: var(--hot);
+}
+.lessonResult .buttonStack button,
+.help .primary {
+  width: 100%;
 }

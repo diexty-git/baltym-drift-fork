@@ -1,4 +1,6 @@
 import { DEG, clamp, mod, smooth, wrap } from './math.js';
+import { pacePartner, clearance, moderate } from './tandem.js';
+import { cornerPressure } from './assist.js';
 import { Car, STEP } from './physics.js';
 
 // Contact with snow banks is physical. Other drivers run as ghosts to avoid
@@ -33,12 +35,15 @@ export class Run {
     this.onEdge = false;
     this.wrong = false;
     this.pair = 0;
+    this.partner = null;
     this.clips = new Set();
     this.done = false;
     this.started = false;
     this.time = 0;
     this.toasts = [];
     this.resetCount = 0;
+    this.bendTick = 0;
+    this.bendLimit = Infinity;
     this.crashed = false;
     this.lastCrash = -10;
   }
@@ -73,6 +78,7 @@ export class Run {
     this.bank(0.5, true);
     this.resetCount++;
     this.distance = Math.max(0, this.bestProgress - 3);
+    this.bendTick = 0;
     this.car.reset(this.track.at(this.distance), 3);
     this.near = this.track.nearest(this.car.x, this.car.z);
     this.wrong = false;
@@ -88,7 +94,11 @@ export class Run {
       t = this.track;
     this.time += dt;
     if (this.toasts[0]?.until < this.time) this.toasts.shift();
-    c.step(input, dt, assist);
+    const actual =
+      assist === 2
+        ? moderate(c, input, this.lead ? [] : rivals, dt, this.mode === 'online', cornerPressure(this, input))
+        : input;
+    c.step(actual, dt, assist);
     const n = t.nearest(c.x, c.z, this.near.index);
     const hit = c.bank(n, t.half, dt),
       delta = t.delta(n.s, this.near.s);
@@ -119,18 +129,24 @@ export class Run {
       !this.onEdge &&
       forward > 1.8;
     this.pair = 0;
+    this.partner = null;
     if (this.drifting) {
       for (const o of rivals) {
         const gap = Math.hypot(c.x - o.x, c.z - o.z);
         if (
-          gap > 2 &&
+          gap > 1.62 &&
           gap < 16 &&
+          clearance(c, o) > 0 &&
           Math.abs(wrap(o.yaw - c.yaw)) < 0.63 &&
           Math.abs(o.beta) > 7 * DEG &&
           o.beta * c.beta > 0 &&
           o.speed > 4
         ) {
-          this.pair = Math.max(this.pair, 1 - smooth(4, 16, gap));
+          const bonus = 1 - smooth(4, 16, gap);
+          if (bonus > this.pair) {
+            this.pair = bonus;
+            this.partner = o;
+          }
         }
       }
       if (this.pair > 0) this.pairTime += dt;
@@ -173,10 +189,16 @@ export class Run {
 // The coach uses only pedals and steering. Curvature ahead determines its braking
 // point and the actual velocity vector feeds the steering loop during drift.
 export class Coach {
-  constructor(track, offset = 1.45) {
+  constructor(track, offset = 1.45, setup = {}) {
     this.track = track;
     this.offset = offset;
-    this.car = new Car({ model: 1, tires: 1, rack: 1 });
+    this.car = new Car({
+      model: 1,
+      tires: setup.tires >= 2 ? 3 : 2,
+      rack: Math.round((setup.rack || 0) * 0.55),
+      engine: Math.max(1, setup.engine || 0),
+      springs: setup.springs,
+    });
     this.reset(-11);
   }
   reset(s, speed = 0) {
@@ -188,6 +210,7 @@ export class Coach {
     this.brake = 0;
     this.hand = 0;
     this.counter = 0;
+    this.stalled = 0;
   }
   plan(pace, cap = Infinity) {
     const c = this.car,
@@ -209,6 +232,7 @@ export class Coach {
         Math.sqrt((4.5 * pace * pace) / Math.max(0.001, k) + Math.max(0, d - v * 0.45) * 7.5)
       );
     }
+    this.desiredSpeed = speed;
     const look = clamp(v * 1.42, 10, 32),
       aim = t.at(s + look, this.offset);
     const dir = c.yaw - c.beta;
@@ -228,23 +252,21 @@ export class Coach {
     this.gas *= 1 - smooth(0.2, 2.8, v - cap);
   }
   tandem(run, dt = STEP) {
-    // Wait ahead if the player stalls. On the chase line use closing speed
-    // to leave room for the player to brake and change direction.
-    const space = run.lead ? -6 : 6;
-    const gap = this.dist - run.distance;
-    const error = gap - space;
-    const speed = run.car.speed;
-    const pace = clamp(1.024 - error * 0.029, 0.61, 1.108);
-    const cap = Math.max(0, speed + (run.lead ? 1.64 : 3.4) - error * (run.lead ? 0.74 : 0.49));
-    if (gap < -55 || (this.car.speed < 0.43 && cap > 5 && this.stalled > 2.2)) {
+    const gap = this.dist - run.distance,
+      speed = run.car.speed;
+    if (gap < -55 || this.stalled > 2.2) {
       this.reset(run.distance - 16, Math.min(12, speed));
     }
-    this.stalled = this.car.speed < 0.43 && cap > 5 ? (this.stalled || 0) + dt : 0;
-    this.step(pace, dt, cap);
+    this.stalled = this.car.speed < 0.43 && speed > 6 && gap < 0 ? this.stalled + dt : 0;
+    if (this.counter++ % 4 === 0) pacePartner(this, run, dt * 4);
+    this.advance(dt, run.lead ? moderate(this.car, this, [run.car], dt) : this);
   }
   step(pace = 1, dt = STEP, cap = Infinity) {
     if (this.counter++ % 6 === 0) this.plan(pace, cap);
-    this.car.step(this, dt, 2);
+    this.advance(dt);
+  }
+  advance(dt, input = this) {
+    this.car.step(input, dt, 2);
     const n = this.track.nearest(this.car.x, this.car.z, this.near.index);
     this.car.bank(n, this.track.half, dt);
     this.dist += this.track.delta(n.s, this.near.s);

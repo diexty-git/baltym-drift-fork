@@ -1,4 +1,5 @@
 import { clamp, DEG, damp, mix, move, smooth, wrap } from './math.js';
+import { steeringTarget } from './assist.js';
 import { vehicleSpec } from './specs.js';
 
 export const STEP = 1 / 120,
@@ -33,6 +34,11 @@ export class Car {
       r: 0,
       steer: 0,
       turn: 0,
+      swingLoad: 0,
+      flick: 0,
+      slipFL: 0,
+      slipFR: 0,
+      slipRear: 0,
       vx: Math.sin(p.yaw) * speed,
       vz: -Math.cos(p.yaw) * speed,
       u: speed,
@@ -56,6 +62,8 @@ export class Car {
       pitchV: 0,
       off: 0,
       snowDepth: 0,
+      paceBrake: 0,
+      guard: 0,
       impact: 0,
       reverseDelay: 0,
       frontSpin: 0,
@@ -98,31 +106,39 @@ export class Car {
       control = assist > 0 && !rev;
     const mu = c.mu * mix(1, 0.68, off);
     const weight = mass * g;
-    const frontShare = clamp(c.front - (this.ax * c.height) / (g * WB), 0.32, 0.72);
-    const cross = clamp((this.ay * c.height) / (g * TRACK), -0.28, 0.28);
+    // The spring load builds over the stroke. The immediate share models
+    // unsprung transfer, the rest follows the pitch and roll springs.
+    const fore = mix(this.ax, (this.pitch * 165 * c.stiffness) / 0.91, 0.28);
+    const sideLoad = mix(this.ay, (this.roll * 157 * c.stiffness) / 1.19, 0.34);
+    const frontShare = clamp(c.front - (fore * c.height) / (g * WB), 0.32, 0.72);
+    const cross = clamp((sideLoad * c.height) / (g * TRACK), -0.28, 0.28);
+    // Relax lateral tyre deflection over distance rather than frame count.
+    const range = Math.max(4, abs(u)) * dt;
+    const moving = smooth(2, 7, speed);
+    const settleF = 1 - moving * Math.exp(-range / 0.37);
+    const settleR = 1 - moving * Math.exp(-range / 0.49);
     const frontN = weight * frontShare,
       rearN = weight - frontN;
     let fx = 0,
       fy = 0,
-      moment = 0,
-      rearLat = 0;
+      moment = 0;
     let wheelForce = 0;
     // Both rear tyres share one angular velocity (welded differential).
     const rv = v - this.b * r;
+    this.slipRear += settleR * (rv - this.slipRear);
     for (let side = -1; side < 2; side += 2) {
       const arm = side * TRACK * 0.5,
         ru = u - arm * r;
       const normal = rearN * (0.5 - side * cross);
       const scale = 9.8 / Math.max(4, abs(ru));
       const sx = (this.wheel - ru) * scale,
-        sy = -rv * scale;
+        sy = -this.slipRear * scale;
       const slip = sqrt(sx * sx + sy * sy) + 1e-7;
-      const f = (normal * mu * tire(slip)) / slip;
+      const f = ((normal * mu * tire(slip)) / slip) * (1 + 0.055 * side * cross * 2);
       const x = f * sx,
         y = f * sy;
       fx += x;
       fy += y;
-      rearLat += y;
       moment -= this.b * y + arm * x;
       wheelForce += x;
     }
@@ -162,21 +178,8 @@ export class Car {
     // Driver assistance: predict the required front slip angle from rear forces,
     // requested attitude and yaw error. A limited rack can still run out of lock.
     const fv = v + this.a * r,
-      frontSpeed = Math.max(3.8, abs(u)),
       lock = c.lock * DEG;
-    let target = (steerInput * lock) / (1 + speed * (assist === 0 ? 0.055 : 0.115));
-    if (control && u > 1.5) {
-      const response = smooth(2, 8, speed);
-      const desiredSlip = steerInput * (6 + t * (c.lock - 10) + hand * 20 + 4 * brake) * DEG * response;
-      const cornerRate = ((mu * g) / Math.max(speed, 5)) * (0.92 - 0.16 * t);
-      const yawRef = steerInput * cornerRate + (desiredSlip - beta) * (assist === 2 ? 2.3 : 1.66);
-      const momentAim = (yawRef - r) * c.inertia * (6.1 + 0.34 * c.trim);
-      const requested = clamp((momentAim - moment) / (this.a * frontN * mu), -0.91, 0.91);
-      const slipAngle = (requested / Math.sqrt(1 - requested * requested)) * 0.105;
-      const aid = Math.atan2(fv, frontSpeed) + slipAngle;
-      const engagement = smooth(1.5, 5.5, u) * (assist === 2 ? 1 : 0.84);
-      target = mix(target, aid, engagement);
-    }
+    const target = steeringTarget(this, u, speed, beta, fv, frontN * mu, moment, mu, assist, turn, dt);
     this.steer = move(this.steer, clamp(target, -lock, lock), c.rackRate * DEG * dt);
     const leftRight = ((0.14 * TRACK) / WB) * Math.sin(this.steer) ** 2;
     this.steerL = this.steer - leftRight;
@@ -190,9 +193,13 @@ export class Car {
       const long = fu * q + fv * s,
         lat = fv * q - fu * s;
       const normal = frontN * (0.5 - side * cross),
-        f = normal * mu * (1 + 0.01 * c.trim);
+        f = normal * mu * (1 + 0.01 * c.trim) * (1 + 0.055 * side * cross * 2);
+      const relaxation =
+        side < 0
+          ? (this.slipFL += settleF * (lat - this.slipFL))
+          : (this.slipFR += settleF * (lat - this.slipFR));
       const longitudinal = -brake * 0.93 * clamp(long * 2, -1, 1);
-      const lateral = -tire((10.2 * lat) / Math.max(3.8, abs(long))) * sqrt(1 - longitudinal ** 2);
+      const lateral = -tire((10.2 * relaxation) / Math.max(3.8, abs(long))) * sqrt(1 - longitudinal ** 2);
       const x = f * (q * longitudinal - s * lateral),
         y = f * (q * lateral + s * longitudinal);
       fx += x;

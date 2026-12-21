@@ -660,7 +660,7 @@
     padding: 7px 10px;
   }
   .points {
-    top: calc(var(--ht) + 83px);
+    top: calc(var(--ht) + 76px);
   }
 }
 
@@ -674,6 +674,18 @@
   }
   .hasTouch #rank {
     top: calc(var(--ht) + 56px);
+  }
+}
+@media (max-width: 365px) and (max-height: 610px) {
+  .meter,
+  .hasTouch .meter {
+    bottom: calc(max(5.3vh, env(safe-area-inset-bottom)) + 94px);
+  }
+  .points {
+    gap: 3px;
+  }
+  #series {
+    font-size: 19px;
   }
 }
 @media (max-height: 530px) and (min-aspect-ratio: 19/20) {
@@ -717,4 +729,65 @@
     gap: 3px;
     padding-inline: 5px;
   }
+}
+
+#hud.practice #raceHint {
+  top: clamp(64px, 20%, 170px);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+#lessonCue,
+#lessonHint {
+  line-height: 1.1;
+  padding: 0.52em 0.9em;
+  border-radius: 10px;
+}
+#lessonCue {
+  font:
+    italic clamp(16px, 3.5vmin, 30px) 'Russo One',
+    sans-serif;
+  background: #fb5118;
+  text-transform: uppercase;
+  box-shadow: 0 3px 20px #3b1f1b52;
+}
+#lessonHint {
+  font-size: clamp(12px, 2.2vmin, 18px);
+  font-weight: 620;
+  background: #091728d9;
+}
+#raceHint[data-cue='release'] #lessonCue {
+  background: #ffc04c;
+  color: #181a24;
+  text-shadow: none;
+}
+#raceHint:is([data-cue='swing'], [data-cue='caught']) #lessonCue {
+  background: #08727d;
+}
+@media (max-aspect-ratio: 19/20) {
+  #hud.practice #raceHint {
+    top: 25%;
+  }
+}
+
+#myCar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 12px;
+  filter: drop-shadow(0 2px 3px #05162cdb);
+}
+#myCar::before,
+#myCar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  clip-path: polygon(0 0, 50% 19%, 100% 0, 50% 100%);
+}
+#myCar::after {
+  inset: 3px 5px;
+  background: #fe5716;
 }

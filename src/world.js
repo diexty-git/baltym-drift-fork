@@ -186,7 +186,7 @@ export class World {
     camera.setViewOffset(w, h, -ox * w, -oy * h, w, h);
     camera.updateMatrixWorld();
   }
-  follow(car, mode, dt) {
+  follow(car, mode, dt, others) {
     const camera = this.cam,
       first = this.first || this.lastMode !== mode;
     camera.clearViewOffset();
@@ -235,15 +235,59 @@ export class World {
       camera.rotateZ(-car.roll * 0.74);
     } else {
       const high = mode === 1;
-      const d = (high ? 8.4 : 5.73) + extra * 1.12 + (portrait ? 1.28 : 0) + (this.mobile ? 0.55 : 0);
-      const height = high ? 11.42 + extra * 1.84 : 3.06 + extra * 0.48 + (portrait ? 0.86 : 0);
-      const aim = (high ? 3.43 : 2.76) + (portrait ? 1.36 : 0) + extra * 1.03;
-      camera.position.set(car.x - dx * d, height + kick, car.z - dz * d);
-      camera.lookAt(car.x + dx * aim, 0.61 + kick * 0.38, car.z + dz * aim);
+      // Ease back when a following car draws close. Keep the road in view
+      // and leave the lower edge free for the pedals and speed readout.
+      let behind = 0,
+        ahead = 0,
+        left = 0,
+        right = 0;
+      const narrow = smooth(0.8, 0.47, innerWidth / innerHeight);
+      for (const other of others) {
+        const x = other.x - car.x,
+          z = other.z - car.z;
+        const near = 1 - smooth(7, 14, Math.hypot(x, z));
+        const along = x * dx + z * dz;
+        const lateral = (z * dx - x * dz) * near * (1 - smooth(5, 12, Math.abs(along)));
+        right = Math.max(right, lateral);
+        left = Math.min(left, lateral);
+        behind = Math.max(behind, near * smooth(0.8, 3.4, -along));
+        ahead = Math.max(ahead, near * smooth(0.8, 3.4, along));
+      }
+      this.behind = first ? behind : damp(this.behind, behind, behind > this.behind ? 3.4 : 1.8, dt);
+      this.ahead = first ? ahead : damp(this.ahead, ahead, 2.5, dt);
+      // On a narrow phone, shift towards the pair's midpoint and leave
+      // enough horizontal field of view for a wide side-by-side entry.
+      const lateralAim = clamp((left + right) * 0.36, -2, 2) * narrow;
+      const widen = smooth(1.75, 6, right - left) * narrow;
+      this.pairPan = first ? lateralAim : damp(this.pairPan, lateralAim, 3.4, dt);
+      this.pairWidth = first ? widen : damp(this.pairWidth, widen, 3.2, dt);
+      const back = this.behind,
+        front = this.ahead * (1 - back);
+      const d =
+        (high ? 8.4 : 5.73) +
+        extra * 1.12 +
+        (portrait ? 1.28 : 0) +
+        (this.mobile ? 0.55 : 0) +
+        (high ? 2 : 4.46) * back +
+        0.26 * front +
+        2.9 * this.pairWidth;
+      const height = high
+        ? 11.42 + extra * 1.84 + 1.32 * back
+        : 3.06 + extra * 0.48 + (portrait ? 0.86 : 0) + 1.85 * back + 0.75 * front + 1.15 * this.pairWidth;
+      const aim =
+        (high ? 3.43 : 2.76) +
+        (portrait ? 1.36 : 0) +
+        extra * 1.03 -
+        (high ? 4.8 : 5.27) * back -
+        0.28 * front;
+      const cx = car.x - dz * this.pairPan,
+        cz = car.z + dx * this.pairPan;
+      camera.position.set(cx - dx * d, height + kick, cz - dz * d);
+      camera.lookAt(cx + dx * aim, 0.61 + kick * 0.38, cz + dz * aim);
       camera.fov = (high ? 56 : 60) + extra * 5 + (portrait ? 15 : 0);
       camera.rotateZ(high ? 0 : -car.roll * 0.19);
       if (this.mobile || portrait) {
-        const amount = high ? 0.038 : portrait ? 0.062 : 0.041;
+        const amount = high ? 0.038 : portrait ? 0.062 + 0.022 * narrow : 0.041;
         camera.setViewOffset(innerWidth, innerHeight, 0, amount * innerHeight, innerWidth, innerHeight);
       }
     }
@@ -262,7 +306,7 @@ export class World {
     const tier = this.performance,
       cam = this.cam;
     if (this.show) this.showcase(dt, garage);
-    else this.follow(state, mode, dt);
+    else this.follow(state, mode, dt, others);
     this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show);
     this.ice.light(state, this.driver.cfg);
     const visible = [this.driver];
