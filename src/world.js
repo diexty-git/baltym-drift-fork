@@ -1,0 +1,211 @@
+import * as T from 'three';
+import { clamp, damp, wrap, DEG, smooth } from './math.js';
+import { loadMaps,lighting,WEATHER } from './sky.js';
+import { makeIce } from './ice.js';
+import { createVehicle,parked } from './car.js';
+import { Mirror } from './mirror.js';
+import { course,paddock } from './route-art.js';
+import { buildShore } from './shore.js';
+import { fallingSnow,Tracks,Spray } from './effects.js';
+import { disposeGroup } from './geometry.js';
+
+const v3=new T.Vector3();
+export const CAMERAS=['Погоня','Сверху','С капота'];
+
+export class World {
+  constructor(canvas,quality='auto'){
+    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+    this.renderer.info.autoReset=false;
+    this.quality=quality;
+    this.mobile=matchMedia('(pointer:coarse)').matches;
+    this.auto=this.mobile?1:2;this.resScale=1;
+    this.sampleTime=0;this.frames=0;this.lowFrames=0;
+    this.scene=new T.Scene();
+    this.cam=new T.PerspectiveCamera(52,1,.085,1100);
+    this.mirror=new Mirror(this.renderer,this.scene);
+    this.angle=-.83;this.orbitTarget=this.angle;
+    this.age=0;this.foes=new Map();
+    this.resize();
+  }
+  async init(){
+    const maps=this.maps=await loadMaps(),scene=this.scene;
+    this.lighting=lighting(scene,maps);
+    this.ice=makeIce(maps,this.lighting,this.mirror,scene);
+    this.shore=buildShore(maps);scene.add(this.shore);
+    this.pad=paddock(maps);scene.add(this.pad);
+    this.flakes=fallingSnow(scene);
+    this.spray=new Spray(scene);
+    this.traces=new Tracks(scene);this.show=null;
+    this.mirrorHidden=[this.ice.road,this.ice.ground,this.traces.mesh,this.spray.group,this.flakes.snow];
+  }
+  get performance(){
+    return this.quality==='auto'?this.auto:(this.quality==='high'?2:this.quality==='medium'?1:0);
+  }
+  setQuality(q){
+    this.quality=q;this.auto=this.mobile?1:2;this.resScale=1;
+    this.frames=0;this.sampleTime=0;this.lowFrames=0;
+    this.resize();
+  }
+  resize(){
+    const w=innerWidth,h=innerHeight;
+    if(!w||!h)return;
+    this.viewport={width:w,height:h};
+    const tier=this.performance;
+    const cap=[.74e6,1.27e6,2.25e6][tier];
+    const dpr=Math.max(.55,Math.min(devicePixelRatio,[1.1,1.55,2.05][tier],Math.sqrt(cap/(w*h)))*this.resScale);
+    this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h,false);
+    this.cam.aspect=w/h;this.cam.clearViewOffset();
+    this.mirror.resize(w,h,tier===2);this.mirror.enabled=tier>0;
+    this.px=h*dpr;this.first=true;
+  }
+  setLocation(track,show=true){
+    const change=this.show!==show || !show && track!==this.track;
+    this.track=track;this.show=show;
+    if(!change)return;
+    this.clearRivals();
+    this.age=0;this.first=true;this.angle=this.orbitTarget=-.835;this.dragged=false;
+    this.traces.clear();this.spray.reset();
+    const theme=this.theme=show?0:track.theme;
+    this.lighting.set(theme);
+    this.ice.set(track,theme,show);
+    this.shore.position.set(show?0:track.cx,0,show?0:track.cz);
+    this.pad.visible=show;
+    if(!show && this.built!==track) {
+      if(this.route)disposeGroup(this.route);
+      this.route=course(track,this.maps);this.built=track;
+      this.scene.add(this.route);
+    }
+    if(this.route)this.route.visible=!show;
+    if(this.driver)this.driver.group.visible=false;
+    const capture=this.lighting.capture;
+    this.ice.uniforms.mirrorPower.value=0;
+    this.flakes.snow.visible=false;
+    capture.position.set(0,1.12,0);
+    capture.update(this.renderer,this.scene);
+    this.flakes.snow.visible=true;
+    if(this.driver)this.driver.group.visible=true;
+    this.mirrorSkip=0;
+  }
+  setCar(config){
+    const key=JSON.stringify(config);
+    if(key===this.config)return;
+    this.config=key;
+    this.driver?.dispose();
+    this.driver=createVehicle(this.scene,config,this.maps);
+    this.mirrorSkip=0;
+  }
+  clearRivals(){
+    for(const c of this.foes.values())c.dispose();
+    this.foes.clear();
+  }
+  introduce(id,config) {
+    this.foes.get(id)?.dispose();
+    this.foes.set(id,createVehicle(this.scene,config,this.maps,true));
+  }
+  remove(id){
+    this.foes.get(id)?.dispose();this.foes.delete(id);
+  }
+  // Off-axis projection keeps the car clear of the garage's controls.
+  showcase(dt,garage=false){
+    const camera=this.cam;
+    const {width:w,height:h}=this.viewport;
+    const aspect=w/h,tall=aspect<.94;
+    const orbit=this.orbitTarget+(!this.dragged?.054*Math.sin(this.age*.27):0);
+    this.angle=damp(this.angle,orbit,10,dt);
+    const ox=tall?.024:(garage?(h<530?-.213:-.183):.177);
+    const oy=tall?(garage?-.235:-.018):garage?-.041:.021;
+    const distance=garage?6.8:6.55;
+    const span=tall?(garage?5.42:5.03):garage?Math.max(8.29,4.23*aspect):Math.max(7.18,3.91*aspect);
+    camera.fov=2*Math.atan(span/(2*distance*aspect))/DEG;
+    const y=garage?.196:.124;
+    camera.position.set(Math.sin(this.angle)*distance,.66+distance*y,-Math.cos(this.angle)*distance);
+    camera.up.set(0,1,0);camera.lookAt(0,.66,.07);
+    camera.setViewOffset(w,h,-ox*w,-oy*h,w,h);
+    camera.updateMatrixWorld();
+  }
+  follow(car,mode,dt){
+    const camera=this.cam, first=this.first || this.lastMode!==mode;
+    camera.clearViewOffset();
+    const portrait=innerWidth/innerHeight<.94;
+    const reverse=car.u<-.72;
+    const angle=car.yaw-car.beta*(reverse?0:.78)*smooth(1.5,6.7,car.speed);
+    const extra=clamp(car.speed/32);
+    const lead=mode===1?.07:0;
+    if(first)this.followAngle=angle;
+    this.followAngle+=wrap(angle-this.followAngle)*(1-Math.exp(-dt*(mode===1?6:8.65)));
+    const yaw=this.followAngle+lead*car.r, dx=Math.sin(yaw), dz=-Math.cos(yaw);
+    const kick=car.impact*Math.sin(this.age*74)*.045;
+    camera.up.set(0,1,0);
+    if(mode===2){
+      const heading=car.yaw-car.beta*.27;
+      const xs=Math.sin(car.yaw),zs=-Math.cos(car.yaw);
+      camera.position.set(car.x+xs*.67+zs*.244,1.228+car.pitch*.74+kick,car.z+zs*.67-xs*.244);
+      camera.lookAt(camera.position.x+Math.sin(heading)*13,.37,camera.position.z-Math.cos(heading)*13);
+      camera.fov=(portrait?85:68)+extra*8;
+      camera.rotateZ(-car.roll*.74);
+    }else{
+      const high=mode===1;
+      const d=(high?8.4:5.73)+extra*1.12+(portrait?1.28:0)+(this.mobile?.55:0);
+      const height=high?11.42+extra*1.84:3.06+extra*.48+(portrait?.86:0);
+      const aim=(high?3.43:2.76)+(portrait?1.36:0)+extra*1.03;
+      camera.position.set(car.x-dx*d,height+kick,car.z-dz*d);
+      camera.lookAt(car.x+dx*aim,.61+kick*.38,car.z+dz*aim);
+      camera.fov=(high?56:60)+extra*5+(portrait?15:0);
+      camera.rotateZ(high?0:-car.roll*.19);
+      if(this.mobile||portrait){
+        const amount=high?.038:portrait?.062:.041;
+        camera.setViewOffset(innerWidth,innerHeight,0,amount*innerHeight,innerWidth,innerHeight);
+      }
+    }
+    camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    this.lastMode=mode;
+  }
+  project(state){
+    v3.set(state.x,1.96,state.z).project(this.cam);
+    if(v3.z<0||v3.z>=1||Math.abs(v3.x)>.95||Math.abs(v3.y)>.97)return null;
+    return {x:(v3.x*.5+.5)*this.viewport.width,y:(.5-v3.y*.5)*this.viewport.height};
+  }
+  render(dt,state=parked,others=[],mode=0,garage=false){
+    if(innerWidth!==this.viewport.width||innerHeight!==this.viewport.height)this.resize();
+    this.age+=dt;
+    const tier=this.performance,cam=this.cam;
+    if(this.show)this.showcase(dt,garage);else this.follow(state,mode,dt);
+    this.driver.update(state,cam,this.lighting.sun);
+    this.ice.light(state,this.driver.cfg);
+    const visible=[this.driver];
+    for(const [key,geo] of this.foes) {
+      const obj=others.find(other=>other.id===key);
+      geo.group.visible=!!obj && Math.hypot(obj.x-state.x,obj.z-state.z)<150;
+      if(!geo.group.visible)continue;
+      geo.update(obj,cam,this.lighting.sun);
+      visible.push(geo);
+      this.spray.emit(obj,dt,.52);
+      this.traces.push(obj,key);
+    }
+    if(!this.show)this.traces.push(state,'self');
+    this.traces.tick(dt);
+    this.flakes.update(dt,WEATHER[this.theme].flakes*(tier===0?.42:1),this.px);
+    this.spray.emit(state,dt,tier===0?.57:1);
+    this.spray.tick(dt,this.px,this.theme);
+    const r=this.renderer;
+    r.info.reset();
+    if(this.first||tier===2 || this.mirrorSkip++%2===0){
+      this.mirror.draw(cam,[...this.mirrorHidden,...visible.flatMap(c=>[c.shadow,c.trail])]);
+    }
+    r.render(this.scene,cam);this.first=false;
+  }
+  adapt(dt){
+    if(dt>.18 || dt<=0 || this.age<1.2 || this.quality!=='auto')return;
+    this.sampleTime+=dt;this.frames++;
+    if(this.sampleTime>=2){
+      const fps=this.frames/this.sampleTime;
+      this.lowFrames=fps<38?this.lowFrames+1:0;
+      if(this.lowFrames>=2){
+        if(this.auto>0)this.auto--;
+        else if(this.resScale>.73)this.resScale-=.09;
+        this.resize();this.lowFrames=0;
+      }
+      this.sampleTime=0;this.frames=0;
+    }
+  }
+}

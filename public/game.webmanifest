@@ -1,0 +1,10 @@
+{
+  "name":"Балтым Дрифт",
+  "short_name":"Балтым",
+  "lang":"ru",
+  "start_url":"./",
+  "display":"standalone",
+  "background_color":"#101823",
+  "theme_color":"#101823",
+  "icons":[{"src":"./mark.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
+}

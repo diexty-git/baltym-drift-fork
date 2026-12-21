@@ -1,0 +1,69 @@
+import { CARS, STYLES, PARTS, cleanConfig, DEFAULT_CONFIG } from './specs.js';
+import { clamp } from './math.js';
+
+export function nickname(value) {
+  return String(value||'').normalize('NFKC').replace(/[^a-zA-Zа-яА-ЯёЁ0-9 _.-]/gu,'').replace(/\s+/g,' ').trim().slice(0,14)||'Пилот';
+}
+export const KEY='baltym-drift-v1';
+const int=(v,max,fallback=0)=>Number.isInteger(v)?clamp(v,0,max):fallback;
+export const newProfile=()=>({
+  name:'Пилот',credits:650,model:0,track:0,mode:'solo',
+  garage:CARS.map((car,model)=>({...DEFAULT_CONFIG,paint:car.color,number:car.number,model})),
+  owned:[],records:{},laps:0,
+  settings:{sound:true,camera:0,assist:2,controls:'keys',quality:'auto',vibration:true,volume:64}
+});
+export function readProfile(store) {
+  const init=newProfile();
+  try {
+    const data=JSON.parse((store||localStorage).getItem(KEY));
+    if(!data)return init;
+    const raw=data.settings||{};
+    const p={...init,name:nickname(data.name),credits:int(data.credits,999999999,650),
+      model:int(data.model,2),track:int(data.track,3),mode:data.mode==='pair'?'pair':'solo',laps:int(data.laps,9999999)};
+    p.garage=p.garage.map((cfg,i)=>cleanConfig({...cfg,...data.garage?.[i],model:i}));
+    p.owned=Array.isArray(data.owned)?data.owned.filter(v=>typeof v==='string'&&v.length<16):[];
+    p.settings={sound:raw.sound!==false,camera:int(raw.camera,2),assist:int(raw.assist,2,2),
+      controls:raw.controls==='slider'?'slider':'keys',vibration:raw.vibration!==false,volume:int(raw.volume,100,64),
+      quality:['auto','high','medium','low'].includes(raw.quality)?raw.quality:'auto'};
+    for(let t=0;t<4;t++){
+      const prev=data.records?.[t];
+      if(prev && Number.isFinite(prev.time)&&prev.time>0)p.records[t]={time:prev.time,score:int(prev.score,1e9),stars:int(prev.stars,3)};
+    }
+    return p;
+  } catch {return init}
+}
+export function saveProfile(p,store) {
+  try{(store||localStorage).setItem(KEY,JSON.stringify(p));return true}
+  catch{return false}
+}
+export const current=p=>p.garage[p.model];
+export function upgrade(p,key){
+  const part=PARTS.find(x=>x.key===key),cfg=current(p);
+  const cost=part?.costs[cfg[key]];
+  if(!Number.isFinite(cost)||p.credits<cost)return false;
+  p.credits-=cost;cfg[key]++;return true;
+}
+export function stylePrice(p,key,value){
+  const style=STYLES.find(s=>s.key===key);
+  return p.owned.includes(key+':'+value)?0:style?.costs[value];
+}
+export function buyStyle(p,key,value){
+  const cost=stylePrice(p,key,value);
+  if(!Number.isFinite(cost)||cost>p.credits)return false;
+  if(cost){p.credits-=cost;p.owned.push(key+':'+value)}
+  current(p)[key]=value;return true;
+}
+export function reward(p,run) {
+  if(run.paid)return 0;
+  run.paid=true;
+  const gain=run.reward;
+  p.credits+=gain;
+  if(run.done) {
+    p.laps++;
+    const id=run.track.id, record=p.records[id];
+    run.newBest=!record||run.total>record.score;
+    p.records[id]={score:Math.max(record?.score||0,run.total),time:Math.min(record?.time??Infinity,run.time),
+      stars:Math.max(record?.stars||0,run.stars)};
+  }
+  return gain;
+}

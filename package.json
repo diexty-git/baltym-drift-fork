@@ -1,0 +1,25 @@
+{
+  "name": "baltym-drift",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Baltym Drift. A mobile WebGL winter drift game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5175",
+    "build": "vite build",
+    "test": "node --test tests/*.test.js",
+    "preview": "vite preview --port 4175"
+  },
+  "dependencies": {
+    "@fontsource-variable/golos-text": "^5.3.1",
+    "@fontsource-variable/oswald": "^5.3.1",
+    "@fontsource/russo-one": "^5.3.1",
+    "peerjs": "^1.5.5",
+    "three": "^0.186.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.4"
+  }
+}

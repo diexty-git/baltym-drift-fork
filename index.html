@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101823">
+  <meta name="description" content="Зимний дрифт на Балтыме. Выбери Жигули, настрой подвеску и пройди четыре ледовых трассы в одиночку, в паре или с друзьями.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Балтым Дрифт — Жигули на льду</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="manifest" href="./game.webmanifest">
+  <style>html,body{margin:0;background:#101823;color:#fff;height:100%;overflow:hidden}#loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;background:#101823;font:600 15px system-ui;z-index:30}#loading[hidden]{display:none}#loading img{width:78px;border-radius:18px}#loading p{margin:0;max-width:320px;text-align:center}</style>
+</head>
+<body>
+  <canvas id="lake" aria-label="Трёхмерная трасса на озере Балтым"></canvas>
+  <div id="vignette"></div>
+  <main id="ui"></main>
+  <section id="hud" hidden aria-label="Заезд"></section>
+  <div id="controls" hidden></div>
+  <div id="overlay"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <section id="loading"><img alt="" src="./mark.svg"><p>Готовим лёд…</p><noscript>Включите JavaScript, чтобы начать заезд.</noscript></section>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
