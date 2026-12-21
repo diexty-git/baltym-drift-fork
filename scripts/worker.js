@@ -43,16 +43,28 @@ self.addEventListener('fetch', (event) => {
         // Embedded browsers can remain "online" while a navigation hangs.
         // Fall back only when a complete local entry is available.
         const control = new AbortController();
-        const deadline = cached && setTimeout(() => control.abort(), 3300);
-        try {
+        const load = async () => {
           const response = await fetch(request, { cache: 'no-cache', signal: control.signal });
-          if (response.ok) return response;
-        } catch {
-          // An offline invitation retains its query string in location.
-        } finally {
-          clearTimeout(deadline);
-        }
-        return cached || Response.error();
+          if (!response.ok) return cached || Response.error();
+          if (!cached) return response;
+          // fetch() resolves at the headers. Keep the timeout running while
+          // reading the small document, or a partial 200 can hang forever.
+          // Return the untouched response so its URL and headers survive.
+          const html = await response.clone().text();
+          return html.includes('id="lake"') && html.includes('</html>') ? response : cached;
+        };
+        if (!cached) return load();
+        let deadline;
+        const timeout = new Promise((resolve) => {
+          deadline = setTimeout(() => {
+            resolve(cached);
+            control.abort();
+          }, 3300);
+        });
+        // Use the cached document, retaining this navigation's room code.
+        return Promise.race([load(), timeout])
+          .catch(() => cached)
+          .finally(() => clearTimeout(deadline));
       })()
     );
   } else if (urls.has(path.href)) {
