@@ -137,12 +137,12 @@ export class BoardPanel {
     const sorts = { ...scoreNames },
       modeOptions = { ...modes };
     if (atMeet(s)) {
-      delete modeOptions.pair;
-      if (s.mode === 'pair') s.mode = 'online';
+      modeOptions.pair = 'Колонна';
       for (const k of ['lap', 'laps', 'best']) delete sorts[k];
       if (!sorts[s.sort]) s.sort = 'points';
     }
     if (s.track === 'all') {
+      modeOptions.pair = 'С ботами';
       delete sorts.lap;
       if (s.sort === 'lap') s.sort = 'best';
     }

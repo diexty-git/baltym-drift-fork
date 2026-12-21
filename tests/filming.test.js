@@ -5,6 +5,9 @@ import { TRACKS } from '../src/tracks.js';
 import { Car } from '../src/physics.js';
 import { frameSize, duration } from '../src/recorder.js';
 import { parseMusic } from '../src/music.js';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { FilmCamera } from '../src/film.js';
+import { BAYS, PLAZA } from '../src/plaza.js';
 
 test('Both orientations use even dimensions and respect the selected video preset', () => {
   assert.deepEqual(frameSize(2560, 1440, 2), [1920, 1080]);
@@ -89,4 +92,63 @@ test('Music only embeds public music links with no tracking or credentials', () 
     'javascript:alert(1)',
   ])
     assert.equal(parseMusic(link), null);
+});
+
+test('the drone fits six drifting cars and twenty bays including the drivers at the ends on portrait and landscape screens', () => {
+  const convoy = Array.from({ length: 6 }, (_, i) => ({ x: i * 3, z: -i * 3.66, yaw: 1.2 }));
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [1366, 768],
+  ]) {
+    const cam = new PerspectiveCamera(52, width / height, 0.085, 1100);
+    const film = new FilmCamera(),
+      world = { cam, first: true, track: PLAZA, viewport: { width, height } };
+    for (const pack of [BAYS, [...BAYS].reverse(), convoy]) {
+      for (let i = 0; i < 48; i++) {
+        film.clock = i * 0.58;
+        film.update(world, pack[0], pack.slice(1), 6, 1 / 60);
+        for (const p of pack)
+          for (const side of [-0.89, 0.89])
+            for (const front of [-2.25, 2.25])
+              for (const h of [0, 1.53]) {
+                const point = new Vector3(
+                  p.x + front * Math.sin(p.yaw) + side * Math.cos(p.yaw),
+                  h,
+                  p.z - front * Math.cos(p.yaw) + side * Math.sin(p.yaw)
+                ).project(cam);
+                assert.ok(
+                  Math.abs(point.x) < 0.91 && Math.abs(point.y) < 0.86 && point.z < 1 && point.z > -1
+                );
+              }
+      }
+    }
+  }
+});
+test('drone zoom responds at a paused frame and distant cars never pull the subject out of a close shot', () => {
+  const cam = new PerspectiveCamera(52, 2, 0.085, 1100),
+    film = new FilmCamera(),
+    world = { cam, first: true, track: PLAZA, viewport: { width: 800, height: 400 } };
+  const pilot = { x: 0, z: 0, yaw: 0 };
+  const update = (peers) => {
+    film.update(world, pilot, peers, 6, 0);
+    world.first = false;
+    world.lastMode = 6;
+    return cam.position.length();
+  };
+  const friends = [
+    { x: 3, z: 4, yaw: 0 },
+    { x: 8, z: 8, yaw: 0 },
+  ];
+  const original = update(friends);
+  const far = update([...friends, { x: 137, z: -15, yaw: 0 }]);
+  assert.equal(far, original);
+  film.scaleDrone(0.5);
+  assert.ok(update(friends) > original * 1.45);
+  film.scaleDrone(-1);
+  assert.ok(update(friends) < original * 0.75);
+  film.reset();
+  assert.equal(film.zoom, 0);
 });

@@ -93,12 +93,13 @@ export class World {
     this.frames = 0;
     this.sampleTime = 0;
     this.lowFrames = this.fastFrames = this.upgradeDelay = 0;
-    this.resize(false);
+    this.sizeDirty = true;
   }
   resize(resetCamera = true) {
     const w = innerWidth,
       h = innerHeight;
     if (!w || !h) return;
+    this.sizeDirty = false;
     this.viewport = { width: w, height: h };
     const tier = this.performance;
     const cap = [0.84e6, 1.62e6, 3.38e6][tier];
@@ -334,7 +335,10 @@ export class World {
     return { x: (v3.x * 0.5 + 0.5) * this.viewport.width, y: (0.5 - v3.y * 0.5) * this.viewport.height };
   }
   render(dt, state = parked, others = [], mode = 0, garage = false, lookTime = dt) {
+    // Resizing clears the drawing buffer. Apply automatic quality changes
+    // only when we are about to fill it again, including when leaving pause.
     if (innerWidth !== this.viewport.width || innerHeight !== this.viewport.height) this.resize();
+    else if (this.sizeDirty) this.resize(false);
     this.age += dt;
     this.eyes.active = mode === 3 && !this.show;
     const tier = this.performance,
@@ -473,6 +477,6 @@ export class World {
       else this.auto++;
     } else return;
     this.fastFrames = this.lowFrames = 0;
-    this.resize(false);
+    this.sizeDirty = true;
   }
 }

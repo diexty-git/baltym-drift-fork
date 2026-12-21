@@ -34,12 +34,12 @@ export class Hud {
     this.sweeping = false;
     this.root.innerHTML = `
       <div class="raceInfo">
-        <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : t.name}</b><span id="progress">0%</span></div>
+        <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : run.convoy ? 'Колонна' : t.name}</b><span id="progress">0%</span></div>
         ${meet ? '<button class="meetHit" data-action="meet-chat" aria-label="Общий чат · T"><i id="meetAlert" hidden></i></button>' : ''}
         <div class="lapBar"><i id="lapFill"></i></div>
         <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
       </div>
-      <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', t.arena ? 'На стоянку' : 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
+      <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', run.convoy ? 'Собрать колонну на стоянке' : t.arena ? 'На стоянку' : 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
       ${t.arena ? `<button class="parkLook" id="parkLook" data-action="meet-look" aria-label="Обзор стоянки · O">${icon('orbit')}<span id="lookText">Обзор</span></button>` : ''}
       ${meet ? '<div id="goLights" role="img" aria-label="Сигнал старта" hidden><i></i><i></i><i></i><i></i></div>' : ''}
       <div class="points">
@@ -84,15 +84,17 @@ export class Hud {
       this.cueText = this.root.querySelector('#lessonHint');
       return;
     }
-    this.nodes.prompt.textContent = run.track.arena
-      ? ''
-      : run.mode === 'pair'
-        ? run.lead
-          ? 'Задавай темп · до ×8 в паре'
-          : 'Догоняй · 4 с рядом для ×8'
-        : run.mode === 'online'
-          ? 'Заезд с друзьями'
-          : '';
+    this.nodes.prompt.textContent = run.convoy
+      ? 'Ты ведёшь · на 50 км/ч задай угол'
+      : run.track.arena
+        ? ''
+        : run.mode === 'pair'
+          ? run.lead
+            ? 'Задавай темп · до ×8 в паре'
+            : 'Догоняй · 4 с рядом для ×8'
+          : run.mode === 'online'
+            ? 'Заезд с друзьями'
+            : '';
   }
   hide() {
     this.root.hidden = true;
@@ -123,7 +125,10 @@ export class Hud {
         setText(el.gate, label);
         el.gate.classList.toggle('following', !!marked);
       }
-      setText(el.progress, run.mode === 'online' ? (run.visitors || 1) + '/' + PLAZA_SIZE : '');
+      setText(
+        el.progress,
+        run.mode === 'online' ? (run.visitors || 1) + '/' + PLAZA_SIZE : run.convoy ? '5 ботов' : ''
+      );
       el.parkLook.hidden = !c.parked;
       setText(el.lookText, run.view === 7 ? 'К машине' : 'Обзор');
       if (el.meetAlert) {

@@ -116,6 +116,27 @@
 .meetIntro p {
   margin-top: 14px;
 }
+.meetIntro .secondary {
+  width: 100%;
+  font-size: 14px;
+  min-height: 42px;
+  margin-top: 12px;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .meetIntro .secondary {
+    min-height: 34px;
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .meetIntro .lotCard > svg {
+    max-height: 27vh;
+  }
+}
+@media (max-height: 710px) and (orientation: portrait), (max-height: 350px) and (orientation: landscape) {
+  .meetIntro p {
+    display: none;
+  }
+}
 .meetSelect {
   display: grid;
   gap: clamp(9px, 1.55vh, 18px);

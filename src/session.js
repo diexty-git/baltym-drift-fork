@@ -214,7 +214,7 @@ export class Run {
     for (let i = 0; i < passes; i++) {
       let hit = false;
       for (const other of rivals) {
-        const bump = collide(c, other, this.mode === 'online');
+        const bump = collide(c, other, this.mode === 'online' || (t.arena && other.parked));
         if (!bump) continue;
         hit = true;
         if (this.time - this.lastTouch > 0.36) this.touches++;

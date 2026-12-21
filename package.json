@@ -13,6 +13,7 @@
     "test:cabin": "node scripts/cabin.mjs",
     "test:cars": "node scripts/showroom.mjs",
     "test:venue": "node scripts/venue.mjs",
+    "test:convoy": "node scripts/venue.mjs --convoy",
     "test:meet:public": "node scripts/meeting-public.mjs",
     "test:meet": "node scripts/meeting.mjs",
     "test:rooms": "node scripts/rooms.mjs",

@@ -21,6 +21,7 @@ import {
 import { STYLES, CARS } from './specs.js';
 import { TRACKS, PLACES } from './tracks.js';
 import { LOT_ID } from './plaza.js';
+import { Convoy } from './convoy.js';
 import { LAPS, themeFor } from './rules.js';
 import { STEP } from './physics.js';
 import { Run, Coach } from './session.js';
@@ -98,7 +99,8 @@ const network = new Multiplayer({
     drawSetup();
   },
   startRace: (id, slot, when) => start('online', id, slot, when),
-  solo: (daylight) => start('solo', LOT_ID, 0, 0, { daylight, lapLimit: 0 }),
+  solo: (daylight, convoy = false) =>
+    start(convoy ? 'pair' : 'solo', LOT_ID, 0, 0, { lead: convoy, daylight, lapLimit: 0 }),
   home: () => switchMenu('home'),
   introduce: (id, cfg) => {
     world.introduce(id, cfg);
@@ -195,7 +197,7 @@ function switchMenu(dest = 'home') {
   if (replays.finish() && run) run.hasReplay = true;
   if (network.active) network.leave();
   network.clearHash();
-  if (['#practice', '#night', '#stats', '#clips', '#salon', '#meet'].includes(location.hash))
+  if (['#practice', '#night', '#stats', '#clips', '#salon', '#meet', '#convoy'].includes(location.hash))
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
@@ -265,6 +267,7 @@ function startLinkedSession() {
   if (galleryHash(location.hash)) return inspect(location.hash);
   if (screen !== 'home' && screen !== 'garage') return;
   if (location.hash === '#meet') network.meeting.open();
+  else if (location.hash === '#convoy') start('pair', LOT_ID, 0, 0, { lead: true, daylight: 2, lapLimit: 0 });
   else if (location.hash === '#clips') gallery.handle('clips');
   else if (location.hash === '#stats') ranking.handle('stats');
   else if (location.hash === '#practice') start('practice', 1);
@@ -304,7 +307,11 @@ function start(
   world.traces.clear();
   world.route.userData.snow.clear();
   world.spray.reset();
-  coach = mode === 'pair' ? new Coach(track, 1.15, current(p), run.lead) : null;
+  if (mode === 'pair' && track.arena) {
+    run.convoy = new Convoy(run.car, current(p));
+    for (const { car, cfg } of run.convoy.fleet) world.introduce(car.id, cfg);
+  }
+  coach = mode === 'pair' && !track.arena ? new Coach(track, 1.15, current(p), run.lead) : null;
   if (coach) {
     if (run.lead) coach.reset(-17);
     world.introduce('coach', {
@@ -333,6 +340,7 @@ function recover() {
   if (!run.started) return;
   run.recover(run.mode === 'online' ? network.opponents(performance.now()) : []);
   world.first = true;
+  run.convoy?.reset(run.car);
   if (coach) coach.reset(run.distance + (run.lead ? -6 : 6), 3);
   controls.reset();
   vibrate(36);
@@ -599,6 +607,7 @@ function dispatch(id, value) {
   else if (id === 'quality') {
     p.settings.quality = ['auto', 'low', 'medium', 'high'][n];
     world.setQuality(p.settings.quality);
+    worldDirty = true;
   } else if (id === 'vibration') {
     p.settings.vibration = !p.settings.vibration;
     vibrate(32);
@@ -773,7 +782,7 @@ function tick(dt, now) {
       sound.ping(phase === 5 ? 1020 : 510, phase === 5 ? 2 : 1);
     run.car.signal = phase;
   }
-  let others = online ? network.opponents(now - 1000 * accumulator) : [];
+  let others = online ? network.opponents(now - 1000 * accumulator) : run.convoy?.cars || [];
   if (coach) {
     coach.car.id = 'coach';
     others = [coach.car];
@@ -792,6 +801,7 @@ function tick(dt, now) {
     }
     const stop = online && run.track.arena && (popup || music.shown || document.hidden);
     const inputs = stop ? { gas: 0, brake: run.car.speed > 1.35 ? 1 : 0, hand: 1, steer: 0 } : controls.value;
+    run.convoy?.step(run.car, inputs);
     run.step(inputs, p.settings.assist, others);
     if (run.track.arena && run.view === 7 && (!run.car.parked || inputs.gas || inputs.brake)) {
       run.view = undefined;
@@ -859,7 +869,8 @@ function frame(now) {
     } else if (screen === 'replay') replays.tick(dt, now, worldDirty, mutedByBlur);
     else if (screen === 'inspect') world.render(dt);
     else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
-    else if (worldDirty) world.render(0, run.car, coach ? [coach.car] : [], run.view ?? p.settings.camera);
+    else if (worldDirty)
+      world.render(0, run.car, coach ? [coach.car] : run.convoy?.cars || [], run.view ?? p.settings.camera);
     worldDirty = false;
   }
   requestAnimationFrame(frame);

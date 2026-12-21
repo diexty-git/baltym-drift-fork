@@ -26,23 +26,51 @@ export class Replays {
     this.bindCanvas(recorder.source);
   }
   bindCanvas(canvas) {
-    let grab = null;
+    const touches = (this.touches = new Map());
+    const interactive = () => this.active && (this.view === 4 || this.view === 6);
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.active || this.view !== 4) return;
-      const film = this.world.film;
-      grab = { x: e.clientX, y: e.clientY, id: e.pointerId, angle: film.angle, height: film.height };
+      if (!interactive()) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!this.active || this.view !== 4 || grab?.id !== e.pointerId) return;
+      const p = touches.get(e.pointerId);
+      if (!interactive() || !p) return;
       const film = this.world.film;
-      film.angle = grab.angle + ((e.clientX - grab.x) * 6) / Math.min(innerWidth, innerHeight);
-      film.height = clamp(grab.height + ((e.clientY - grab.y) * 7) / innerHeight, 0.52, 6);
-      this.dirty = true;
+      const dx = e.clientX - p.x,
+        dy = e.clientY - p.y;
+      const yaw = (dx * 6) / Math.min(innerWidth, innerHeight);
+      if (touches.size === 1) {
+        if (this.view === 4) {
+          film.angle += yaw;
+          film.height = clamp(film.height + (dy * 7) / innerHeight, 0.52, 6);
+        } else {
+          film.azimuth += yaw;
+          film.tilt = clamp(film.tilt + (dy * 1.63) / innerHeight, -0.4, 0.88);
+        }
+      } else if (this.view === 6 && touches.size === 2) {
+        const other = [...touches.values()].find((t) => t !== p);
+        const distance = (x, y) => Math.max(12, Math.hypot(x - other.x, y - other.y));
+        film.scaleDrone(Math.log(distance(p.x, p.y) / distance(e.clientX, e.clientY)));
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+      // Keep playing (and recording) during a drag. Only a paused replay
+      // needs to request a new still frame here.
+      if (!this.running) this.dirty = true;
     });
-    canvas.addEventListener('lostpointercapture', () => {
-      grab = null;
-    });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      canvas.addEventListener(ev, (e) => touches.delete(e.pointerId));
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.active || this.view !== 6) return;
+        e.preventDefault();
+        this.world.film.scaleDrone(clamp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015), -0.32, 0.32));
+        if (!this.running) this.dirty = true;
+      },
+      { passive: false }
+    );
   }
   begin(world, run) {
     this.finish();
@@ -147,8 +175,15 @@ export class Replays {
     }
   }
   camera(offset) {
+    this.touches.clear();
     this.view = mod(this.view + offset, views.length);
+    if (this.view === 6) {
+      const film = this.world.film;
+      film.zoom = film.tilt = film.azimuth = 0;
+    }
     $('replayView').textContent = views[this.view];
+    $('replayView').title =
+      this.view === 6 ? 'Проведи для поворота · два пальца или колесо для масштаба' : 'Сменить камеру';
     $('hud').classList.toggle('inCabin', this.view === 3);
     this.cut();
   }
@@ -169,6 +204,7 @@ export class Replays {
     }
   }
   stop() {
+    this.touches.clear();
     this.active = false;
     this.rec.end();
     this.sound.mute();

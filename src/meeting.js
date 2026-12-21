@@ -100,7 +100,8 @@ export class Meeting {
           <g class="lotPins"><circle cx="84" cy="139" r="7"/><circle cx="316" cy="139" r="7"/><path d="M200 174l13 23 -13 -6 -13 6z"/></g>
          </svg>
        </div>
-       <p>Паркуйся рядом, пиши в чат или дрифтуй вместе со всеми. Езжай в любую сторону без счётчика кругов.</p>
+       <p>Паркуйся, общайся в чате или дрифтуй вместе со всеми. Здесь нет обязательного маршрута.</p>
+       ${action('meet-convoy', 'Колонна · 5 ботов', 'users', 'secondary')}
      </div>
      <div class="meetSelect">
        <label class="meetName">Твой ник<input id="netName" autocomplete="off" maxlength="14" value="${p.name}"></label>
@@ -138,10 +139,10 @@ export class Meeting {
       }
       return true;
     }
-    if (['meet-public', 'meet-private', 'meet-solo'].includes(id)) {
+    if (['meet-public', 'meet-private', 'meet-solo', 'meet-convoy'].includes(id)) {
       if (n.active || n.h.isRacing()) return true;
       n.rememberNick();
-      if (id === 'meet-solo') n.h.solo(this.theme);
+      if (id === 'meet-solo' || id === 'meet-convoy') n.h.solo(this.theme, id === 'meet-convoy');
       else n.connect(true, id === 'meet-public' ? PUBLIC_CODE : roomCode(), true);
       return true;
     }

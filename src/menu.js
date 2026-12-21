@@ -255,7 +255,7 @@ export function lessonResult(run) {
 export function paused(run) {
   return panel(
     'Пауза',
-    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : run.track.name + ' · ' + formatTime(run.track.arena ? run.drivingTime : run.time) + ' · ' + number(run.total) + ' очк.'}</p>
+    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : (run.convoy ? 'Колонна' : run.track.name) + ' · ' + formatTime(run.track.arena ? run.drivingTime : run.time) + ' · ' + number(run.total) + ' очк.'}</p>
     <div class="buttonStack">
     ${action('resume', 'Продолжить', 'play')}
     ${run.mode !== 'practice' && run.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
@@ -273,7 +273,7 @@ export function results(run, p, gain, online = false) {
     `
     <div class="finishScore">${run.track.arena ? '' : stars(run.stars)}
     <h3>${number(run.total)} <small>очк.</small></h3>
-    <p>${run.track.name} · ${!run.track.arena && run.lapLimit !== 1 ? 'Кругов ' + run.completed + ' · ' : ''}${formatTime(run.track.arena ? run.drivingTime : run.time)}</p></div>
+    <p>${run.convoy ? 'Колонна' : run.track.name} · ${!run.track.arena && run.lapLimit !== 1 ? 'Кругов ' + run.completed + ' · ' : ''}${formatTime(run.track.arena ? run.drivingTime : run.time)}</p></div>
     <div class="stats">
       <div><small>Макс. угол</small><b>${Math.round(run.maxAngle)}°</b></div>
       <div><small>В заносе</small><b>${run.driftTime.toFixed(1)} с</b></div>

@@ -1,5 +1,6 @@
 import { chromium, webkit } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { checkFrame } from './check-frame.mjs';
+import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const safari = process.argv.includes('--webkit');
 const browser = safari
@@ -31,47 +32,10 @@ const act = (name, num) =>
     .tap();
 const frame = async (name) => {
   if (name === 'settings' || name === 'options') await p.waitForTimeout(250);
+  if (name !== 'settings' && name !== 'options')
+    await checkFrame(p, label + '-' + name, shots ? 'qa/glframe-' + label + '-' + name + '.jpg' : '');
   if (shots)
     await p.screenshot({ path: 'qa/cabin-' + label + '-' + name + '.jpg', quality: 94, scale: 'css' });
-  if (name === 'settings' || name === 'options') return;
-  // The Windows port of WebKit can omit resized WebGL canvases from
-  // page.screenshot (microsoft/playwright#42885). Test the actual frame
-  // during requestAnimationFrame on every platform, before buffer discard.
-  const image = await p.evaluate(
-    (keep) =>
-      new Promise((resolve) => {
-        let attempts = 0;
-        const inspect = () => {
-          const src = document.getElementById('lake');
-          const cv = document.createElement('canvas');
-          cv.width = keep ? innerWidth : 128;
-          cv.height = keep ? innerHeight : 64;
-          const ctx = cv.getContext('2d');
-          ctx.drawImage(src, 0, 0, cv.width, cv.height);
-          const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
-          let lo = 255,
-            hi = 0,
-            sum = 0;
-          for (let i = 0; i < data.length; i += 16) {
-            const l = (data[i] + data[i + 1] + data[i + 2]) / 3;
-            lo = Math.min(lo, l);
-            hi = Math.max(hi, l);
-            sum += l;
-          }
-          const range = hi - lo,
-            avg = (sum * 16) / data.length;
-          if ((avg < 3 || range < 36) && ++attempts < 4) return requestAnimationFrame(inspect);
-          resolve({ range, avg, raw: keep ? cv.toDataURL('image/jpeg', 0.93).split(',')[1] : null });
-        };
-        requestAnimationFrame(inspect);
-      }),
-    shots
-  );
-  if (shots) await writeFile('qa/glframe-' + label + '-' + name + '.jpg', Buffer.from(image.raw, 'base64'));
-  assert.ok(
-    image.range > 36 && image.avg > 3 && image.avg < 249,
-    label + ' blank frame ' + name + ' ' + image.avg
-  );
 };
 const sweep = async (button = false) => {
   const wiper = p.locator('.inCabin [data-action=wiper]');
