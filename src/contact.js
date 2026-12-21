@@ -117,10 +117,11 @@ export function collide(a, b, remote = false) {
     zA = z - a.z,
     xB = x - b.x,
     zB = z - b.z;
+  const fixed = remote && b.parked;
   const aMass = 1 / a.spec.mass,
-    bMass = 1 / (b.spec?.mass || 1050);
+    bMass = fixed ? 0 : 1 / (b.spec?.mass || 1050);
   const aRot = 0.68 / a.spec.inertia,
-    bRot = 0.68 / (b.spec?.inertia || 1300);
+    bRot = fixed ? 0 : 0.68 / (b.spec?.inertia || 1300);
   const relative = (x, z) => pointSpeed(a, xA, zA, x, z) - pointSpeed(b, xB, zB, x, z);
   const effective = (x, z) => aMass + bMass + (xA * z - zA * x) ** 2 * aRot + (xB * z - zB * x) ** 2 * bRot;
   const closing = Math.max(0, relative(nx, nz));
@@ -137,14 +138,18 @@ export function collide(a, b, remote = false) {
   const jx = nx * j + tx * jt,
     jz = nz * j + tz * jt;
   const amount = depth + 0.002;
-  const portion = remote ? Math.min(amount * 0.62, 0.095) : (amount * aMass) / (aMass + bMass);
+  const portion = fixed
+    ? amount
+    : remote
+      ? Math.min(amount * 0.62, 0.095)
+      : (amount * aMass) / (aMass + bMass);
   a.x -= nx * portion;
   a.z -= nz * portion;
   b.x += nx * (amount - portion);
   b.z += nz * (amount - portion);
   if (j > 0) {
     impulse(a, -jx, -jz, xA, zA, closing);
-    if (b.spec) impulse(b, jx, jz, xB, zB, closing);
+    if (b.spec && !fixed) impulse(b, jx, jz, xB, zB, closing);
     // Suppress replay of a bumper impulse. Sustained door rubs keep
     // following the other driver's live steering and lateral tyre force.
     if (

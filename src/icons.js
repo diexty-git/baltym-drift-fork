@@ -8,6 +8,7 @@ const paths = {
   stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
   music:
     '<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.6"/><ellipse cx="18" cy="15.5" rx="3" ry="2.6"/>',
+  chat: '<path d="M4 3.8h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8L6 22v-4.2H4a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM7 9h10M7 13h6"/>',
   mic: '<rect x="9" y="2.3" width="6" height="12" rx="3"/><path d="M5.5 10v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5M9 21.5h6"/>',
   micOff:
     '<path d="M9 5a3 3 0 0 1 6 0v6M9 9v2a3 3 0 0 0 4.7 2.5M5.5 10v1a6.5 6.5 0 0 0 10.4 5.2M18 13.4c.4-.8.5-1.3.5-3.4M12 18v3.5M9 21.5h6M3 3l18 18"/>',

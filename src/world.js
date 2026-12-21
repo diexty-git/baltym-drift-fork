@@ -7,6 +7,7 @@ import { beamShadows } from './lights.js';
 import { makeIce } from './ice.js';
 import { createVehicle, parked } from './car.js';
 import { SunShadow } from './sun-shadow.js';
+import { ParkingView } from './parking-view.js';
 import { FilmCamera } from './film.js';
 import { Mirror } from './mirror.js';
 import { course, paddock } from './route-art.js';
@@ -42,7 +43,9 @@ export class World {
     this.orbitTarget = this.angle;
     this.age = 0;
     this.foes = new Map();
+    this.visitors = [];
     this.film = new FilmCamera();
+    this.parking = new ParkingView();
     this.resize();
   }
   async init() {
@@ -132,6 +135,8 @@ export class World {
     this.lighting.set(theme);
     this.ice.set(track, theme, show);
     this.shore.userData.adjust(theme);
+    const spread = track.arena && !show ? 1.36 : 1;
+    this.shore.scale.set(spread, 1, spread);
     this.shore.position.set(show ? 0 : track.cx, 0, show ? 0 : track.cz);
     this.pad.visible = show;
     if (!show && (this.built !== track || this.builtTheme !== theme)) {
@@ -185,7 +190,7 @@ export class World {
   }
   introduce(id, config) {
     this.foes.get(id)?.dispose();
-    this.foes.set(id, createVehicle(this.scene, config, this.maps, true));
+    this.foes.set(id, createVehicle(this.scene, config, this.maps, true, !!this.track?.arena));
   }
   remove(id) {
     this.foes.get(id)?.dispose();
@@ -335,7 +340,10 @@ export class World {
     const tier = this.performance,
       cam = this.cam;
     if (this.show) this.showcase(dt, garage);
-    else if (mode >= 4) {
+    else if (mode === 7 && this.track.arena) {
+      this.parking.place(cam, state, others, dt);
+      this.lastMode = mode;
+    } else if (mode >= 4) {
       this.film.update(this, state, others, mode, dt);
       this.lastMode = mode;
     } else this.follow(state, mode, mode === 3 ? lookTime : dt, others);
@@ -354,16 +362,36 @@ export class World {
     this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show, dt, this);
     this.ice.light(state, this.driver);
     const snow = this.show ? null : this.route.userData.snow;
-    const visible = [this.driver];
-    for (const [key, geo] of this.foes) {
-      const obj = others.find((other) => other.id === key);
-      geo.group.visible = !!obj && Math.hypot(obj.x - state.x, obj.z - state.z) < 150;
-      if (!geo.group.visible) continue;
-      geo.update(obj, cam, this.lighting.sun, false, dt, this);
-      this.ice.light(obj, geo, visible.length);
+    if (!this.show) this.route.userData.bend?.(dt, state, others, this.first);
+    const arena = this.track?.arena,
+      visible = this.visitors;
+    this.detailBudget = 1;
+    visible.length = 0;
+    for (const geo of this.foes.values()) geo.group.visible = false;
+    for (const obj of others) {
+      const geo = this.foes.get(obj.id);
+      if (!geo) continue;
+      const d2 = (obj.x - state.x) ** 2 + (obj.z - state.z) ** 2;
+      if (d2 > (arena ? 310 : 150) ** 2) continue;
+      geo.group.visible = true;
+      geo.pose = obj;
+      geo.range = d2;
+      // Give lamps a little hysteresis as two drivers trade places.
+      geo.priority = d2 * (geo.lit ? 0.86 : 1);
       visible.push(geo);
-      this.spray.emit(obj, dt, tier === 0 ? 0.41 : 0.64, snow?.press(obj), geo.center, geo.cfg.model);
-      this.traces.push(obj, key, geo.center);
+    }
+    if (arena) visible.sort((a, b) => a.priority - b.priority);
+    for (let i = 0; i < visible.length; i++) {
+      const geo = visible[i],
+        obj = geo.pose;
+      geo.update(obj, cam, this.lighting.sun, false, dt, this);
+      geo.lit = i < 3 && (!arena || geo.range < 65 ** 2);
+      if (geo.lit) this.ice.light(obj, geo, i + 1);
+      if (arena && geo.range > (tier === 0 ? 66 : 95) ** 2) continue;
+      const weight =
+        (tier === 0 ? 0.41 : 0.64) * (arena ? 1 - 0.85 * smooth(21, 87, Math.sqrt(geo.range)) : 1);
+      this.spray.emit(obj, dt, weight, snow?.press(obj), geo.center, geo.cfg.model);
+      this.traces.push(obj, obj.id, geo.center);
     }
     beamShadows(this.ice.uniforms);
     if (!this.show) this.traces.push(state, 'self', this.driver.center);
@@ -392,6 +420,7 @@ export class World {
       const hidden = [...this.mirrorHidden];
       // The driver cannot see their own reflection underneath the bonnet.
       if (this.eyes.active) hidden.push(this.driver.group);
+      hidden.push(this.driver.shadow, this.driver.trail);
       for (const car of visible) hidden.push(car.shadow, car.trail);
       this.mirror.draw(cam, hidden);
     }

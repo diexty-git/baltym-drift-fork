@@ -3,6 +3,7 @@ import { pacePartner, bodyGap, moderate } from './tandem.js';
 import { collide, recoverySpot } from './contact.js';
 import { cornerPressure } from './assist.js';
 import { lapLimit } from './rules.js';
+import { pressPost } from './plaza.js';
 import { Car, STEP } from './physics.js';
 
 export class Run {
@@ -14,12 +15,13 @@ export class Run {
     this.lead = mode === 'pair' && lead;
     const s = -11 + (mode === 'pair' && !this.lead ? -6 : mode === 'online' ? -5 * Math.floor(slot / 2) : 0);
     const x = mode === 'online' ? (slot % 2 ? 1.75 : -1.75) : 0;
-    this.car.reset(track.at(s, x));
+    this.car.reset(track.arena ? track.spawn(slot) : track.at(s, x));
+    if (track.arena) this.car.parked = true;
     this.near = track.nearest(this.car.x, this.car.z);
-    this.distance = s;
+    this.distance = track.arena ? 0 : s;
     this.bestProgress = 0;
     this.check = 0;
-    this.lapLimit = lapLimit(laps);
+    this.lapLimit = track.arena ? 0 : lapLimit(laps);
     this.completed = 0;
     this.lastLap = null;
     this.lapStart = 0;
@@ -62,6 +64,7 @@ export class Run {
     this.done = false;
     this.started = false;
     this.time = 0;
+    this.drivingTime = 0;
     this.resetCount = 0;
     this.bendTick = 0;
     this.bendLimit = Infinity;
@@ -69,6 +72,7 @@ export class Run {
     this.lastCrash = -10;
   }
   get fraction() {
+    if (this.track.arena) return 0;
     if (this.done && !this.stopEarly) return 1;
     return clamp(this.bestProgress / this.track.length - this.completed);
   }
@@ -84,6 +88,7 @@ export class Run {
     return this.track.goals.filter((g) => score >= g).length;
   }
   get reward() {
+    if (this.track.arena) return Math.floor(this.score / 10);
     const partial = Math.floor((this.score - this.lapBase) / 10);
     return (
       this.earned + partial + (this.done && !this.completed && !this.stopEarly ? 350 + this.stars * 100 : 0)
@@ -101,10 +106,22 @@ export class Run {
   }
   recover(rivals = []) {
     if (!this.started || this.done) return;
-    this.bank(0.5);
+    this.bank(this.track.arena ? 1 : 0.5);
     this.resetCount++;
     this.closeTime = this.closeGrace = 0;
     this.following = null;
+    if (this.track.arena) {
+      this.car.reset(this.track.parkingSpot(this.slot, this.car.spec, rivals));
+      this.car.parked = true;
+      this.near = this.track.nearest(this.car.x, this.car.z);
+      this.crashed = this.drifting = this.onEdge = false;
+      this.angle = 0;
+      this.partner = null;
+      this.pairBoost = 1;
+      this.pairGap = Infinity;
+      this.pair = 0;
+      return;
+    }
     const { spot, s } = recoverySpot(this.track, Math.max(0, this.bestProgress - 3), this.car.spec, rivals);
     this.distance = s;
     this.bendTick = 0;
@@ -172,16 +189,28 @@ export class Run {
     const c = this.car,
       t = this.track;
     this.time += dt;
+    if (t.arena) {
+      if (input.gas > 0.02 || input.brake > 0.02 || c.speed > 0.21 || Math.abs(c.r) > 0.13) c.parked = false;
+      else if (c.speed < 0.15 && Math.abs(c.r) < 0.08) c.parked = true;
+    }
     const actual =
       assist === 2
-        ? moderate(c, input, this.lead ? [] : rivals, dt, this.mode === 'online', cornerPressure(this, input))
+        ? moderate(
+            c,
+            input,
+            this.lead ? [] : rivals,
+            dt,
+            this.mode === 'online',
+            t.arena ? 0 : cornerPressure(this, input)
+          )
         : input;
     c.step(actual, dt, assist);
+    if (t.arena && !c.parked) this.drivingTime += dt;
     this.metres += c.speed * dt;
     this.contact = null;
     // If another contact pushes us back into the previous neighbour,
     // settle the whole group before moving the camera or awarding points.
-    const passes = rivals.length > 1 ? 5 : 1;
+    const passes = c.parked ? 0 : rivals.length > 1 ? 5 : 1;
     for (let i = 0; i < passes; i++) {
       let hit = false;
       for (const other of rivals) {
@@ -196,14 +225,14 @@ export class Run {
       if (!hit) break;
     }
     const n = t.nearest(c.x, c.z, this.near.index);
-    const hit = c.bank(n, t.half, dt),
-      delta = t.delta(n.s, this.near.s);
+    const hit = Math.max(c.bank(n, t.half, dt), t.arena ? pressPost(c) : 0),
+      delta = t.arena ? c.speed * dt : t.delta(n.s, this.near.s);
     this.near = n;
     if (Math.abs(delta) < 1.3) this.distance += delta;
     const previous = this.bestProgress;
     this.bestProgress = Math.max(previous, this.distance);
-    const forward = c.vx * n.rz - c.vz * n.rx;
-    this.wrong = forward < -2.5;
+    const forward = t.arena ? c.u : c.vx * n.rz - c.vz * n.rx;
+    this.wrong = !t.arena && forward < -2.5;
     this.onEdge = hit > 0;
     this.angle = Math.abs(c.beta) / DEG;
     this.topSpeed = Math.max(this.topSpeed, c.speed);
@@ -251,6 +280,7 @@ export class Run {
       if (this.idle > 1.65) this.bank();
     }
     if (
+      !t.arena &&
       this.distance >= this.completed * t.length + (this.check + 1) * t.spacing - 0.03 &&
       this.check < t.gates &&
       forward > 0

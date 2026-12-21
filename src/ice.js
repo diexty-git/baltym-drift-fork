@@ -94,7 +94,7 @@ const frag = `
   uniform float surface,mirrorPower,haze;
   ${headlamps}
   ${sunOcclusion}
-  uniform vec3 poles;
+  uniform vec3 poles, rink;
   void main(){
     vec3 cam=cameraPosition-p;
     float dist=length(cam);
@@ -111,6 +111,12 @@ const frag = `
     float powder=smoothstep(.28,.8,.5*flake+.39*h+edge*.58-.19+tiny.y*.35);
     if(surface<.5)powder=1.;
     if(surface>1.5)powder=smoothstep(.48,.76,flake*.32+.59*h+tiny.y*.32)*.72;
+    float outside=0.;
+    if(surface>2.5) {
+      vec2 margin=abs(q)-rink.xy+rink.z;
+      outside=length(max(margin,vec2(0.)))+min(max(margin.x,margin.y),0.)-rink.z;
+      powder=mix(.68*powder+grain.b*.045,1.,smoothstep(-3.6,.5,outside+flake*1.2));
+    }
     if(surface>.5 && surface<1.5)powder=max(powder,smoothstep(.88,1.,edge));
     vec3 snowN=normalize(vec3(tiny.x*.76+n.x,1.,-(tiny.y*.76+n.y)));
     vec3 iceN=normalize(vec3(tiny.x*.031+n.x*.051,1.,tiny.y*.031+n.y*.051));
@@ -140,7 +146,27 @@ const frag = `
       float rut=1.-smoothstep(.004,.023,abs(abs(path-.51)-.034));
       ice*=.99-.057*pow(furrow,9.)-.20*worn-.08*rut*(.6+grain.r);
     }
+    if(surface>2.5){
+      // Polished wheel paths, with separate braking patches and arcs.
+      float radial=length(vec2(abs(q.x)-116.,q.y+1.));
+      float r=radial+.54*sin(q.x*.25)+.29*sin(q.y*.41);
+      float lane=1.-smoothstep(3.,12.,abs(r-32.));
+      float skid=1.-smoothstep(.09,.38,abs(mod(r+.11*grain.r,1.51)-.75));
+      float straight=1.-smoothstep(.1,.24,abs(mod(q.x+q.y*.021+grain.b*.042,1.516)-.75));
+      float chute=(1.-smoothstep(7.,12.,abs(q.x)))*smoothstep(45.,94.,q.y);
+      ice*=1.-(lane*(.09+.19*skid)+chute*.21*straight)*(.68+.55*flake);
+      powder*=1.-lane*.53-.31*chute;
+    }
     vec3 finalColor=mix(ice,diffuse,powder);
+    if(surface>2.5){
+      float foot=mod(q.x+11.,22.)-11.;
+      float pool=length(vec2(foot,(q.y-136.)*.68));
+      float lamp=1.-smoothstep(2.,18.,pool);
+      vec2 tower=vec2(abs(q.x)-13.,q.y-96.);
+      lamp+=1.-smoothstep(0.,15.,length(tower));
+      lamp+=exp(-.4*abs(tower.x+iceN.x*14.))*exp(-.065*abs(tower.y))*(.6+grain.r);
+      finalColor+=vec3(1.,.67,.32)*poles.z*lamp*(.67+.32*flake);
+    }
     if(surface>.5 && surface<1.5){
       // Pole positions are periodic along the centreline. Their soft spill and
       // long, broken highlights need no per-pole lighting or extra render pass.
@@ -179,6 +205,7 @@ export function makeIce(maps, lighting, mirror, scene) {
     ...lampUniforms(),
     ...maps.sunShadow.uniforms,
     poles: { value: new T.Vector3() },
+    rink: { value: new T.Vector3() },
 
     mirrorPower: { value: 1 },
   };
@@ -204,8 +231,10 @@ export function makeIce(maps, lighting, mirror, scene) {
   scene.add(road);
   function set(track, theme, showroom) {
     const wx = WEATHER[theme];
-    uniforms.surface.value = showroom ? 2 : 0;
-    ground.position.set(showroom ? 0 : track.cx, showroom ? 0 : -0.064, showroom ? 0 : track.cz);
+    const arena = track.arena && !showroom;
+    uniforms.surface.value = showroom ? 2 : arena ? 3 : 0;
+    if (arena) uniforms.rink.value.set(track.width / 2, track.depth / 2, track.radius);
+    ground.position.set(showroom ? 0 : track.cx, showroom || arena ? 0 : -0.064, showroom ? 0 : track.cz);
     uniforms.snowColor.value.set(wx.snow);
     uniforms.fogColor.value.set(wx.fog);
     uniforms.haze.value = scene.fog.density;
@@ -217,8 +246,8 @@ export function makeIce(maps, lighting, mirror, scene) {
       track.half + 1.72,
       theme === 3 ? 0.276 : theme === 2 ? 0.105 : 0.024
     );
-    road.visible = !showroom;
-    if (!showroom) {
+    road.visible = !showroom && !arena;
+    if (road.visible) {
       const ribbon = new Batch(roadMat);
       const p = (i, side) => {
         const a = track.at(i * track.ds, (track.half + 1.72) * side);

@@ -6,7 +6,7 @@ import { AXLES, TRACK, SCREEN } from './dimensions.js';
 import { sideUV, portion } from './livery.js';
 import { black, rubber, chrome, white, skin } from './panels.js';
 
-export function outline(body, b) {
+export function outline(body, b, crowd = false) {
   const { size: d, classic, wagon, low, cfg } = b;
   const shell = new Batch(b.paint.mat),
     trim = new Batch(b.trim.mat);
@@ -190,7 +190,11 @@ export function outline(body, b) {
     for (const idx of trim.idx) shell.idx.push(idx + base);
     meshes = [shell.finish(body)];
   } else meshes = [shell, trim, stripe, bulbs, stop].map((batch) => batch.finish(body));
-  for (const m of meshes) m.layers.set(2);
+  for (const [i, m] of meshes.entries()) {
+    // In large meetings the shell and running gear already cover the tiny lamp and decal faces.
+    if (!crowd || i < 2) m.layers.set(2);
+    else m.layers.disableAll();
+  }
   return (show) => {
     for (const m of meshes)
       if (show) m.layers.enable(0);

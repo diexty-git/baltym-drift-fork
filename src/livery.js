@@ -35,7 +35,7 @@ export function logo(g, x, y, s, fill) {
 }
 
 export function decalAtlas(config, reduced = false) {
-  const unit = reduced ? 0.5 : 1;
+  const unit = reduced === 'far' ? 0.25 : reduced ? 0.5 : 1;
   return canvasMap(2048 * unit, 1024 * unit, (g) => {
     g.scale(unit, unit);
     const num = String(config.number).padStart(2, '0');

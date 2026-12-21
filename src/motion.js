@@ -1,3 +1,4 @@
+import { LOT_ID, PLAZA_SIZE } from './plaza.js';
 import { wrap, mix, clamp } from './math.js';
 import { STEP } from './physics.js';
 import { vehicleSpec, cleanConfig } from './specs.js';
@@ -105,8 +106,24 @@ export class Tape {
     this.next = 0;
     this.step = 0;
   }
+  join(id, cfg) {
+    const index = this.drivers.findIndex((d) => d.id === id);
+    // A new occupant must never inherit the previous driver's positions.
+    if (index > 0) this.drivers[index] = driver(id, cfg);
+    else if (index < 0 && this.drivers.length < PLAZA_SIZE) this.drivers.push(driver(id, cfg));
+  }
   get duration() {
     return Math.max(0, (this.count - 1) / rate);
+  }
+  record(car, rivals, metres, motor) {
+    // Keep the last moving sequence while people stay in chat. A friend
+    // driving past is enough to keep recording from a parked car.
+    if (this.track === LOT_ID) {
+      if (!car.parked || rivals.some((p) => p.speed > 0.45)) this.tail = 1.5 / STEP;
+      else if (!this.tail) return;
+      else this.tail--;
+    }
+    this.capture(car, rivals, metres, motor);
   }
   capture(car, rivals, metres = 0, motor = null) {
     if (this.step++ % sampleStep) return;
@@ -186,7 +203,7 @@ export class Tape {
       (raw.count < slots && raw.next !== raw.count) ||
       !Array.isArray(raw.drivers) ||
       raw.drivers.length < 1 ||
-      raw.drivers.length > 4
+      raw.drivers.length > (tracks[raw.track].arena ? PLAZA_SIZE : 4)
     )
       return null;
     const t = Object.create(Tape.prototype);

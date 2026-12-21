@@ -1,3 +1,4 @@
+import { PLAZA } from './plaza.js';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { mod, mix, wrap, clamp } from './math.js';
 
@@ -224,3 +225,5 @@ export class Track {
   }
 }
 export const TRACKS = ROUTES.map((r, i) => new Track(i));
+// Competitive track selection stays independent of the free-drive venue.
+export const PLACES = [...TRACKS, PLAZA];

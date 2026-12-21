@@ -659,7 +659,7 @@ h1 i:last-child {
     font-size: calc(var(--side) * 0.051);
   }
   .homeCar {
-    bottom: calc(max(3.85vh, var(--b)) + var(--side) * 0.505 + 5vh);
+    bottom: calc(max(3.85vh, var(--b)) + var(--side) * 0.637 + 5.5vh);
     left: 50%;
   }
   .modelName strong {

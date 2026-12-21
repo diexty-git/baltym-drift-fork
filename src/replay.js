@@ -1,5 +1,5 @@
 import { Tape } from './motion.js';
-import { TRACKS } from './tracks.js';
+import { PLACES } from './tracks.js';
 import { icon, iconButton as btn } from './icons.js';
 import { clamp, mod } from './math.js';
 import { EXTRA_VIEWS } from './film.js';
@@ -20,7 +20,7 @@ export class Replays {
     this.ready = recorder.store
       .loadReplay()
       .then((data) => {
-        if (!this.changed) this.latest = Tape.restore(data, TRACKS);
+        if (!this.changed) this.latest = Tape.restore(data, PLACES);
       })
       .catch(() => {});
     this.bindCanvas(recorder.source);
@@ -85,7 +85,7 @@ export class Replays {
     this.rateIndex = 0;
     this.view = 4;
     this.running = true;
-    this.track = TRACKS[t.track];
+    this.track = PLACES[t.track];
     this.mode = t.mode;
     this.car = t.drivers[0].car;
     this.hasClip = false;
@@ -99,7 +99,7 @@ export class Replays {
     world.film.reset();
     this.cut(true);
     const root = $('hud');
-    root.classList.remove('practice', 'inCabin');
+    root.classList.remove('practice', 'inCabin', 'isMeet', 'venueLive');
     root.hidden = false;
     root.innerHTML = `
     <button data-action="replay-close" class="filmBack">${icon('prev')}Повтор</button>
@@ -205,7 +205,9 @@ export class Replays {
     this.sound.update(
       car,
       this.running && !muted,
-      this.view === 3 ? this.world.driver.windscreen.motor : null
+      this.view === 3 ? this.world.driver.windscreen.motor : null,
+      others,
+      this.world.cam
     );
     this.timer.textContent = duration(this.time);
     this.seek.value = this.time;

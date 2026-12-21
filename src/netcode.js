@@ -8,8 +8,8 @@ export function roomCode() {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return [...crypto.getRandomValues(new Uint8Array(6))].map((v) => abc[v % abc.length]).join('');
 }
-export function validRoster(data) {
-  if (!Array.isArray(data) || !data.length || data.length > ROOM_SIZE) return null;
+export function validRoster(data, capacity = ROOM_SIZE) {
+  if (!Array.isArray(data) || !data.length || data.length > capacity) return null;
   const set = new Set(),
     players = [];
   for (const q of data) {
@@ -18,13 +18,14 @@ export function validRoster(data) {
       typeof q !== 'object' ||
       !Number.isInteger(q.slot) ||
       q.slot < 0 ||
-      q.slot >= 4 ||
+      q.slot >= capacity ||
       set.has(q.slot)
     )
       return null;
     set.add(q.slot);
     const voicePeer =
       typeof q.voicePeer === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(q.voicePeer) ? q.voicePeer : '';
+    if (capacity > ROOM_SIZE && (!voicePeer || players.some((p) => p.voicePeer === voicePeer))) return null;
     players.push({
       slot: q.slot,
       name: nickname(q.name),
@@ -57,10 +58,12 @@ export function packet(run, seq) {
     run.total,
     Math.round(run.fraction * 1000),
     run.done ? 1 : 0,
+    Math.round(c.rpm),
+    Math.round(c.throttle * 100),
   ];
 }
 export function validState(a) {
-  if (!Array.isArray(a) || a.length !== 19 || !a.every(Number.isSafeInteger)) return false;
+  if (!Array.isArray(a) || a.length !== 21 || !a.every(Number.isSafeInteger)) return false;
   return (
     a[0] >= 0 &&
     a[0] < 1e8 &&
@@ -82,7 +85,11 @@ export function validState(a) {
     a[16] <= 1e12 &&
     a[17] >= 0 &&
     a[17] <= 1000 &&
-    (a[18] === 1 || a[18] === 0)
+    (a[18] === 1 || a[18] === 0) &&
+    a[19] >= 0 &&
+    a[19] <= 7600 &&
+    a[20] >= 0 &&
+    a[20] <= 100
   );
 }
 // Advance only the predicted physical proxy, never a packet. This lets both
@@ -148,7 +155,8 @@ export class RemoteDriver {
     const pending = smooth && now - s.hitAt < 260 && latest.time < s.hitAt + 9;
     s.predictedTo = now;
     s.finished = this.done;
-    s.stale = now - latest.time > 350;
+    s.parked = !!(this.meet && b[17]);
+    s.stale = now - latest.time > (s.parked ? 1900 : this.meet ? 650 : 350);
     if (!pending) {
       s.x = value(1) + value(4) * further;
       s.z = value(2) + value(5) * further;
@@ -174,6 +182,8 @@ export class RemoteDriver {
     s.brake = value(13);
     s.hand = value(14);
     s.gear = b[15];
+    s.rpm = value(19, 1);
+    s.throttle = value(20);
     s.u = s.speed * Math.cos(s.beta) * (s.gear < 0 ? -1 : 1);
     if (!this.done) {
       s.frontSpin = wrap(s.frontSpin - (s.speed * dt) / 0.298);

@@ -1,4 +1,5 @@
-import { TRACKS } from './tracks.js';
+import { LOT_ID } from './plaza.js';
+import { PLACES } from './tracks.js';
 import { number, formatTime } from './math.js';
 import { nickname } from './profile.js';
 import { icon, iconButton as btn } from './icons.js';
@@ -44,10 +45,18 @@ function metrics(obj, keys) {
     '</div>'
   );
 }
+const atMeet = (s) => Number(s.track) === LOT_ID;
 function standings(s, data) {
-  const summary = metrics(data.totals, { pilots: 'Пилоты', runs: 'Заезды', laps: 'Круги', metres: 'Пробег' });
+  const meet = atMeet(s),
+    detail = meet ? (s.sort === 'runs' ? 'drift' : 'runs') : 'laps';
+  const summary = metrics(data.totals, {
+    pilots: 'Пилоты',
+    runs: 'Заезды',
+    ...(meet ? { points: 'Очки' } : { laps: 'Круги' }),
+    metres: 'Пробег',
+  });
   const row = (r, extra = '') =>
-    `<div class="boardRow ${r.tag === s.state.tag ? 'myScore' : ''} ${extra}"><b>${number(r.place)}</b><strong>${nickname(r.nick)}${r.tag === s.state.tag ? ' · ты' : ''}</strong><span>${value('laps', r.laps)}</span><b>${value(s.sort, r[s.sort])}</b></div>`;
+    `<div class="boardRow ${r.tag === s.state.tag ? 'myScore' : ''} ${extra}"><b>${number(r.place)}</b><strong>${nickname(r.nick)}${r.tag === s.state.tag ? ' · ты' : ''}</strong><span>${value(detail, r[detail])}</span><b>${value(s.sort, r[s.sort])}</b></div>`;
   const mine = data.rows.find(
     (r) => r.tag === s.state.tag && (r.place <= data.skip || r.place > data.skip + data.size)
   );
@@ -62,17 +71,18 @@ function standings(s, data) {
   return (
     summary +
     (rows.length
-      ? `<div class="boardTable"><div class="boardRow labels"><span>№</span><span>Пилот</span><span>Круги</span><span>${scoreNames[s.sort]}</span></div>${mine ? row(mine, 'sticky') : ''}${rows.map((r) => row(r)).join('')}</div>`
+      ? `<div class="boardTable"><div class="boardRow labels"><span>№</span><span>Пилот</span><span>${scoreNames[detail]}</span><span>${scoreNames[s.sort]}</span></div>${mine ? row(mine, 'sticky') : ''}${rows.map((r) => row(r)).join('')}</div>`
       : `<p class="boardEmpty">${empty}</p>`) +
     pages +
-    `<a class="boardLink" href="${RESULTS_SITE}/" rel="noopener noreferrer" target="_blank">Открыть зачёт отдельно</a>`
+    `<a class="boardLink" href="${RESULTS_SITE}/${meet ? '#meet' : ''}" rel="noopener noreferrer" target="_blank">Открыть зачёт отдельно</a>`
   );
 }
 function career(s) {
+  const meet = atMeet(s);
   const own = s.local(s.track, s.mode);
   const items = metrics(own, {
     runs: 'Заезды',
-    laps: 'Круги',
+    ...(!meet && { laps: 'Круги' }),
     metres: 'Пробег',
     points: 'Очки',
     time: 'На трассе',
@@ -80,7 +90,12 @@ function career(s) {
     pair: 'В паре',
     close: 'Серия рядом',
   });
-  const rows = TRACKS.filter((t) => s.track === 'all' || s.track == t.id)
+  if (meet)
+    return (
+      items +
+      '<p class="helpText">На большом льду учитываются пробег, очки и время за рулём. Можно спокойно стоять и общаться без таймера.</p>'
+    );
+  const rows = PLACES.filter((t) => !t.arena && (s.track === 'all' || s.track == t.id))
     .map((t) => {
       const r = s.local(t.id, s.mode),
         record = s.mode === 'all' && s.profile.records[t.id];
@@ -103,7 +118,7 @@ function privacy(s) {
  <p class="helpText">Выбери, как показывать результаты в общем зачёте. Для каждой установки игры создаётся свой код пилота. На другом устройстве начнётся отдельный зачёт.</p>
  ${tabs('stats-policy', ['Позывной', 'Мой ник', 'Не отправлять'], choices.indexOf(t.policy))}
  <div class="line"><span>В таблице</span><b>${s.erasing ? 'Удаление…' : t.policy === 'name' ? s.profile.name : t.policy === 'off' ? 'Новые заезды скрыты' : call}</b></div>
- <p class="helpText">В общую таблицу поступают очки, круги, время и пробег, номер трассы, модель машины и режим. Голос и видео остаются вне таблицы. Ник виден только при выборе «Мой ник».</p>
+ <p class="helpText">В общую таблицу поступают очки, круги, время и пробег, номер трассы, модель машины и режим. Голос, переписка и видео остаются вне таблицы. Ник виден только при выборе «Мой ник».</p>
  ${s.offline ? '<p class="helpText pending">Нет связи. Изменения сохранятся при следующем подключении.</p>' : ''}
  ${t.key ? (s.confirm ? `<p class="helpText">Удалить все отправленные с этого устройства результаты и выключить отправку? Гараж, кредиты и личная статистика сохранятся.</p><div class="actions"><button class="textButton" data-action="stats-cancel">Отмена</button><button class="textButton danger" data-action="stats-erase">Удалить результаты</button></div>` : `<button class="textButton danger" data-action="stats-confirm">Удалить мои результаты из общего зачёта</button>`) : ''}
  </div>`;
@@ -118,8 +133,15 @@ export class BoardPanel {
     const s = this.s,
       id = ++s.serial;
     const courses = { all: 'Все трассы' };
-    for (const t of TRACKS) courses['t' + t.id] = t.name;
-    const sorts = { ...scoreNames };
+    for (const t of PLACES) courses['t' + t.id] = t.name;
+    const sorts = { ...scoreNames },
+      modeOptions = { ...modes };
+    if (atMeet(s)) {
+      delete modeOptions.pair;
+      if (s.mode === 'pair') s.mode = 'online';
+      for (const k of ['lap', 'laps', 'best']) delete sorts[k];
+      if (!sorts[s.sort]) s.sort = 'points';
+    }
     if (s.track === 'all') {
       delete sorts.lap;
       if (s.sort === 'lap') s.sort = 'best';
@@ -127,7 +149,7 @@ export class BoardPanel {
     const filters =
       s.scope === 2
         ? ''
-        : `<div class="boardFilters">${list('track', 'Трасса', courses, s.track === 'all' ? 'all' : 't' + s.track)}${list('mode', 'Режим', modes, s.mode)}${s.scope === 0 ? list('sort', 'Зачёт', sorts, s.sort) + btn('reset', 'stats-refresh', 'Обновить таблицу') : ''}</div>`;
+        : `<div class="boardFilters">${list('track', 'Трасса', courses, s.track === 'all' ? 'all' : 't' + s.track)}${list('mode', 'Режим', modeOptions, s.mode)}${s.scope === 0 ? list('sort', 'Зачёт', sorts, s.sort) + btn('reset', 'stats-refresh', 'Обновить таблицу') : ''}</div>`;
     this.open(
       'stats',
       panel(

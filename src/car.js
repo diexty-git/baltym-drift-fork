@@ -60,7 +60,7 @@ export function contactTexture() {
   });
 }
 
-export function createVehicle(scene, config, maps, low = false) {
+export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const group = new T.Group(),
     chassis = new T.Group(),
     body = new T.Group();
@@ -81,7 +81,7 @@ export function createVehicle(scene, config, maps, low = false) {
     ),
     decals: new Batch(
       matte({
-        map: decalAtlas(cfg, low),
+        map: decalAtlas(cfg, crowd ? 'far' : low),
         alphaTest: 0.42,
         alphaToCoverage: true,
         polygonOffset: true,
@@ -107,31 +107,47 @@ export function createVehicle(scene, config, maps, low = false) {
   chassis.add(body);
   scene.add(group);
   chassis.position.z = -AXLES[0] - WB * (1 - spec.front);
-  shell(b);
-  cabin(b);
-  lamps(b);
   const detailed = new T.Group();
   body.add(detailed);
-  const distant = outline(body, b);
-  for (const batch of Object.values(b))
-    if (batch instanceof Batch && batch !== b.driver) {
-      batch.finish(detailed);
+  const distant = outline(body, b, crowd);
+  let pilot, wheelState;
+  const buildClose = () => {
+    if (crowd) {
+      const map = b.decals.mat.map;
+      b.decals.mat.map = decalAtlas(cfg, true);
+      map.dispose();
     }
-  const pilot = b.driver.finish(detailed);
+    shell(b);
+    cabin(b);
+    lamps(b);
+    for (const batch of Object.values(b)) {
+      if (!(batch instanceof Batch)) continue;
+      const mesh = batch.finish(detailed);
+      if (batch === b.driver) pilot = mesh;
+      // Only the typed GPU attributes are used from here on. Keeping all
+      // five JS construction arrays alive for every car wastes phone RAM.
+      batch.p = batch.n = batch.col = batch.idx = batch.uv = null;
+    }
+    wheelState = wheels(
+      chassis,
+      cfg,
+      low ? b.trim.mat : winterWheel(maps, cfg.wheels === 4),
+      low,
+      b.metal.mat
+    );
+  };
+  if (crowd) {
+    detailed.visible = false;
+    distant(true);
+  } else buildClose();
   let cockpit = null;
   const windscreen = low ? null : makeWindscreen(body, maps);
-  const wheelState = wheels(
-    chassis,
-    cfg,
-    low ? b.trim.mat : winterWheel(maps, cfg.wheels === 4),
-    low,
-    b.metal.mat
-  );
   const shadow = plane(chassis, maps.contact, 2.91, 5.37, 0.016, 0.92, 0x111727);
   shadow.position.z = size.center;
   shadow.renderOrder = 1;
   const trail = plane(chassis, maps.contact, 3.2, 5.83, 0.012, 0.35, 0x1c2b42);
   trail.position.z = size.center;
+  const footprints = [];
   const bulbs = [],
     rearGlows = [];
   for (const s of [-1, 1]) {
@@ -157,6 +173,7 @@ export function createVehicle(scene, config, maps, low = false) {
       const footprint = plane(chassis, maps.contact, 0.61, 0.52, 0.021, 0.98, 0x030510);
       footprint.position.set(TRACK[i] * s, 0.021, z);
       footprint.renderOrder = 2;
+      footprints.push(footprint);
     }
   group.name = 'ВАЗ-' + spec.id;
   const between = new T.Vector3();
@@ -185,21 +202,28 @@ export function createVehicle(scene, config, maps, low = false) {
       body.rotation.set(pose.pitch, 0, pose.roll);
       body.position.y = pose.y;
       between.copy(camera.position).sub(group.position);
+      const distance = between.lengthSq();
       if (low) {
-        const distance = between.lengthSq();
-        const limit = world?.performance === 0 ? 20 : 32;
+        const tier = world?.performance ?? 2;
+        const limit = crowd ? [16, 22, 28][tier] : tier === 0 ? 20 : 32;
         // Telephoto replays can resolve details at a much greater distance.
         // Hysteresis keeps a fluctuating gap from swapping meshes every frame.
         const focal = (world?.px || 0) * 0.5 * camera.projectionMatrix.elements[5];
-        const threshold = world?.performance === 0 ? 59 : 36;
+        const threshold = crowd ? [68, 51, 42][tier] : tier === 0 ? 59 : 36;
         const cutoff = Math.max(limit, focal / threshold);
-        const near = distance < (detailed.visible ? cutoff * 1.085 : cutoff) ** 2;
+        let near = distance < (detailed.visible ? cutoff * 1.085 : cutoff) ** 2;
+        if (near && !wheelState) {
+          if (!world || world.detailBudget > 0) {
+            if (world) world.detailBudget--;
+            buildClose();
+          } else near = false;
+        }
         if (near !== detailed.visible) {
           detailed.visible = near;
           distant(!near);
         }
       }
-      wheelState(s, detailed.visible && !inside);
+      wheelState?.(s, detailed.visible && !inside);
       between.normalize();
       const c = Math.cos(s.yaw),
         a = Math.sin(s.yaw),
@@ -212,7 +236,15 @@ export function createVehicle(scene, config, maps, low = false) {
         l.material.opacity =
           (l === bulbs[1] || l === bulbs[3] ? 0.145 + twilight * 0.46 : 0.27 + twilight * 0.54) *
           clamp(view * 1.57);
-      beams.visible = !inside && (!world?.show || twilight > 0.22);
+      beams.visible = !inside && (!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2);
+      if (crowd) {
+        for (const fp of footprints) fp.visible = detailed.visible;
+        trail.visible = detailed.visible;
+        shadow.visible = distance < 95 ** 2;
+        for (const l of bulbs)
+          l.visible = view > 0.01 && (detailed.visible || l === bulbs[0] || l === bulbs[2]);
+        for (const l of rearGlows) l.visible = view < -0.01;
+      }
       trail.material.opacity = 0.36 - 0.18 * twilight;
       for (const l of rearGlows)
         l.material.opacity = (0.2 + twilight * 0.17 + 0.59 * braking) * clamp(-view * 2);

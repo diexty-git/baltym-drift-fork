@@ -1,3 +1,4 @@
+import { meetingGround } from './plaza-art.js';
 import * as T from 'three';
 import { castSun } from './sun-shadow.js';
 import { receiveLamps } from './lights.js';
@@ -196,6 +197,7 @@ function setup(maps, theme, drivable = false) {
 
 export function course(t, maps, theme = t.theme) {
   const art = setup(maps, theme, true);
+  if (t.arena) return meetingGround(t, art, maps);
   const { plain, lit, banner, shade, cone, flag, stake, tires, lamp, hills } = art;
   const rand = random(136 + t.id);
   const at = (s, side, d = 0) => t.at(s, side * (t.half + d));

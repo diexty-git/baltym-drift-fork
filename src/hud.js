@@ -1,4 +1,5 @@
 import { icon, iconButton as btn } from './icons.js';
+import { PLAZA_SIZE, areaName } from './plaza.js';
 import { MiniMap } from './map.js';
 import { bodyGap } from './tandem.js';
 import { formatTime, number, clamp, damp } from './math.js';
@@ -23,17 +24,23 @@ export class Hud {
   }
   start(run) {
     const t = run.track,
-      online = run.mode === 'online';
+      online = run.mode === 'online',
+      meet = t.arena && online;
+    this.root.classList.toggle('isMeet', !!t.arena);
+    this.root.classList.toggle('venueLive', !!meet);
+    this.lastRange = 0;
     this.root.hidden = false;
     this.view = -1;
     this.sweeping = false;
     this.root.innerHTML = `
       <div class="raceInfo">
-        <div class="trackTop"><b>${t.name}</b><span id="progress">0%</span></div>
+        <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : t.name}</b><span id="progress">0%</span></div>
+        ${meet ? '<button class="meetHit" data-action="meet-chat" aria-label="Общий чат · T"><i id="meetAlert" hidden></i></button>' : ''}
         <div class="lapBar"><i id="lapFill"></i></div>
         <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
       </div>
-      <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
+      <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', t.arena ? 'На стоянку' : 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
+      ${t.arena ? `<button class="parkLook" id="parkLook" data-action="meet-look" aria-label="Обзор стоянки · O">${icon('orbit')}<span id="lookText">Обзор</span></button>` : ''}
       <div class="points">
         <div class="scoreLine"><span id="total">0</span><small>очк.</small><b id="combo">×1,0</b></div>
         ${
@@ -48,14 +55,14 @@ export class Hud {
         <span id="prompt"></span>
         <div class="keyGuide"><b>W A S D</b> управление <b>Пробел</b> ручник <b>C</b> камера</div>
         <span class="padGuide">RT / R2 — газ · LT / L2 — тормоз · А / × — ручник</span>
-        <span class="touchGuide">Удерживай газ, чтобы начать</span>
+        <span class="touchGuide">${t.arena ? 'Проведи пальцем для обзора · газ для выезда' : 'Удерживай газ, чтобы начать'}</span>
       </div>
       <div class="meter">
         <div class="digits"><span id="kmh">0</span><div><b id="gear">1</b><small>КМ/Ч</small></div></div>
         <div class="tach"><i id="rpm"></i></div>
         <div class="angle">${icon('steer')}<span>Угол</span><b id="angle">0°</b></div>
       </div>
-      <div class="mapBox"><canvas id="map" width="240" height="194"></canvas></div>
+      <div class="mapBox"><canvas id="map" width="240" height="194"></canvas>${meet ? '<button class="openRadar" data-action="meet-list" aria-label="Карта и участники"></button>' : ''}</div>
       <div id="rank"></div><div id="myCar" hidden aria-hidden="true"></div>
       <div id="countdown" hidden></div>`;
     this.nodes = Object.fromEntries([...this.root.querySelectorAll('[id]')].map((el) => [el.id, el]));
@@ -76,8 +83,9 @@ export class Hud {
       this.cueText = this.root.querySelector('#lessonHint');
       return;
     }
-    this.nodes.prompt.textContent =
-      run.mode === 'pair'
+    this.nodes.prompt.textContent = run.track.arena
+      ? ''
+      : run.mode === 'pair'
         ? run.lead
           ? 'Задавай темп · до ×8 в паре'
           : 'Догоняй · 4 с рядом для ×8'
@@ -104,14 +112,33 @@ export class Hud {
     setText(el.timer, formatTime(run.time - run.lapStart));
     if (!run.wrong) this.lastForward = run.time;
     const wrong = run.time - this.lastForward > 0.8;
-    setText(el.gate, wrong ? '↶ Назад' : 'Круг ' + (run.completed + 1) + '/' + (run.lapLimit || '∞'));
-    el.gate.classList.toggle('wrong', wrong);
-    setText(el.progress, pct + '%');
-    el.lapFill.style.transform = 'scaleX(' + run.fraction + ')';
+    if (run.track.arena) {
+      const marked = run.focusId && others.find((p) => p.id === run.focusId);
+      const label = marked
+        ? run.focusName + ' · ' + Math.round(Math.hypot(marked.x - c.x, marked.z - c.z)) + ' м'
+        : areaName(c.x, c.z);
+      if (!marked || !this.lastRange || run.time - this.lastRange > 0.25) {
+        this.lastRange = marked ? run.time : 0;
+        setText(el.gate, label);
+        el.gate.classList.toggle('following', !!marked);
+      }
+      setText(el.progress, run.mode === 'online' ? (run.visitors || 1) + '/' + PLAZA_SIZE : '');
+      el.parkLook.hidden = !c.parked;
+      setText(el.lookText, run.view === 7 ? 'К машине' : 'Обзор');
+      if (el.meetAlert) {
+        el.meetAlert.hidden = !run.unread;
+        setText(el.meetAlert, run.unread || '');
+      }
+    } else {
+      setText(el.gate, wrong ? '↶ Назад' : 'Круг ' + (run.completed + 1) + '/' + (run.lapLimit || '∞'));
+      el.gate.classList.toggle('wrong', wrong);
+      setText(el.progress, pct + '%');
+      el.lapFill.style.transform = 'scaleX(' + run.fraction + ')';
+    }
     setText(el.total, number(run.total));
     el.total.classList.toggle('large', run.total >= 1000000);
     setText(el.kmh, Math.round(c.speed * 3.6));
-    setText(el.gear, c.gear === -1 ? 'R' : c.gear);
+    setText(el.gear, c.parked ? 'P' : c.gear === -1 ? 'R' : c.gear);
     el.rpm.style.transform = 'scaleX(' + clamp(c.rpm / 7400) + ')';
     setText(el.angle, (c.u < 0 ? 0 : Math.round(run.angle)) + '°');
     el.angle.classList.toggle('drifting', !!run.drifting);
@@ -144,8 +171,8 @@ export class Hud {
       el.closeFill.style.transform = 'scaleX(' + Math.min(1, run.closeTime / 4) + ')';
       el.proximity.classList.toggle('active', run.closeTime > 0);
     }
-    el.raceHint.hidden = run.started || clock > 0;
-    this.scorePanel.hidden = !run.started;
+    el.raceHint.hidden = run.started || clock > 0 || run.view === 7;
+    this.scorePanel.hidden = !run.started || (run.track.arena && c.parked);
     el.countdown.hidden = clock <= 0;
     if (clock > 0) setText(el.countdown, Math.ceil(clock));
     if (this.lastDraw < 0 || run.time - this.lastDraw > 1 / 28 || !run.started) {

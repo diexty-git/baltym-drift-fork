@@ -1,0 +1,994 @@
+.meetEntry,
+.meetLink {
+  display: flex;
+  align-items: center;
+  gap: 0.66em;
+  color: #c6f6ff;
+  font-weight: 750;
+  font-size: clamp(12px, calc(var(--side) * 0.049), 19px);
+}
+.meetEntry {
+  padding: 0 0.9em;
+  min-height: clamp(35px, calc(var(--side) * 0.14), 60px);
+  justify-content: flex-start;
+}
+.meetEntry:before {
+  background: linear-gradient(120deg, #103d4cf2, #102235ef);
+  border: 1px solid #70d7ef70;
+}
+.meetEntry b {
+  font-size: 0.86em;
+  color: #8cebe5;
+  margin-left: auto;
+}
+.meetEntry .icon,
+.meetLink .icon {
+  width: 1.24em;
+  height: 1.24em;
+}
+.meetLink {
+  min-height: 41px;
+  background: #0b555666;
+  border: 1px solid #5ad1e744;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 14px;
+}
+.meetLink .icon:last-child {
+  margin-left: auto;
+}
+.meetJoin.window {
+  width: min(840px, 100%);
+  gap: clamp(9px, 1.7vh, 24px);
+}
+.meetGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 1.1fr);
+  gap: clamp(16px, 3.4vw, 36px);
+  align-items: center;
+}
+.lotCard {
+  border: 1px solid #b3e1fb42;
+  background:
+    linear-gradient(154deg, #39566d96, #112e447e),
+    repeating-linear-gradient(0deg, transparent 0 28px, #95ccf512 29px 30px),
+    repeating-linear-gradient(90deg, transparent 0 28px, #95ccf512 29px 30px);
+  border-radius: 17px;
+  padding: 18px;
+}
+.lotCard > div,
+.chatTools,
+.meetRoomBar,
+.meetChoice,
+.meetByCode,
+.meetPerson,
+.meetName,
+.personTag {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+}
+.lotCard > div span {
+  color: #b3efe9;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.lotCard .icon {
+  width: 1.16em;
+  height: 1.16em;
+}
+.lotCard > svg {
+  display: block;
+  width: 100%;
+  margin: 18px auto 0;
+  max-height: 30vh;
+  fill: none;
+  stroke: #a0d5ea;
+}
+.lotText {
+  font:
+    18px 'Russo One',
+    sans-serif;
+  fill: #e6f6ff;
+  stroke: none;
+  text-anchor: middle;
+}
+.lotText text:nth-child(3) {
+  font-size: 25px;
+}
+.lotPins {
+  fill: #ff6b38;
+  stroke: white;
+  stroke-width: 2;
+}
+.meetIntro p,
+.meetSelect .helpText,
+.meetPause .helpText,
+.meetRoster .helpText {
+  color: var(--gray);
+  font-size: clamp(13px, 1.7vh, 16px);
+  line-height: 1.42;
+  margin: 0;
+}
+.meetIntro p {
+  margin-top: 14px;
+}
+.meetSelect {
+  display: grid;
+  gap: clamp(9px, 1.55vh, 18px);
+  min-width: 0;
+}
+.meetName {
+  font-weight: 600;
+  color: var(--gray);
+  font-size: 15px;
+}
+.meetName input {
+  width: 60%;
+  text-align: right;
+  color: white;
+  font-weight: 700;
+}
+.meetSelect input,
+#chatText {
+  border: 1px solid var(--hair);
+  background: #091826;
+  height: 42px;
+  padding: 0 12px;
+  min-width: 0;
+  border-radius: 10px;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.meetSelect .tabs {
+  display: flex;
+  width: 100%;
+  gap: 1px;
+}
+.meetSelect .tabs button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+  font-size: 12px;
+  gap: 4px;
+}
+.meetSelect .tabs .icon {
+  width: 19px;
+  height: 19px;
+}
+.meetSelect .helpText,
+.meetPause .helpText {
+  font-size: 12px;
+}
+.meetSelect .primary,
+.meetPause > .primary,
+.meetPause > .secondary {
+  width: 100%;
+}
+.meetSelect .secondary,
+.meetPause .secondary,
+.chatTools .secondary,
+.meetChoice .secondary,
+.meetChoice .primary {
+  min-height: 42px;
+  font-size: 14px;
+}
+.meetChoice button,
+.meetByCode label,
+.meetRoomBar .secondary {
+  flex: 1;
+  min-width: 0;
+}
+.meetByCode label {
+  flex: 1 1 auto;
+}
+.meetByCode input {
+  width: 100%;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.meetByCode input::placeholder {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.meetByCode button {
+  flex: 0 0 41%;
+}
+.meetPause.window {
+  width: min(480px, 100%);
+}
+.meetRoomCode {
+  font: 22px var(--display);
+  letter-spacing: 0.07em;
+  background: #122838;
+  color: #b1ffff;
+  height: 46px;
+  border: 1px dashed #72d1dc6b;
+  border-radius: 9px;
+  flex: 1;
+}
+.meetRoomCode .icon {
+  width: 19px;
+  height: 19px;
+}
+.window.chatWindow,
+.window.meetRoster {
+  width: min(590px, 100%);
+  height: min(670px, 94vh);
+  gap: 12px;
+}
+#chatLog,
+#meetPeople {
+  flex: 1 1 0;
+  min-height: 70px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-color: #52829c transparent;
+}
+#chatLog {
+  border-radius: 10px;
+  background: #061523ab;
+  padding: 14px;
+}
+#chatLog p {
+  margin: 0 0 12px;
+}
+#chatLog b {
+  font-size: 12px;
+  color: #80e7f0;
+  font-weight: 650;
+}
+#chatLog p.mine b {
+  color: #ffb78a;
+}
+#chatLog span {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+.quickTalk {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: thin;
+  padding-bottom: 5px;
+}
+.quickTalk button {
+  padding: 0.6em 0.86em;
+  font-size: 13px;
+  border-radius: 10px;
+  background: #32475c;
+  color: #e1f5ff;
+  border: 1px solid #b9edff36;
+}
+#chatForm {
+  display: flex;
+  gap: 7px;
+}
+#chatForm input {
+  flex: 1;
+}
+#chatForm button {
+  background: #f44b16;
+  border-radius: 11px;
+  color: white;
+  width: 52px;
+}
+#chatForm button .icon,
+.meetPerson .icon {
+  width: 1.24em;
+  height: 1.24em;
+}
+.chatTools button:last-child {
+  flex: 1;
+}
+.meetPerson {
+  padding: 8px 9px;
+  border-bottom: 1px solid #8296ab40;
+}
+.meetPerson.marked {
+  border-radius: 10px;
+  background: #ad811c47;
+}
+.personTag {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+}
+.personTag span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.personTag b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.personTag small {
+  font-size: 12px;
+  color: var(--gray);
+}
+.personTag i {
+  border: 1px solid #ffffff70;
+  color: white;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  font-size: 15px;
+  font-weight: bold;
+  font-style: normal;
+  text-shadow: 0 1px 4px #000;
+}
+.meetPerson button[aria-pressed='true'] {
+  color: #ff9464;
+}
+#hud.isMeet .lapBar,
+#hud.isMeet .lapInfo .icon,
+#hud.isMeet #timer {
+  display: none;
+}
+#hud.isMeet .trackTop b {
+  display: flex;
+  align-items: center;
+  gap: 0.51em;
+}
+#hud.isMeet .trackTop .icon {
+  color: #85f7ee;
+  width: 1.21em;
+  height: 1.21em;
+}
+#hud.isMeet .lapInfo {
+  margin-top: 5px;
+  justify-content: flex-start;
+}
+#hud.isMeet #gate {
+  margin: 0;
+  color: #d6e8f4;
+}
+#hud.isMeet #progress {
+  color: #90efdf;
+}
+#hud.isMeet .meetHit {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  border-radius: 12px;
+}
+#meetAlert {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 1px 4px;
+  border: 1px solid #ffbc8b;
+  color: white;
+  background: #ff5b13;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 750;
+  border-radius: 15px;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .meetEntry {
+    font-size: clamp(10.5px, 3.04vh, 14px);
+    min-height: 9.7vh;
+    gap: 0.51em;
+    padding-inline: 0.76em;
+  }
+  .home .menuLeft {
+    top: 54%;
+  }
+  .meetJoin.window,
+  .window.chatWindow,
+  .window.meetRoster,
+  .window.meetPause {
+    padding: 11px 16px;
+    gap: 6px;
+  }
+  .meetJoin h2,
+  .chatWindow h2,
+  .meetRoster h2,
+  .meetPause h2 {
+    font-size: 22px;
+  }
+  .meetSelect {
+    gap: 7px;
+  }
+  .meetSelect input {
+    height: 35px;
+  }
+  .meetSelect .primary,
+  .meetSelect .secondary,
+  .meetPause .primary,
+  .meetPause .secondary,
+  .chatTools .secondary {
+    min-height: 37px;
+    font-size: 14px;
+  }
+  .meetSelect .helpText,
+  .meetPause .helpText {
+    font-size: 11px;
+    line-height: 1.22;
+  }
+  .meetSelect .tabs button {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .meetSelect .tabs .icon {
+    width: 14px;
+    height: 14px;
+  }
+  .meetIntro p {
+    font-size: 12px;
+    margin-top: 9px;
+  }
+  .lotCard {
+    padding: 10px 12px;
+  }
+  .lotCard > div {
+    font-size: 13px;
+  }
+  .lotCard > div span {
+    font-size: 12px;
+  }
+  .lotCard > svg {
+    max-height: 36vh;
+    margin-top: 10px;
+  }
+  .quickTalk {
+    padding-bottom: 2px;
+  }
+  .quickTalk button {
+    font-size: 12px;
+    padding-block: 6px;
+  }
+  #chatLog {
+    padding: 7px 10px;
+  }
+  #chatLog p {
+    margin-bottom: 7px;
+  }
+  .meetPause.window {
+    width: min(740px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 16px;
+    align-items: center;
+  }
+  .meetPause header,
+  .meetPause > p:last-child {
+    grid-column: 1/-1;
+  }
+  .meetPause > .radioBar {
+    margin: 0;
+  }
+  .meetPause .meetRoomCode {
+    height: 37px;
+    font-size: 18px;
+  }
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .meetSelect .secondary,
+  .meetPause .secondary {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .meetSelect input {
+    height: 32px;
+  }
+  .meetSelect .helpText {
+    font-size: 10px;
+  }
+  .meetGrid {
+    gap: 13px;
+    grid-template-columns: 1fr 1.15fr;
+  }
+  .meetChoice .icon {
+    display: none;
+  }
+  .meetJoin.window {
+    padding: 8px 12px;
+  }
+  .meetSelect {
+    gap: 5px;
+  }
+  .meetSelect .primary,
+  .meetSelect .secondary {
+    min-height: 32px;
+  }
+  .lotCard > svg {
+    max-height: 30vh;
+  }
+  .meetIntro p {
+    margin-top: 5px;
+  }
+  .lotCard > div {
+    font-size: 11px;
+  }
+  .lotCard > div span {
+    font-size: 11px;
+  }
+}
+@media (max-aspect-ratio: 19/20) {
+  .home .meetEntry {
+    min-height: calc(var(--side) * 0.134);
+  }
+}
+@media (max-aspect-ratio: 19/20) and (max-height: 690px) {
+  .home .homeButtons {
+    gap: 0.95vh;
+  }
+  .home .homeCar {
+    bottom: calc(max(3.85vh, var(--b)) + var(--side) * 0.637 + 4.25vh);
+  }
+  .home .brand {
+    top: max(calc(var(--t) + 42px), 9%);
+  }
+}
+@media (max-width: 590px) and (orientation: portrait) {
+  .meetJoin.window {
+    padding: 16px;
+    gap: 13px;
+  }
+  .meetGrid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .meetIntro p {
+    font-size: 13px;
+    margin: 8px 0 0;
+  }
+  .lotCard {
+    display: flex;
+    align-items: center;
+    padding: 11px 14px;
+  }
+  .lotCard > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .lotCard > svg {
+    width: 47%;
+    margin: 0 0 0 auto;
+    max-height: 103px;
+  }
+  .chatTools {
+    gap: 6px;
+  }
+  .meetSelect .secondary,
+  .chatTools .secondary,
+  .meetPause .secondary {
+    font-size: 12px;
+  }
+  .meetPerson {
+    padding: 6px 0;
+    gap: 5px;
+  }
+}
+@media (max-width: 365px) {
+  .chatTools .secondary .icon,
+  .meetChoice .secondary .icon,
+  .meetSelect .tabs .icon {
+    display: none;
+  }
+  .window.chatWindow,
+  .window.meetRoster {
+    padding-inline: 12px;
+  }
+  .window .meetChoice .secondary,
+  .window.chatWindow .secondary {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .meetSelect .tabs button {
+    font-size: 11px;
+  }
+  .lotCard > svg {
+    max-height: 65px;
+  }
+  .meetJoin h2 {
+    font-size: 23px;
+  }
+  .meetJoin.window {
+    gap: 10px;
+    padding: 12px;
+  }
+  .meetSelect {
+    gap: 8px;
+  }
+  .meetSelect .primary,
+  .meetSelect .secondary,
+  .meetSelect input {
+    min-height: 37px;
+    height: 40px;
+  }
+  .meetGrid {
+    gap: 9px;
+  }
+  .meetSelect .helpText,
+  .meetIntro p {
+    font-size: 12px;
+  }
+}
+
+#hud.isMeet #gate.following {
+  color: #ffdf50;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.openRadar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: auto;
+}
+.meetJoin.inviteMeet {
+  width: min(470px, 100%);
+}
+.meetRoster.window {
+  width: min(935px, 100%);
+  height: min(590px, 94vh);
+}
+.venueDisplay {
+  display: grid;
+  grid-template-columns: 1fr 1.13fr;
+  align-items: center;
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+}
+#meetPeople {
+  height: 100%;
+}
+.personTag em {
+  color: #b3c5d5;
+  font-style: normal;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.lotRadar {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: center;
+  height: 100%;
+  justify-content: center;
+  min-height: 0;
+}
+.lotRange {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 3px;
+  background: #0003;
+  border-radius: 10px;
+  max-width: 380px;
+}
+.lotRange button {
+  font-size: 14px;
+  min-height: 35px;
+  flex: 1;
+  color: #b7d1e0;
+  border-radius: 8px;
+}
+.lotRange button[aria-pressed='true'] {
+  background: #3f586c;
+  color: white;
+}
+.lotLegend {
+  color: #d2e5f5;
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  justify-content: center;
+}
+.lotLegend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lotLegend span:before {
+  content: '';
+  width: 0.67em;
+  height: 0.67em;
+  background: #ff5c21;
+  border-radius: 50%;
+}
+.lotLegend span:nth-child(2):before {
+  background: #8af7ef;
+}
+.lotLegend span:nth-child(3):before {
+  background: #ffdf51;
+}
+#lotRadar {
+  border-radius: 14px;
+  max-width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .meetRoster .helpText {
+    font-size: 12px;
+    margin: 0;
+  }
+  .meetRoster .secondary,
+  .meetRoster .primary {
+    min-height: 36px;
+    font-size: 13px;
+  }
+  .venueDisplay {
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) minmax(310px, 1.15fr);
+  }
+  .lotRadar {
+    gap: 3px;
+  }
+  .lotLegend {
+    font-size: 11px;
+  }
+  .lotRange button {
+    min-height: 29px;
+    font-size: 13px;
+  }
+  .meetPerson {
+    padding: 5px;
+    gap: 4px;
+  }
+  .personTag b {
+    font-size: 14px;
+  }
+  .personTag em {
+    font-size: 12px;
+  }
+  .meetRoster .meetChoice {
+    gap: 14px;
+  }
+}
+@media (min-width: 561px) and (max-width: 710px) and (orientation: portrait) {
+  .venueDisplay {
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) minmax(316px, 1.15fr);
+  }
+}
+@media (max-width: 660px) and (orientation: landscape) {
+  .meetRoster.window {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .venueDisplay {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 1.24fr);
+    gap: 10px;
+  }
+  .meetRoster .helpText,
+  .lotLegend {
+    display: none;
+  }
+  .meetRoster .iconBtn {
+    min-height: 34px;
+    min-width: 34px;
+  }
+  .personTag i {
+    min-width: 29px;
+    height: 29px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .meetRoster.window {
+    height: 94vh;
+    gap: 9px;
+    padding: 12px 15px;
+  }
+  .venueDisplay {
+    grid-template-columns: 100%;
+    grid-template-rows: minmax(145px, 42%) minmax(85px, 1fr);
+    gap: 13px;
+  }
+  .meetRoster .helpText {
+    font-size: 12px;
+    margin: 0;
+  }
+  .meetRoster h2 {
+    font-size: 22px;
+  }
+  .meetRoster .primary,
+  .meetRoster .secondary {
+    min-height: 38px;
+    font-size: 13px;
+  }
+  .meetRoster .iconBtn {
+    min-height: 34px;
+    min-width: 34px;
+  }
+  .lotRadar {
+    gap: 4px;
+  }
+  .lotRange button {
+    min-height: 30px;
+    font-size: 13px;
+  }
+  .lotLegend,
+  .personTag em {
+    font-size: 12px;
+  }
+  .personTag i {
+    min-width: 31px;
+    height: 31px;
+    font-size: 13px;
+  }
+  .personTag b {
+    font-size: 14px;
+  }
+  .personTag small {
+    font-size: 10px;
+  }
+  .meetPerson {
+    padding: 4px 0;
+  }
+}
+@media (max-width: 365px) and (orientation: portrait) {
+  .meetRoster .helpText {
+    display: none;
+  }
+  .meetRoster .iconBtn {
+    min-width: 31px;
+    min-height: 34px;
+  }
+  .meetRoster .meetChoice .icon {
+    display: none;
+  }
+  .personTag {
+    gap: 5px;
+  }
+}
+
+.parkLook {
+  position: absolute;
+  top: calc(var(--ht) + 55px);
+  right: var(--hr);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 39px;
+  padding: 0 13px;
+  color: #d7fbff;
+  background: #081c2dcc;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  border: 1px solid #8debe889;
+  backdrop-filter: blur(8px);
+}
+.parkLook .icon {
+  width: 20px;
+  height: 20px;
+}
+@media (max-height: 530px) {
+  .parkLook {
+    top: calc(var(--ht) + 46px);
+    height: 35px;
+    font-size: 13px;
+  }
+}
+@media (max-aspect-ratio: 19/20) and (max-width: 550px) {
+  #hud.venueLive .hudTools {
+    gap: clamp(2px, 1vw, 5px);
+  }
+  #hud.venueLive .hudTools .iconBtn {
+    min-width: clamp(30px, 8.55vw, 44px);
+    min-height: clamp(36px, 10vw, 46px);
+  }
+  #hud.venueLive .raceInfo {
+    width: 36vw;
+    padding-inline: 8px;
+  }
+  #hud.venueLive .trackTop {
+    gap: 3px;
+  }
+  .parkLook {
+    height: 36px;
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+}
+@media (max-aspect-ratio: 19/20) and (max-width: 370px) {
+  #hud.venueLive .raceInfo {
+    width: 31vw;
+    padding-inline: 6px;
+  }
+  #hud.venueLive .trackTop .icon {
+    display: none;
+  }
+  #hud.venueLive .hudTools {
+    gap: 3px;
+  }
+  #hud.venueLive .hudTools .iconBtn {
+    min-width: 30px;
+  }
+  #hud.venueLive .lapInfo {
+    font-size: 11px;
+  }
+  #hud.venueLive #gate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 720px) and (orientation: landscape) {
+  #hud.venueLive .hudTools {
+    gap: 4px;
+  }
+  #hud.venueLive .hudTools .iconBtn {
+    min-width: 33px;
+    min-height: 35px;
+  }
+  #hud.venueLive .points {
+    width: 154px;
+    left: 45%;
+  }
+  #hud.venueLive.inCabin .points {
+    left: 43.5%;
+  }
+  #hud.venueLive .raceInfo {
+    width: 132px;
+  }
+}
+#overlay .shade.chatKeyboard {
+  padding: 4px 10px;
+  bottom: auto;
+  backdrop-filter: none;
+}
+.chatKeyboard .window.chatWindow {
+  max-height: 100%;
+  padding: 6px 11px;
+  gap: 5px;
+}
+.chatKeyboard #chatLog {
+  min-height: 0;
+}
+.chatKeyboard .quickTalk,
+.chatKeyboard .chatWindow header {
+  display: none;
+}
+.chatKeyboard #chatText,
+.chatKeyboard .chatTools .iconBtn,
+.chatKeyboard .chatTools .secondary {
+  height: 35px;
+  min-height: 35px;
+}
+.chatKeyboard .chatTools .secondary {
+  font-size: 13px;
+}
+@media (max-height: 390px) {
+  .chatKeyboard .chatTools {
+    gap: 4px;
+  }
+}

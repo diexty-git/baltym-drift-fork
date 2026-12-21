@@ -3,6 +3,7 @@ import { mapSVG, distance } from './map.js';
 import { number, formatTime } from './math.js';
 import { current, stylePrice } from './profile.js';
 import { CARS, PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
+import { PLAZA_SIZE } from './plaza.js';
 import { TRACKS } from './tracks.js';
 import { LIGHTS, LAPS, themeFor } from './rules.js';
 
@@ -40,6 +41,7 @@ export function home(p) {
           <button class="secondary skew" data-action="garage">${icon('garage')}<span>Гараж</span></button>
           <button class="secondary skew" data-action="online">${icon('users')}<span>Онлайн</span></button>
         </div>
+        <button class="skew meetEntry" data-action="meet">${icon('chat')}<span>Встреча на льду</span><b>до ${PLAZA_SIZE}</b>${icon('next')}</button>
       </div>
     </div>
     <div class="homeCar">${vehicleSelector(p)}</div>
@@ -71,6 +73,7 @@ export function routes(p, network = false) {
         ${icon(p.track === t.id ? 'tick' : 'next')}
       </button>`;
     }).join('')}</div>
+    ${network ? '' : `<button data-action="meet" class="meetLink">${icon('chat')}Большой лёд · площадка до ${PLAZA_SIZE} машин ${icon('next')}</button>`}
     <div class="raceRules">
       <div class="lapChoice" role="group" aria-label="Круги"><span>Круги</span>${tabs(
         'laps',
@@ -160,6 +163,7 @@ export function help() {
     <div>${icon('trophy')}<p><b>Очки</b>Нужны скорость от 17 км/ч и угол от 9°. Связывай дуги и проходи у жёлтых вешек. Касание вала или разворот обрывает серию.</p></div>
     <div>${icon('users')}<p><b>Парный дрифт</b>Скользите в одну сторону с зазором до 1,75 м. Через 4 с зазор до 75 см даёт ×8. Лёгкое касание и быстрая перекладка сохраняют серию.</p></div>
     <div>${icon('flag')}<p><b>Свободный заезд</b>Выбери ∞ в разделе «Трассы». Награды сохраняются каждый круг. В паузе можно завершить заезд и забрать очки текущего круга.</p></div>
+    <div>${icon('chat')}<p><b>Встреча на льду</b>До 20 машин на одной площадке. Нажми на карту или L, чтобы найти друга. Чат открывается кнопкой T, микрофон включается на V. R вернёт машину на стоянку. O открывает обзор.</p></div>
     <div>${icon('gamepad')}<p><b>Геймпад</b>Подключи его к устройству и нажми любую кнопку. Левый стик — руль, RT и LT — педали, A — ручник. В настройках можно назначить свои кнопки.</p></div>
     <div>${icon('wiper')}<p><b>Вид из салона</b>Выбери его кнопкой камеры или в настройках. Веди пальцем по стеклу, чтобы осмотреться. Q и E — взгляд в сторону. Кнопка щёток, B или RB — взмах дворников.</p></div>
     <div>${icon('film')}<p><b>Запись заезда</b>Нажми красный круг или K для старта и остановки. Видео можно скачать в разделе «Записи».</p></div>
@@ -251,7 +255,7 @@ export function lessonResult(run) {
 export function paused(run) {
   return panel(
     'Пауза',
-    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : run.track.name + ' · ' + formatTime(run.time) + ' · ' + number(run.total) + ' очк.'}</p>
+    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : run.track.name + ' · ' + formatTime(run.track.arena ? run.drivingTime : run.time) + ' · ' + number(run.total) + ' очк.'}</p>
     <div class="buttonStack">
     ${action('resume', 'Продолжить', 'play')}
     ${run.mode !== 'practice' && run.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
@@ -267,13 +271,13 @@ export function results(run, p, gain, online = false) {
   return panel(
     run.newBest ? 'Новый рекорд' : run.stopEarly ? 'Итоги заезда' : 'Финиш',
     `
-    <div class="finishScore">${stars(run.stars)}
+    <div class="finishScore">${run.track.arena ? '' : stars(run.stars)}
     <h3>${number(run.total)} <small>очк.</small></h3>
-    <p>${run.track.name} · ${run.lapLimit !== 1 ? 'Кругов ' + run.completed + ' · ' : ''}${formatTime(run.time)}</p></div>
+    <p>${run.track.name} · ${!run.track.arena && run.lapLimit !== 1 ? 'Кругов ' + run.completed + ' · ' : ''}${formatTime(run.track.arena ? run.drivingTime : run.time)}</p></div>
     <div class="stats">
       <div><small>Макс. угол</small><b>${Math.round(run.maxAngle)}°</b></div>
       <div><small>В заносе</small><b>${run.driftTime.toFixed(1)} с</b></div>
-      <div><small>${run.mode === 'solo' ? 'Клиппинг' : 'В паре'}</small><b>${run.mode === 'solo' ? run.clipCount + ' / ' + run.track.clips.length * (run.completed + (run.stopEarly ? 1 : 0)) : run.pairTime.toFixed(1) + ' с'}</b></div>
+      <div><small>${run.track.arena ? 'Пробег' : run.mode === 'solo' ? 'Клиппинг' : 'В паре'}</small><b>${run.track.arena ? (run.metres / 1000).toFixed(2) + ' км' : run.mode === 'solo' ? run.clipCount + ' / ' + run.track.clips.length * (run.completed + (run.stopEarly ? 1 : 0)) : run.pairTime.toFixed(1) + ' с'}</b></div>
     </div>
     ${run.mode !== 'solo' ? '<p class="helpText">Лучшая серия рядом · ' + run.closeBest.toFixed(1) + ' с &nbsp; Пик ×' + run.bestBoost.toFixed(1) + '</p>' : ''}
     ${run.lapLimit !== 1 && run.completed ? '<p class="helpText">Лучший круг · ' + formatTime(run.bestLapTime) + ' &nbsp; Рекорд заезда · ' + number(run.bestLapScore) + '</p>' : run.stars < 3 && !run.stopEarly ? '<p class="helpText">До следующей звезды ещё ' + number(run.track.goals[run.stars] - run.total) + ' очк.</p>' : ''}

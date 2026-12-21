@@ -29,6 +29,10 @@ function total(row, prev, delta) {
   return next;
 }
 const ms = (n) => Math.round(n * 1000);
+const raceSeconds = (r) => (r.track.arena ? r.drivingTime : r.time);
+function qualifies(r) {
+  return r.started && raceSeconds(r) >= 1 && (!r.track.arena || r.metres >= 4);
+}
 export function snapshot(r, id, model, finished) {
   return {
     race: id,
@@ -36,7 +40,7 @@ export function snapshot(r, id, model, finished) {
     mode: r.mode,
     model,
     laps: r.completed,
-    time: ms(r.time),
+    time: ms(raceSeconds(r)),
     metres: Math.round(r.metres),
     drift: ms(r.driftTime),
     pair: ms(r.pairTime),
@@ -120,16 +124,16 @@ export class Statistics {
   }
   step(r) {
     const entry = this.current;
-    if (!entry || r !== entry.r || !r.started || r.time < 1 || r.done) return;
-    if (!entry.last || entry.last.laps !== r.completed || ms(r.time) - entry.last.time >= 30000)
+    if (!entry || r !== entry.r || !qualifies(r) || r.done) return;
+    if (!entry.last || entry.last.laps !== r.completed || ms(raceSeconds(r)) - entry.last.time >= 30000)
       this.checkpoint();
   }
   checkpoint(finish = false) {
     const e = this.current;
-    if (!e || !e.r.started || e.r.time < 1) return;
+    if (!e || !qualifies(e.r)) return;
     const s = snapshot(e.r, e.id, e.model, finish),
       t = this.state;
-    if (!finish && e.last?.time === s.time) return;
+    if (!finish && e.last?.time === s.time && e.last?.points === s.points) return;
     const key = s.track + '-' + s.mode;
     const values = { ...s, runs: 1 };
     t.local[key] = total(t.local[key] || zeros(), e.last, values);

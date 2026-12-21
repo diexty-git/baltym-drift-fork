@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { panel, tabs } from './menu.js';
-import { TRACKS } from './tracks.js';
+import { PLACES } from './tracks.js';
 import { duration } from './recorder.js';
 import { CLIP_LIMIT, savePreferences } from './clip-store.js';
 
@@ -11,7 +11,7 @@ const dateFmt = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
 });
 const fileSize = (n) => (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' МБ';
-const title = (c) => TRACKS[c.track].name + ' · ВАЗ-' + String(c.car).replace(/\D/g, '').slice(0, 5);
+const title = (c) => PLACES[c.track].name + ' · ВАЗ-' + String(c.car).replace(/\D/g, '').slice(0, 5);
 const button = (action, text, symbol = '') =>
   `<button class="textButton" data-action="${action}">${symbol ? icon(symbol) : ''}${text}</button>`;
 
@@ -128,7 +128,7 @@ export class Gallery {
       : ''
   }
   <div class="clipSide">
-   ${canReplay ? `<div class="savedReplay"><button data-action="replay">${icon('play')}<span><b>Последний повтор</b><small>${TRACKS[t.track].name} · ${duration(t.duration)} · 7 камер</small></span></button><button data-action="clip-forget" title="Удалить повтор" aria-label="Удалить повтор">${icon('close')}</button></div>` : ''}
+   ${canReplay ? `<div class="savedReplay"><button data-action="replay">${icon('play')}<span><b>Последний повтор</b><small>${PLACES[t.track].name} · ${duration(t.duration)} · 7 камер</small></span></button><button data-action="clip-forget" title="Удалить повтор" aria-label="Удалить повтор">${icon('close')}</button></div>` : ''}
    <div class="line"><b>На устройстве · ${list.length} из ${CLIP_LIMIT}</b>
     ${r.active ? button('clip-end', 'Сохранить', 'stop') : r.pending ? '<small>Сохраняем…</small>' : ''}
    </div>

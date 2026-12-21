@@ -1,3 +1,4 @@
+import { NearbyEngines } from './nearby-audio.js';
 import { clamp } from './math.js';
 
 // Four ignition pulses every two crank revolutions. Oscillator pitch is driven
@@ -78,6 +79,7 @@ export class MotorAudio {
     src.connect(filter('bandpass', 249, 3, this.clack));
     this.lastSweep = 0;
     src.start();
+    this.mixNearby = () => new NearbyEngines(ctx, wave, src, this.master);
     this.hit = gain(0, this.master);
     src.connect(filter('lowpass', 272, 0.74, this.hit));
     this.scrape = gain(0, this.master);
@@ -128,7 +130,7 @@ export class MotorAudio {
   mute() {
     if (this.ctx) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
   }
-  update(c, enabled, wiper = null) {
+  update(c, enabled, wiper = null, others = [], camera = null, radio = false) {
     if (!this.ctx) return;
     if (!enabled || !this.options.sound) {
       this.mute();
@@ -137,7 +139,9 @@ export class MotorAudio {
     const now = this.ctx.currentTime;
     const tune = (param, to, lag = 0.042) => param.setTargetAtTime(to, now, lag);
     const gas = c.throttle;
-    tune(this.master.gain, this.options.volume / 100, 0.08);
+    tune(this.master.gain, (this.options.volume * (radio ? 0.49 : 1)) / 100, 0.08);
+    if (others.length) this.nearby ??= this.mixNearby();
+    this.nearby?.update(c, others, camera, !!wiper);
     const freq = c.rpm / 30 + 0.59 * Math.sin(now * 14) + 0.24 * Math.sin(now * 36);
     for (const { o, factor } of this.tones) tune(o.frequency, freq * factor, 0.028);
     tune(this.engine.gain, (0.112 + 0.166 * gas + 0.033 * c.spin) * (c.shift > 0 ? 0.46 : 1));

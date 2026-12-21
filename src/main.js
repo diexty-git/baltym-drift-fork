@@ -19,7 +19,8 @@ import {
   stylePrice,
 } from './profile.js';
 import { STYLES, CARS } from './specs.js';
-import { TRACKS } from './tracks.js';
+import { TRACKS, PLACES } from './tracks.js';
+import { LOT_ID } from './plaza.js';
 import { LAPS, themeFor } from './rules.js';
 import { STEP } from './physics.js';
 import { Run, Coach } from './session.js';
@@ -97,8 +98,12 @@ const network = new Multiplayer({
     drawSetup();
   },
   startRace: (id, slot, when) => start('online', id, slot, when),
+  solo: (daylight) => start('solo', LOT_ID, 0, 0, { daylight, lapLimit: 0 }),
   home: () => switchMenu('home'),
-  introduce: (id, cfg) => world.introduce(id, cfg),
+  introduce: (id, cfg) => {
+    world.introduce(id, cfg);
+    if (run?.track.arena) replays.current?.join(id, cfg);
+  },
   remove: (id) => world.remove(id),
   isRacing: () => screen === 'drive',
   isLobby: () => popup === 'lobby',
@@ -152,7 +157,7 @@ function openDialog(kind, html) {
   if (network.ready && kind === 'result') {
     overlay.querySelector('header h2')?.insertAdjacentHTML('afterend', network.voice.markup(true));
   }
-  if (kind === 'lobby' || kind === 'exit' || kind === 'result') network.voice.render();
+  if (kind === 'lobby' || kind === 'exit' || kind === 'result' || kind === 'meetChat') network.voice.render();
   const panel = overlay.querySelector('.window');
   if (reflow && panel) {
     panel.style.animation = 'none';
@@ -169,13 +174,20 @@ function drawSetup() {
   world.setCar({ ...current(p), ...(preview ? { [preview.key]: preview.value } : {}) });
   worldDirty = true;
 }
+function saveMeeting() {
+  if (!run?.track.arena || !run.started || run.done) return;
+  run.finishSession();
+  reward(p, run);
+  save();
+}
 function switchMenu(dest = 'home') {
+  saveMeeting();
   stats.end();
   recorder.end();
   if (replays.finish() && run) run.hasReplay = true;
   if (network.active) network.leave();
   network.clearHash();
-  if (['#practice', '#night', '#stats', '#clips', '#salon'].includes(location.hash))
+  if (['#practice', '#night', '#stats', '#clips', '#salon', '#meet'].includes(location.hash))
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
@@ -204,7 +216,10 @@ function closeDialog() {
   }
   if (popup === 'controller' || popup === 'cabin') return dialog('settings');
   if (popup === 'pause') return resume();
-  if (popup === 'exit') return network.resume();
+  if (popup === 'exit' || popup === 'meetChat' || popup === 'meetPeople') return network.resume();
+  if (popup === 'meetJoin') network.clearHash();
+  if (popup === 'meetJoin' && location.hash === '#meet')
+    history.replaceState(null, '', location.pathname + location.search);
   if (popup === 'tracks' && network.configuring) return network.open();
   if (popup === 'online' || popup === 'lobby') return network.cancel();
   if (screen === 'pause') return dialog('pause');
@@ -241,7 +256,8 @@ function startLinkedSession() {
   if (popup || network.active) return;
   if (galleryHash(location.hash)) return inspect(location.hash);
   if (screen !== 'home' && screen !== 'garage') return;
-  if (location.hash === '#clips') gallery.handle('clips');
+  if (location.hash === '#meet') network.meeting.open();
+  else if (location.hash === '#clips') gallery.handle('clips');
   else if (location.hash === '#stats') ranking.handle('stats');
   else if (location.hash === '#practice') start('practice', 1);
   else if (location.hash === '#salon')
@@ -255,11 +271,13 @@ function start(
   startAt = 0,
   course = mode === 'online' ? network.rules : p
 ) {
-  const track = TRACKS[id];
+  const track = PLACES[id];
+  saveMeeting();
   run =
     mode === 'practice'
       ? new Lesson(track, current(p))
       : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
+  if (track.arena && mode === 'online') network.place(run);
   run.view = course.view;
   stats.begin(run);
   run.odometer = stats.local().metres;
@@ -291,6 +309,7 @@ function start(
     });
   }
   if (mode === 'online') network.prepare();
+  if (track.arena) world.parking.reset();
   hud.start(run);
   poses = new PoseSmoother();
   replays.begin(world, run);
@@ -301,7 +320,9 @@ function start(
 }
 function recover() {
   if (run?.mode === 'practice') return start('practice', 1);
-  if (!run?.started || run.done || netStart > performance.now()) return;
+  if (!run || run.done || netStart > performance.now()) return;
+  if (run.track.arena) run.started = true;
+  if (!run.started) return;
   run.recover(run.mode === 'online' ? network.opponents(performance.now()) : []);
   world.first = true;
   if (coach) coach.reset(run.distance + (run.lead ? -6 : 6), 3);
@@ -382,6 +403,22 @@ function dispatch(id, value) {
   const n = Number(value);
   if (screen === 'inspect') return leaveShowroom(world.inspection.act(id, n));
   if (id === 'inspect') return inspect();
+  if (id === 'meet-look') {
+    if (screen !== 'drive' || popup || !run?.track.arena || !run.car.parked) return;
+    if (run.view === 7) run.view = undefined;
+    else {
+      world.parking.reset(true);
+      run.view = 7;
+    }
+    return;
+  }
+  if (id === 'meet-park' && screen === 'drive' && run?.track.arena) {
+    network.resume();
+    run.view = undefined;
+    recover();
+    return;
+  }
+  if (id === 'meet-chat' && popup === 'meetChat') return network.resume();
   if (music.handle(id) || gallery.handle(id, n)) return;
   if (id === 'replay' && replays.latest && ['home', 'result'].includes(screen)) {
     const origin = screen;
@@ -456,7 +493,8 @@ function dispatch(id, value) {
     if (screen !== 'drive' || popup) return;
     if (id === 'recover') recover();
     else {
-      p.settings.camera = ((run.view ?? p.settings.camera) + 1) % CAMERAS.length;
+      p.settings.camera =
+        run.view === 7 ? p.settings.camera : ((run.view ?? p.settings.camera) + 1) % CAMERAS.length;
       run.view = undefined;
       save();
       toast(CAMERAS[p.settings.camera]);
@@ -478,7 +516,7 @@ function dispatch(id, value) {
       lead: run.lead,
       lapLimit: run.lapLimit,
       daylight: world.theme,
-      view: run.view,
+      view: run.view === 7 ? undefined : run.view,
     });
   if (id === 'start') return start();
   if (id === 'prev-car' || id === 'next-car') return changeCar(id === 'prev-car' ? -1 : 1);
@@ -578,7 +616,7 @@ document.addEventListener('submit', (e) => {
     p.name = nickname($('nickname').value);
     save();
     closeDialog();
-  } else if (e.target.id === 'roomForm') network.submit(e.target.id);
+  } else if (e.target.id === 'roomForm' || e.target.id === 'chatForm') network.submit(e.target.id);
 });
 document.addEventListener('input', (e) => {
   if (controller.slider(e.target)) return;
@@ -600,9 +638,18 @@ document.addEventListener('change', (e) => {
   }
 });
 let drag = null;
+const canOrbit = () =>
+  screen === 'drive' && !popup && run?.track.arena && run.car.parked && (run.view ?? p.settings.camera) !== 3;
 canvas.addEventListener(
   'wheel',
   (e) => {
+    if (canOrbit()) {
+      e.preventDefault();
+      if (run.view !== 7) world.parking.reset();
+      world.parking.scale(clamp(e.deltaY * 0.0012, -0.16, 0.16));
+      run.view = 7;
+      return;
+    }
     if (!world?.inspection) return;
     e.preventDefault();
     world.inspection.scale(clamp(-e.deltaY * 0.0015, -0.31, 0.31));
@@ -610,6 +657,11 @@ canvas.addEventListener(
   { passive: false }
 );
 canvas.addEventListener('pointerdown', (e) => {
+  if (canOrbit()) {
+    if (run.view !== 7 && !world.parking.touches.size) world.parking.reset();
+    world.parking.down(e);
+    return;
+  }
   if (world?.inspection) {
     world.inspection.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
@@ -621,6 +673,10 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   if (world?.inspection) return world.inspection.touch(e.pointerId, e.clientX, e.clientY);
+  if (canOrbit() && world.parking.move(e)) {
+    run.view = 7;
+    return;
+  }
   if (e.pointerId !== drag?.id) return;
   world.dragged = true;
   world.orbitTarget = drag.a + ((e.clientX - drag.x) / Math.min(innerHeight, innerWidth)) * 4.6;
@@ -628,6 +684,7 @@ canvas.addEventListener('pointermove', (e) => {
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
   canvas.addEventListener(name, (e) => {
     world?.inspection?.pointers.delete(e.pointerId);
+    world?.parking.touches.delete(e.pointerId);
     drag = null;
   });
 document.addEventListener('visibilitychange', () => {
@@ -695,14 +752,34 @@ function tick(dt, now) {
       run.started = true;
       for (const other of others) advancePose(other, STEP);
     }
-    run.step(controls.value, p.settings.assist, others);
+    const stop = online && run.track.arena && (popup || music.shown || document.hidden);
+    const inputs = stop ? { gas: 0, brake: run.car.speed > 1.35 ? 1 : 0, hand: 1, steer: 0 } : controls.value;
+    run.step(inputs, p.settings.assist, others);
+    if (run.track.arena && run.view === 7 && (!run.car.parked || inputs.gas || inputs.brake)) {
+      run.view = undefined;
+      world.parking.touches.clear();
+    }
     world.metres = run.odometer + (run.metres || 0);
-    if (run.started) replays.current?.capture(run.car, others, world.metres, world.driver.windscreen.motor);
+    if (run.started) replays.current?.record(run.car, others, world.metres, world.driver.windscreen.motor);
     accumulator -= STEP;
   }
   if (!run.done && run.mode !== 'practice' && run.completed > (run.paidLaps || 0)) {
     reward(p, run);
     save();
+  }
+  if (run.track.arena && !run.done) {
+    if (run.score >= (run.plazaBank || 0) + 10) {
+      run.plazaBank = run.score;
+      run.earned = Math.floor(run.score / 10);
+      if (reward(p, run)) save();
+    }
+    if (online) {
+      run.visitors = network.roster.length;
+      run.unread = network.meeting.unread;
+      run.focusId = network.meeting.focus != null ? 'player' + network.meeting.focus : null;
+      run.focusName = run.focusId && network.roster.find((q) => q.slot === network.meeting.focus)?.name;
+      network.meeting.locate(run.car, others, now);
+    }
   }
   stats.step(run);
   if (online) network.publish(run, now);
@@ -716,11 +793,16 @@ function tick(dt, now) {
     run.view ?? p.settings.camera
   );
   if (recorder.active) recorder.frame(now, run);
-  hud.update(run, others, world, wait, online ? network.ranking(run) : []);
+  hud.update(run, others, world, wait, online && !run.track.arena ? network.ranking(run) : []);
   sound.update(
     run.car,
     !mutedByBlur && !document.hidden,
-    world.lastMode === 3 ? world.driver.windscreen.motor : null
+    world.lastMode === 3 ? world.driver.windscreen.motor : null,
+    others,
+    world.cam,
+    online &&
+      network.voice.listen &&
+      network.roster.some((q) => q.talk && !network.meeting.silent.has(q.voicePeer))
   );
   if (run.done) finish();
 }

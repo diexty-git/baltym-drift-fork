@@ -1,3 +1,4 @@
+import { MeetingCall, audioPacket } from './meet-voice.js';
 import { icon, iconButton as btn } from './icons.js';
 
 // Each open mic has one outgoing audio-only connection per seated listener.
@@ -33,50 +34,68 @@ export class RoomVoice {
         !this.net.ready ||
         call.metadata?.kind !== 'baltym-audio' ||
         call.metadata?.room !== this.net.code ||
-        !this.member(call.peer)
+        !this.member(call.peer) ||
+        this.net.meet
       ) {
         call.close();
         return;
       }
-      const id = call.peer,
-        previous = this.incoming.get(id);
-      if (previous) this.drop(this.incoming, id);
-      const entry = { call };
-      this.incoming.set(id, entry);
-      const remove = () => {
-        if (this.incoming.get(id) === entry) this.drop(this.incoming, id);
-      };
-      call.on('close', remove);
-      call.on('error', remove);
-      call.on('stream', (stream) => {
-        if (
-          this.incoming.get(id) !== entry ||
-          !this.member(id) ||
-          stream.getVideoTracks().length ||
-          !stream.getAudioTracks().length
-        ) {
-          remove();
-          return;
-        }
-        if (entry.audio) return;
-        const audio = document.createElement('audio');
-        audio.setAttribute('playsinline', '');
-        audio.autoplay = true;
-        audio.hidden = true;
-        audio.dataset.radio = '';
-        entry.audio = audio;
-        audio.srcObject = stream;
-        document.body.append(audio);
-        stream.getAudioTracks()[0].addEventListener('ended', remove, { once: true });
-        this.play();
-        this.render();
-      });
-      try {
-        call.answer();
-      } catch {
-        remove();
-      }
+      this.accept(call);
     });
+  }
+  signal(from, data) {
+    const n = this.net;
+    if (!n.meet || !n.ready) return;
+    const msg = audioPacket(n.roster, from, n.slot, data);
+    if (!msg || (!n.isHost && msg.source !== data.source)) return;
+    if (msg.type === 'offer') {
+      try {
+        this.accept(new MeetingCall(this, msg.source, msg));
+      } catch {}
+    } else {
+      const map = msg.origin ? this.incoming : this.outgoing;
+      map.get(msg.source)?.call.accept(msg);
+    }
+  }
+  accept(call) {
+    const id = call.peer,
+      previous = this.incoming.get(id);
+    if (previous) this.drop(this.incoming, id);
+    const entry = { call };
+    this.incoming.set(id, entry);
+    const remove = () => {
+      if (this.incoming.get(id) === entry) this.drop(this.incoming, id);
+    };
+    call.on('close', remove);
+    call.on('error', remove);
+    call.on('stream', (stream) => {
+      if (
+        this.incoming.get(id) !== entry ||
+        !this.member(id) ||
+        stream.getVideoTracks().length ||
+        !stream.getAudioTracks().length
+      ) {
+        remove();
+        return;
+      }
+      if (entry.audio) return;
+      const audio = document.createElement('audio');
+      audio.setAttribute('playsinline', '');
+      audio.autoplay = true;
+      audio.hidden = true;
+      audio.dataset.radio = '';
+      entry.audio = audio;
+      audio.srcObject = stream;
+      document.body.append(audio);
+      stream.getAudioTracks()[0].addEventListener('ended', remove, { once: true });
+      this.play();
+      this.render();
+    });
+    try {
+      call.answer();
+    } catch {
+      remove();
+    }
   }
   member(peerId) {
     return peerId && this.net.roster.find((p) => p.slot !== this.net.slot && p.voicePeer === peerId);
@@ -97,9 +116,9 @@ export class RoomVoice {
   }
   play() {
     this.blocked = false;
-    for (const { audio } of this.incoming.values()) {
+    for (const [peer, { audio }] of this.incoming) {
       if (!audio) continue;
-      if (!this.listen || document.hidden) {
+      if (!this.listen || document.hidden || (this.net.meet && this.net.meeting.silent.has(peer))) {
         audio.pause();
         continue;
       }
@@ -114,7 +133,13 @@ export class RoomVoice {
   sync() {
     for (const id of this.outgoing.keys()) if (!this.member(id) || !this.stream) this.drop(this.outgoing, id);
     for (const id of this.incoming.keys()) if (!this.member(id)?.talk) this.drop(this.incoming, id);
-    if (this.stream && this.peer && !this.peer.destroyed && this.net.ready) {
+    if (
+      this.stream &&
+      this.peer &&
+      !this.peer.destroyed &&
+      this.net.ready &&
+      (!this.net.meet || this.net.roster.find((q) => q.slot === this.net.slot)?.talk)
+    ) {
       for (const p of this.net.roster) if (p.voicePeer && p.slot !== this.net.slot) this.dial(p.voicePeer);
     }
     this.render();
@@ -138,7 +163,9 @@ export class RoomVoice {
       this.backoff.set(id, timer);
     };
     try {
-      call = this.peer.call(id, this.stream, { metadata: { kind: 'baltym-audio', room: this.net.code } });
+      call = this.net.meet
+        ? new MeetingCall(this, id)
+        : this.peer.call(id, this.stream, { metadata: { kind: 'baltym-audio', room: this.net.code } });
     } catch {}
     if (!call) {
       retry();
@@ -166,6 +193,10 @@ export class RoomVoice {
     if (!this.net.ready) return;
     if (this.stream || this.pending) {
       this.off();
+      return;
+    }
+    if (this.net.meet && this.net.voiceBusy()) {
+      this.net.h.toast('Все микрофоны заняты. Подожди или напиши в чат');
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {

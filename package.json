@@ -12,6 +12,9 @@
     "test:cinema": "node scripts/cinema.mjs",
     "test:cabin": "node scripts/cabin.mjs",
     "test:cars": "node scripts/showroom.mjs",
+    "test:venue": "node scripts/venue.mjs",
+    "test:meet:public": "node scripts/meeting-public.mjs",
+    "test:meet": "node scripts/meeting.mjs",
     "test:rooms": "node scripts/rooms.mjs",
     "preview": "vite preview --port 4175",
     "publish:pages": "npm test && npm run build && node scripts/pages.mjs"

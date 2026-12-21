@@ -45,7 +45,24 @@ export class FilmCamera {
     cam.clearViewOffset();
     if (mode === 5) {
       const near = track.nearest(c.x, c.z);
-      if (first || !this.anchor || track.delta(near.s, this.s) > 9 || track.delta(near.s, this.s) < -42) {
+      if (track.arena) {
+        if (
+          first ||
+          !this.anchor ||
+          Math.hypot(x - this.anchor.x, z - this.anchor.z) > 36 ||
+          Math.hypot(x - this.anchor.x, z - this.anchor.z) < 3.2
+        ) {
+          this.anchor = {
+            x: x + Math.sin(this.heading) * 16 + Math.cos(this.heading) * 9,
+            z: z - Math.cos(this.heading) * 16 + Math.sin(this.heading) * 9,
+          };
+        }
+      } else if (
+        first ||
+        !this.anchor ||
+        track.delta(near.s, this.s) > 9 ||
+        track.delta(near.s, this.s) < -42
+      ) {
         this.s = near.s + 17;
         const side = track.delta(near.s, 0);
         const bend = wrap(track.at(this.s + 5).yaw - track.at(this.s - 6).yaw);

@@ -1,3 +1,4 @@
+import { BAYS, RINGS, SLALOM } from './plaza.js';
 import { number } from './math.js';
 
 export function projection(track, w = 150, h = 100, pad = 10) {
@@ -50,9 +51,13 @@ export class MiniMap {
     g.lineCap = 'round';
     g.lineJoin = 'round';
     g.strokeStyle = '#0a1222aa';
-    g.lineWidth = 13;
+    if (this.track.arena) {
+      g.fillStyle = '#5386a956';
+      g.fill(this.path);
+    }
+    g.lineWidth = this.track.arena ? 6 : 13;
     g.stroke(this.path);
-    g.lineWidth = 6;
+    g.lineWidth = this.track.arena ? 2.5 : 6;
     g.strokeStyle = '#f6fcffcf';
     g.stroke(this.path);
     g.beginPath();
@@ -70,8 +75,28 @@ export class MiniMap {
       g.strokeStyle = '#182234';
       g.stroke();
     };
-    dot(this.points[0], '#fff', 6);
-    for (const o of others) dot(this.pos(o), '#5afff3', 8);
+    if (this.track.arena) {
+      for (const p of RINGS) {
+        const [x, z] = this.pos(p);
+        const r = this.pos({ x: p.x + p.r, z: p.z })[0] - x;
+        g.beginPath();
+        g.arc(x, z, r, 0, 2 * Math.PI);
+        g.strokeStyle = '#dff7fdc4';
+        g.lineWidth = 2.2;
+        g.stroke();
+        dot([x, z], '#e5793b', 2.7);
+      }
+      for (const p of SLALOM) dot(this.pos(p), '#f7f5eb', 1.95);
+      for (const p of BAYS) {
+        const [x, z] = this.pos(p);
+        g.fillStyle = '#88d8fc';
+        g.fillRect(x - 1.5, z - 3, 2.7, 5);
+      }
+    } else dot(this.points[0], '#fff', 6);
+    for (const o of others)
+      if (o.id !== run.focusId) dot(this.pos(o), '#5afff3', this.track.arena ? 4.65 : 8);
+    const friend = run.focusId && others.find((o) => o.id === run.focusId);
+    if (friend) dot(this.pos(friend), '#ffda3c', 9);
     const c = run.car;
     g.save();
     g.translate(...this.pos(c));

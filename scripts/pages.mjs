@@ -30,6 +30,7 @@ try {
     paths.some(
       (p) =>
         p !== 'salon.mp4' &&
+        p !== 'meet.mp4' &&
         !/^(?:assets\/[\w.-]+\.(?:woff2?|css|js)|[\w.-]+\.(?:js|html|svg|png|webp|txt|webmanifest)|\.nojekyll)$/.test(
           p
         )
