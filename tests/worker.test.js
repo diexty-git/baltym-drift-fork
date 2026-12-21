@@ -8,6 +8,40 @@ const scope = 'https://game.test/baltym-drift/';
 const invite = scope + '?room=RACER3&meet=1';
 const cached = new Response('previous complete version');
 
+test('only the missing file is retried and an incomplete install never replaces a working copy', async () => {
+  for (const persistent of [false, true]) {
+    const listeners = {};
+    const attempts = [];
+    let removed,
+      ready = false,
+      result;
+    const add = async ({ url }) => {
+      attempts.push(url);
+      if (url.endsWith('.woff') && (persistent || attempts.length === 2)) throw new Error('503');
+    };
+    runInNewContext(worker.replace("['ASSETS']", "['index.html', 'font.woff']"), {
+      self: {
+        registration: { scope },
+        addEventListener: (name, fn) => (listeners[name] = fn),
+        skipWaiting: () => (ready = true),
+      },
+      caches: {
+        open: async () => ({ add }),
+        delete: async (key) => (removed = key),
+      },
+      URL,
+      Request,
+      setTimeout: (fn) => fn(),
+    });
+    listeners.install({ waitUntil: (promise) => (result = promise) });
+    if (persistent) await assert.rejects(result, /503/);
+    else await result;
+    assert.deepEqual(attempts, [scope + 'index.html', scope + 'font.woff', scope + 'font.woff']);
+    assert.equal(ready, !persistent);
+    assert.equal(removed, persistent ? 'baltym-drift:' + scope + ':BUILD_ID' : undefined);
+  }
+});
+
 // Exercise the actual fetch handler, including the time between headers and EOF.
 function navigate(fetch, cache = cached) {
   const listeners = {};

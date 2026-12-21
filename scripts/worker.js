@@ -10,7 +10,24 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(version);
-      await cache.addAll([...urls].map((url) => new Request(url, { cache: 'reload' })));
+      // One transient response (even a secondary font) used to cancel the
+      // entire install. Retry only that file and keep the old version active
+      // until the new copy is complete.
+      const store = async (url) => {
+        const download = () => cache.add(new Request(url, { cache: 'reload' }));
+        try {
+          await download();
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          await download();
+        }
+      };
+      try {
+        await Promise.all([...urls].map(store));
+      } catch (error) {
+        await caches.delete(version);
+        throw error;
+      }
       await self.skipWaiting();
     })()
   );

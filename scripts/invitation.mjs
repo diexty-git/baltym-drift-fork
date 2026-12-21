@@ -19,6 +19,8 @@ const method = process.argv.includes('--server')
 const race = process.argv.includes('--race');
 const interrupt = process.argv.includes('--interrupt');
 let dropped = 0;
+let attempts = 0;
+let failedEntries = 0;
 const b = await (wk ? webkit : chromium).launch(
   wk
     ? {}
@@ -135,7 +137,15 @@ async function open(role, path, imitateApp = false, mask = '') {
       await new Promise((resolve) => setTimeout(resolve, 8100));
       await r.fallback();
     });
-  if (mask === 'entry') await p.route(/\/index-[^\/]*\.js/, (r) => r.abort());
+  if (mask === 'entry')
+    await p.route(/\/index-[^\/]*\.js/, (r) => {
+      failedEntries++;
+      return r.abort();
+    });
+  if (mask === 'retry')
+    await p.route(/\/index-[^\/]*\.js/, (r) =>
+      ++attempts === 1 ? r.fulfill({ status: 503, body: 'Unavailable' }) : r.fallback()
+    );
   if (mask === 'slow') await p.route(/lake\.webp/, () => {});
   if (mask === 'css') await p.route(/\.css(\?|$)/, () => {});
   if (method !== 'auto' && (role === 'guest' || down)) {
@@ -155,7 +165,18 @@ const ready = async (p) => {
 try {
   if (process.argv.includes('--boot')) {
     const link = url + '?room=RACER3&meet=1';
-    for (const scenario of ['entry', 'css', 'three', 'canvas', 'context', 'old', 'quick', 'wait', 'slow']) {
+    for (const scenario of [
+      'entry',
+      'retry',
+      'css',
+      'three',
+      'canvas',
+      'context',
+      'old',
+      'quick',
+      'wait',
+      'slow',
+    ]) {
       const p = await open(
         'preview',
         scenario === 'old' ? url + '#room=RACER3&meet=1' : link,
@@ -163,6 +184,11 @@ try {
         scenario
       );
       if (scenario === 'entry' || scenario === 'css') {
+        if (scenario === 'entry') {
+          await p.locator('#arrival-retry').waitFor();
+          assert.equal(failedEntries, 2);
+          assert.equal(p.url(), link);
+        }
         await p.locator('#arrival-open').waitFor();
         await p.locator('#arrival-copy').tap();
         await p.locator('#arrival-link').waitFor();
@@ -171,7 +197,6 @@ try {
           ios ? /^x-safari-https:/ : /^intent:/
         );
         assert.equal(await p.locator('#arrival-link').inputValue(), link);
-        if (scenario === 'entry') await p.locator('#arrival-retry').waitFor();
         await shot(p, scenario);
       } else {
         if (scenario === 'quick' || scenario === 'wait') {
@@ -180,6 +205,10 @@ try {
           if (scenario === 'quick') await p.locator('#arrival-lite').tap();
         }
         await p.locator('#roomCode').waitFor();
+        if (scenario === 'retry') {
+          assert.equal(attempts, 2);
+          assert.equal(p.url(), link);
+        }
         if (scenario === 'quick') assert.equal(p.url(), link);
         assert.equal(await p.locator('#roomCode').inputValue(), 'RACER3');
         assert.equal(

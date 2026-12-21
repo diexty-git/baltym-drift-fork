@@ -84,8 +84,30 @@ by('arrival-retry').onclick = () => restart(false);
 const lite = by('arrival-lite');
 let chooseLite;
 lite.onclick = () => (chooseLite ? chooseLite() : restart(true));
+// Retry only on a failed entry download. The 3D module imports this same
+// entry by its original URL. A fresh document clears the failed module map
+// for both, including when storage is disabled by the messenger.
+const entry = document.querySelector('script[type="module"][src^="./assets/index-"]');
+const address = new URL(location.href);
+const retried = address.searchParams.get('retry') === '1';
+if (retried) {
+  address.searchParams.delete('retry');
+  try {
+    history.replaceState(history.state, '', address.href);
+  } catch {}
+}
 const error = (e) => {
   const el = e.target;
+  if (entry && el === entry && !retried) {
+    progress('Загрузка прервалась. Пробуем ещё раз…');
+    setTimeout(() => {
+      if (shell.hidden) return;
+      if (!field.hidden) return fail();
+      address.searchParams.set('retry', '1');
+      location.replace(address.href);
+    }, 500);
+    return;
+  }
   if (el === window || el?.tagName === 'SCRIPT') fail();
 };
 // An app browser can delay all painting until a blocking stylesheet
