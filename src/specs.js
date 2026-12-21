@@ -127,6 +127,7 @@ export function vehicleSpec(config) {
     car = CARS[cfg.model];
   return {
     ...car,
+    bodyOffset: 0.1 + 1.128 - 2.424 * (1 - car.front),
     hp: car.hp + PARTS[2].levels[cfg.engine],
     mu: 0.674 + 0.049 * cfg.tires,
     lock: PARTS[1].levels[cfg.rack],

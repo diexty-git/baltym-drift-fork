@@ -1,7 +1,8 @@
 import * as T from 'three';
+import { receiveLamps } from './lights.js';
 import { Batch, canvasMap, matte, flat } from './geometry.js';
 import { random, TAU, clamp } from './math.js';
-import { bankMaterial, drift } from './snowbank.js';
+import { bankMaterial, drift, SnowPack } from './snowbank.js';
 import { servicePark } from './start-area.js';
 import { logo } from './livery.js';
 import { WEATHER } from './sky.js';
@@ -60,7 +61,7 @@ function gateTexture() {
     word(g, 'ДРИФТ', 1482, 134, 173, 454, '#ff5125');
   });
 }
-function setup(maps, theme) {
+function setup(maps, theme, drivable = false) {
   maps.flags ??= flagTexture();
   maps.flags.userData.shared = true;
   maps.gate ??= gateTexture();
@@ -71,6 +72,7 @@ function setup(maps, theme) {
     flags = new Batch(matte({ map: maps.flags })),
     banner = new Batch(matte({ map: maps.gate })),
     hills = new Batch(bankMaterial(maps));
+  for (const batch of [plain, flags, banner]) receiveLamps(batch.mat, maps.ice);
   const shadows = new Batch(flat({ transparent: true, opacity: 0.27, depthWrite: false, map: maps.contact }));
   const wx = WEATHER[theme],
     night = theme === 3;
@@ -178,7 +180,10 @@ function setup(maps, theme) {
     plain.box(x, 1.025, z, 0.48, 0.106, 0.48, 0xfefefe);
   }
   const finish = () => {
-    for (const b of [plain, lit, flags, banner, hills]) b.finish(root);
+    for (const b of [plain, lit, flags, banner]) b.finish(root);
+    const bank = hills.finish(root);
+    if (drivable) root.userData.snow = new SnowPack(bank.geometry);
+    else bank.geometry.attributes.uv.array.fill(0);
     shadows.finish(root, { renderOrder: 1 });
     halos.finish(root, { renderOrder: 4 });
     return root;
@@ -186,15 +191,15 @@ function setup(maps, theme) {
   return { root, plain, lit, flags, banner, shade, cone, flag, tires, stake, lamp, hills, finish, wx };
 }
 
-export function course(t, maps) {
-  const art = setup(maps, t.theme);
+export function course(t, maps, theme = t.theme) {
+  const art = setup(maps, theme, true);
   const { plain, lit, banner, shade, cone, flag, stake, tires, lamp, hills } = art;
   const rand = random(136 + t.id);
   const at = (s, side, d = 0) => t.at(s, side * (t.half + d));
   for (let side of [-1, 1]) {
     const row = [];
-    for (let i = 0; i <= t.n; i++) {
-      const s = i * t.ds,
+    for (let i = 0; i <= t.n * 2; i++) {
+      const s = i * t.ds * 0.5,
         p = at(s, side);
       row.push({ ...p, rx: side * Math.cos(p.yaw), rz: side * Math.sin(p.yaw), s });
     }
@@ -212,7 +217,7 @@ export function course(t, maps) {
         const p = at(s, side, 0.6);
         flag(p.x, p.z, p.yaw + (side === 1 ? 0 : Math.PI), 0.775, (i + 1) % 2);
       }
-      if (i % 2 === 0 || t.theme === 3) {
+      if (i % 2 === 0 || theme === 3) {
         const a = at(s - 6, side, 3);
         lamp(a.x, a.z, 6.86 + rand() * 2.4);
       }

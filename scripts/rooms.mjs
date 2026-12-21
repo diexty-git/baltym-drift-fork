@@ -59,6 +59,16 @@ try {
   await pages[2].locator('[data-action=lobby-car]').click();
   await Promise.all(all.map((p) => p.locator('.drivers').getByText('ВАЗ-2106').waitFor()));
   console.log('Vehicle change received by all four peers');
+  await host.locator('[data-action=lobby-laps]').click();
+  await host.locator('[data-action=lobby-day]').click();
+  await Promise.all(
+    all.map(async (p) => {
+      await p.locator('.roomRules').getByText('2 круга').waitFor();
+      await p.locator('.roomRules').getByText('День').waitFor();
+      if (p !== host) assert.ok(await p.locator('[data-action=lobby-laps]').isDisabled());
+    })
+  );
+  console.log('Time of day and laps synchronized to four peers');
   await host.locator('[data-action=launch]').click();
   await Promise.all(all.map((p) => p.locator('#countdown').waitFor({ state: 'attached' })));
   await host.waitForTimeout(1450);
@@ -74,7 +84,7 @@ try {
           document.querySelector('#kmh')?.textContent,
           document.querySelector('#timer')?.textContent,
           document.querySelectorAll('#rank div').length,
-          document.querySelectorAll('#labels span').length,
+          document.querySelector('#gate')?.textContent,
         ])
       )
     )
@@ -82,6 +92,8 @@ try {
   for (const p of all) {
     assert.equal(await p.locator('#rank div').count(), 4);
     assert.ok(Number(await p.locator('#kmh').textContent()) > 2);
+    assert.equal(await p.locator('#gate').textContent(), 'Круг 1/2');
+    assert.equal(await p.locator('#labels,#bonus').count(), 0);
   }
   await Promise.all(all.map((p) => p.keyboard.up('w')));
   for (const p of all) {
@@ -90,7 +102,13 @@ try {
     await p.locator('.lobby').waitFor();
   }
   await host.waitForFunction(() => !document.querySelector('[data-action=launch]')?.disabled);
+  const slots = await host.locator('.drivers .roomRow b').allTextContents();
+  const drivers = slots.map((name) => all[Number(name.match(/\d+/)?.[0]) - 1]);
   await host.locator('[data-action=lobby-course]').click();
+  for (let i = 0; i < 4; i++) await host.locator('[data-action=lobby-laps]').click();
+  for (let i = 0; i < 2; i++) await host.locator('[data-action=lobby-day]').click();
+  await Promise.all(all.map((p) => p.locator('.roomRules').getByText('Без лимита').waitFor()));
+  await Promise.all(all.map((p) => p.locator('.roomRules').getByText('Ночь').waitFor()));
   await Promise.all(all.map((p) => p.locator('.roomSetup').getByText('Змейка').waitFor()));
   await host.locator('[data-action=lobby-car]').click();
   await Promise.all(
@@ -101,9 +119,23 @@ try {
   await host.locator('[data-action=launch]').click();
   await Promise.all(all.map((p) => p.locator('.trackTop').getByText('Змейка').waitFor()));
   console.log('Started second race with a new course and car in the same room');
+  // Only the back row accelerates. Front-row wheels must be moved by the bump.
+  await Promise.all(drivers.slice(2).map((p) => p.keyboard.down('w')));
+  await Promise.all(
+    drivers
+      .slice(0, 2)
+      .map((p) => p.waitForFunction(() => Number(document.querySelector('#kmh')?.textContent) > 2))
+  );
+  await Promise.all(drivers.slice(2).map((p) => p.keyboard.up('w')));
+  console.log(
+    'Contact pushed both stationary cars',
+    await Promise.all(drivers.map((p) => p.locator('#kmh').textContent()))
+  );
+  for (const p of all) assert.equal(await p.locator('#gate').textContent(), 'Круг 1/∞');
   for (const p of all) {
     await p.locator('[data-action=exit]').click();
-    await p.locator('[data-action=lobby]').click();
+    await p.locator('[data-action=finish]').click();
+    await p.locator('.result [data-action=lobby]').first().click();
     await p.locator('.lobby').waitFor();
   }
   await host.waitForFunction(() => document.querySelector('[data-action=launch]')?.disabled === false);

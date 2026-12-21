@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { clamp, mix, random, smooth } from './math.js';
 import { canvasMap } from './geometry.js';
+import { headlamps } from './lights.js';
 
 const layer = { depthWrite: false, transparent: true };
-export function fallingSnow(scene) {
+export function fallingSnow(scene, lights) {
   const n = 1850,
     rnd = random(752),
     geo = new T.BufferGeometry(),
@@ -12,9 +13,10 @@ export function fallingSnow(scene) {
   geo.setAttribute('position', new T.BufferAttribute(pos, 3));
   const mat = new T.ShaderMaterial({
     ...layer,
-    uniforms: { clock: { value: 0 }, density: { value: 1 }, size: { value: 1 }, speed: { value: 0 } },
+    uniforms: { ...lights, clock: { value: 0 }, size: { value: 1 } },
     vertexShader: `
-      uniform float clock,size,speed;
+      ${headlamps}
+      uniform float clock,size;
       varying float a;
       void main(){
         vec3 p=position;
@@ -26,7 +28,8 @@ export function fallingSnow(scene) {
         vec4 mv=viewMatrix*vec4(p+cameraPosition,1.);
         gl_Position=projectionMatrix*mv;
         float fade=1.-smoothstep(12.,18.,length(p));
-        a=fade*smoothstep(0.,1.8,-mv.z)*(.45+v*.46);
+        vec3 light=lightSpill(p+cameraPosition,vec3(0.,1.,0.),1.);
+        a=fade*smoothstep(.5,2.1,-mv.z)*(.41+v*.47)*(.95-.55*dusk+min(.92,light.r+light.b));
         gl_PointSize=clamp(size*(9.+v*14.)/max(1.,-mv.z),1.,11.);
       }`,
     fragmentShader: `
@@ -69,20 +72,27 @@ function powderMap() {
 }
 
 export class Spray {
-  constructor(scene, capacity = 360) {
+  constructor(scene, lights, capacity = 540) {
     const geometry = new T.BufferGeometry(),
       m = new T.ShaderMaterial({
         ...layer,
-        uniforms: { uMap: { value: powderMap() }, res: { value: 700 }, hue: { value: new T.Color() } },
+        uniforms: {
+          ...lights,
+          uMap: { value: powderMap() },
+          res: { value: 700 },
+          hue: { value: new T.Color() },
+        },
         vertexShader: `
+        ${headlamps}
         attribute vec4 data;
         uniform float res;
         varying vec4 state;
-        varying vec3 ice;
+        varying vec3 ice,light;
         void main(){
           vec4 mv=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*mv;
           state=data;
+          light=lightSpill(position,vec3(0.,1.,0.),1.);
           gl_PointSize=clamp(data.x*res/max(1.,-mv.z),1.,310.);
           state.y*=smoothstep(.3,1.4,-mv.z);
           // World elevation across the billboard, including camera roll.
@@ -92,7 +102,7 @@ export class Spray {
         }`,
         fragmentShader: `
         varying vec4 state;
-        varying vec3 ice;
+        varying vec3 ice,light;
         uniform sampler2D uMap;
         uniform vec3 hue;
         void main(){
@@ -102,9 +112,19 @@ export class Spray {
           float edge=length(v);
           float alpha=texture2D(uMap,t).a*(1.-smoothstep(.32,.495,edge));
           float elevation=ice.x+dot(v,ice.yz);
-          if(state.w>.5) alpha=1.-smoothstep(.1,.48,edge);
-          else alpha*=smoothstep(0.,.16,elevation);
-          gl_FragColor=vec4(hue,state.y*alpha);
+          vec3 tint=hue;
+          if(state.w>1.5){
+            float veil=texture2D(uMap,vec2(.38,.61)+v*.78).a;
+            alpha=mix(alpha,veil*.61,.46)*(1.-smoothstep(.17,.49,edge));
+            tint=mix(hue,vec3(.64,.72,.81),.48);
+          }else if(state.w>.5) {
+            vec2 shard=abs(t-.5);
+            alpha=1.-smoothstep(.24,.49,max(shard.x*.9,shard.y*1.25)+.15*edge);
+          }else {
+            tint*=.79+.17*alpha;
+            alpha*=smoothstep(.0,.19,elevation);
+          }
+          gl_FragColor=vec4(tint+light*.71,state.y*alpha);
           #include <colorspace_fragment>
         }`,
       });
@@ -119,48 +139,103 @@ export class Spray {
     geometry.setAttribute('position', this.position);
     geometry.setAttribute('data', this.data);
     this.index = 0;
+    this.fumes = new WeakMap();
   }
   reset() {
     for (const item of this.queue) item.alive = false;
+    this.fumes = new WeakMap();
     this.group.geometry.setDrawRange(0, 0);
   }
-  emit(car, dt, weight = 1) {
+  particle() {
+    const it = this.queue[this.index];
+    this.index = (this.index + 1) % this.count;
+    it.alive = true;
+    it.age = 0;
+    it.rot = Math.random() * 6.28;
+    it.kind = 0;
+    it.bounced = false;
+    return it;
+  }
+  // Condensation leaves the actual pipe with some of the car's velocity.
+  // Air drag and wind separate it from the car and make a rising idle plume.
+  exhaust(car, dt, weight, s, c, offset) {
+    const rpm = clamp(((car.rpm || 900 + car.speed * 180) - 900) / 5200);
+    const amount = (this.fumes.get(car) || 0) + dt * (19 + 12 * rpm) * Math.sqrt(weight);
+    this.fumes.set(car, amount % 1);
+    const rnd = Math.random;
+    for (let i = 0; i < Math.floor(amount); i++) {
+      const p = this.particle();
+      const z = 2.29 + offset,
+        age = (dt * (i + rnd())) / Math.floor(amount);
+      const flow = 1.44 + rpm * 1.4 + rnd() * 0.56;
+      p.kind = 2;
+      p.x = car.x - 0.539 * c - z * s - car.vx * age;
+      p.z = car.z - 0.539 * s + z * c - car.vz * age;
+      p.y = 0.215 - 2.2 * car.pitch - 0.54 * car.roll;
+      p.vx = 0.53 * car.vx - s * flow + 0.25 * (rnd() - 0.5);
+      p.vz = 0.53 * car.vz + c * flow + 0.24 * (rnd() - 0.5);
+      p.vy = 0.085 + rnd() * 0.13;
+      p.size = 0.104 + rnd() * 0.09;
+      p.grow = 0.72 + 0.48 * rnd();
+      p.ttl = 1.23 + rnd() * 0.67;
+      p.alpha = 0.166 + 0.07 * rnd() + 0.095 * rpm;
+    }
+  }
+  scatter(hit, car, weight) {
+    const rnd = Math.random;
+    const count = Math.min(27, Math.ceil((5 + hit.strength * 24) * weight));
+    for (let i = 0; i < count; i++) {
+      const p = this.particle(),
+        stone = i % 3 !== 0;
+      const dx = hit.x - car.x,
+        dz = hit.z - car.z;
+      p.kind = stone ? 1 : 0;
+      p.x = hit.x + (rnd() - 0.5) * 0.51;
+      p.z = hit.z + (rnd() - 0.5) * 0.51;
+      p.y = 0.09 + rnd() * 0.23;
+      p.vx = 0.21 * car.vx + dx * rnd() * 0.75 + (rnd() - 0.5) * 3;
+      p.vz = 0.21 * car.vz + dz * rnd() * 0.75 + (rnd() - 0.5) * 3;
+      p.vy = stone ? 1.2 + 3.95 * rnd() : 0.35 + rnd() * 0.84;
+      p.size = stone ? 0.047 + rnd() * 0.143 : 0.48 + rnd() * 0.48;
+      p.grow = stone ? 0 : 1.35;
+      p.ttl = stone ? 1.1 + rnd() * 0.32 : 1 + rnd() * 0.58;
+      p.alpha = stone ? 0.97 : 0.47;
+    }
+  }
+  emit(car, dt, weight = 1, hit = null, offset = 0) {
+    if (!dt) return;
     const sin = Math.sin(car.yaw),
       cos = Math.cos(car.yaw),
       rnd = Math.random;
+    this.exhaust(car, dt, weight, sin, cos, offset);
+    if (hit && car.speed > 0.92) this.scatter(hit, car, weight);
     const drift = clamp(Math.abs(car.beta) * 1.28 + car.spin * 0.56 + car.hand * 0.8 + car.off * 0.94);
     const speed = clamp(car.speed / 10);
-    const strength = speed * (0.038 + drift);
-    let count = (170 * strength + 4) * dt * weight;
+    const strength = speed * (0.052 + drift);
+    let count = 171 * strength * dt * weight;
     count = Math.floor(count) + (rnd() < count % 1 ? 1 : 0);
     for (let i = 0; i < count; i++) {
-      const it = this.queue[this.index];
-      this.index = (this.index + 1) % this.count;
-      const smoke = strength < 0.025 || rnd() < 0.031;
+      const it = this.particle();
       const side = rnd() < 0.5 ? 1 : -1,
         rear = car.off < 0.09 || rnd() < 0.62;
-      const x = smoke ? -0.538 : side * 0.775,
-        z = smoke ? 2.29 : rear ? 1.31 : -1.09;
-      const stone = !smoke && rnd() < 0.37;
-      const kick = smoke
-        ? 0
-        : (rear ? -car.v * 0.25 : side * car.off) * (rnd() * 0.35 + 0.79) + side * (0.6 + rnd() * 0.84);
-      const rpm = smoke ? 1.02 : (car.spin * 4 + 1.23) * rnd();
-      const k = rnd() * 0.043;
-      it.alive = true;
-      it.age = 0;
+      const x = side * 0.775,
+        z = (rear ? 1.31 : -1.09) + offset;
+      const stone = rnd() < 0.38;
+      const kick =
+        (rear ? -car.v * 0.25 : side * car.off) * (rnd() * 0.35 + 0.79) + side * (0.6 + rnd() * 0.84);
+      const rpm = (car.spin * 4 + 1.23) * rnd();
+      const k = rnd() * dt;
       it.x = car.x + x * cos - z * sin - car.vx * k;
-      it.y = smoke ? 0.204 : 0.089;
+      it.y = 0.089;
       it.z = car.z + x * sin + z * cos - car.vz * k;
       it.vx = 0.15 * car.vx + kick * cos - rpm * sin;
       it.vz = 0.15 * car.vz + kick * sin + rpm * cos;
-      it.vy = smoke ? 0.31 + rnd() * 0.23 : stone ? rnd() * 4 : 0.22 + rnd() * (0.34 + drift * 0.69);
-      it.rot = rnd() * 6.28;
-      it.size = smoke ? 0.216 : stone ? 0.028 + rnd() * 0.076 : 0.28 + rnd() * 0.45;
-      it.grow = smoke ? 0.69 : stone ? 0 : 1.15 + rnd() * 0.97;
-      it.ttl = smoke ? 1.34 : stone ? 0.41 + rnd() * 0.44 : 0.56 + rnd() * 0.96;
-      it.alpha = smoke ? 0.25 : stone ? 0.84 : 0.25 + rnd() * 0.36;
-      it.stone = stone;
+      it.vy = stone ? rnd() * 4 : 0.22 + rnd() * (0.34 + drift * 0.69);
+      it.size = stone ? 0.027 + rnd() * 0.068 : 0.28 + rnd() * 0.45;
+      it.grow = stone ? 0 : 1.15 + rnd() * 0.97;
+      it.ttl = stone ? 0.41 + rnd() * 0.44 : 0.56 + rnd() * 0.96;
+      it.alpha = stone ? 0.84 : 0.247 + rnd() * 0.34;
+      it.kind = stone ? 1 : 0;
     }
   }
   tick(dt, height, theme) {
@@ -176,14 +251,28 @@ export class Spray {
       it.x += (it.vx + it.age * 0.43) * dt;
       it.y += it.vy * dt;
       it.z += it.vz * dt;
-      if (it.stone) it.vy -= dt * 9.4;
+      if (it.kind === 1) {
+        it.vy -= dt * 9.81;
+        if (it.y < 0.01 && !it.bounced) {
+          it.y = 0.017;
+          it.vy *= -0.25;
+          it.vx *= 0.55;
+          it.vz *= 0.55;
+          it.bounced = true;
+        }
+      } else if (it.kind === 2) {
+        const drag = Math.exp(-dt * 2.24);
+        it.vx = it.vx * drag + Math.sin(it.rot + it.age * 2.6) * dt * 0.58;
+        it.vz = it.vz * drag + Math.cos(it.rot - it.age * 2.4) * dt * 0.54;
+        it.vy += dt * 0.54;
+      }
       this.position.setXYZ(count, it.x, it.y, it.z);
       this.data.setXYZW(
         count,
         it.size + it.age * it.grow,
         it.alpha * (1 - t) ** 1.55,
         it.rot + 0.56 * it.age,
-        it.stone ? 1 : 0
+        it.kind
       );
       count++;
     }
@@ -191,13 +280,13 @@ export class Spray {
     this.data.needsUpdate = true;
     this.group.geometry.setDrawRange(0, count);
     this.group.material.uniforms.res.value = height;
-    this.group.material.uniforms.hue.value.set(theme === 3 ? 0xc2d6fe : 0xf4fbff);
+    this.group.material.uniforms.hue.value.set([0xfff8ee, 0xf4fbff, 0xffe4cd, 0x94abcc][theme]);
   }
 }
 
 export class Tracks {
-  constructor(scene) {
-    this.capacity = 2800;
+  constructor(scene, lights) {
+    this.capacity = 6144;
     this.count = 0;
     this.top = 0;
     this.previous = new Map();
@@ -205,7 +294,7 @@ export class Tracks {
     const p = (this.position = new T.BufferAttribute(new Float32Array(this.capacity * 12), 3).setUsage(
       T.DynamicDrawUsage
     ));
-    const fade = (this.fade = new T.BufferAttribute(new Float32Array(this.capacity * 8), 2).setUsage(
+    const fade = (this.fade = new T.BufferAttribute(new Float32Array(this.capacity * 16), 4).setUsage(
       T.DynamicDrawUsage
     ));
     const index = [];
@@ -219,23 +308,35 @@ export class Tracks {
     const m = new T.ShaderMaterial({
       ...layer,
       side: T.DoubleSide,
-      uniforms: { now: { value: 0 } },
+      uniforms: { now: { value: 0 }, dusk: lights.dusk },
       vertexShader: `
         uniform float now;
-        attribute vec2 fade;
-        varying vec2 f;
+        attribute vec4 fade;
+        varying vec4 imprint;
         void main(){
-          f.x=fade.x*(1.-smoothstep(5.,11.,now-fade.y));
-          f.y=mod(float(gl_VertexID),4.);
-          f.y=(f.y>0. && f.y<3.) ? 1. : 0.;
+          float corner=mod(float(gl_VertexID),4.);
+          imprint=vec4((corner==1.||corner==2.)?1.:-1.,
+            fade.x*(1.-smoothstep(7.,17.,now-fade.y)),fade.z,fade.w);
           gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
         }`,
       fragmentShader: `
-        varying vec2 f;
+        varying vec4 imprint;
+        uniform float dusk;
         void main(){
-          float k=1.-smoothstep(.34,.5,abs(f.y-.5));
-          float s=.65+.35*smoothstep(.24,.47,abs(f.y-.5));
-          gl_FragColor=vec4(.12,.21,.32,k*f.x*s);
+          float x=abs(imprint.x);
+          float aa=clamp(fwidth(imprint.x),.028,.28);
+          float core=1.-smoothstep(.55-aa,.66+aa,x);
+          float ridge=1.-smoothstep(.0,.18+aa,abs(x-.736));
+          // Narrow centre grooves and staggered V-shaped winter tread.
+          // Fade the tread at distance instead of letting it shimmer.
+          float grooves=1.-smoothstep(.015,.068+aa,abs(x-.245));
+          float stride=imprint.z*8.6+.63*x;
+          float tread=1.-smoothstep(.0,.19,abs(fract(stride)-.5));
+          float detail=(1.-smoothstep(.19,.74,fwidth(stride)))*(1.-imprint.w*.86);
+          float ink=(.71+.19*imprint.w)-(grooves*.41+tread*.32)*detail;
+          vec3 ice=mix(vec3(.13,.24,.34),vec3(.030,.070,.14),dusk);
+          vec3 lip=mix(vec3(.924,.981,1.),vec3(.465,.58,.72),dusk);
+          gl_FragColor=vec4(mix(ice,lip,ridge),imprint.y*(core*ink+.39*ridge));
         }`,
     });
     m.forceSinglePass = true;
@@ -252,35 +353,49 @@ export class Tracks {
     this.now = 0;
     this.mesh.geometry.setDrawRange(0, 0);
   }
-  push(car, key) {
+  push(car, key, offset = 0) {
     const before = this.previous.get(key);
     const gap = before ? Math.hypot(car.x - before.x, car.z - before.z) : 0;
-    if (before && gap < 0.124) return;
+    if (before && gap < 0.16) return;
     const c = Math.cos(car.yaw),
       s = Math.sin(car.yaw);
-    const amount = 0.125 + clamp(Math.abs(car.beta) + car.spin * 0.67 + car.hand * 0.51) * 0.47;
-    const current = { x: car.x, z: car.z };
-    for (let side of [-1, 1]) {
-      const x = car.x + side * 0.762 * c - s * 1.299,
-        z = car.z + side * 0.762 * s + c * 1.299;
-      const dx = 0.117 * c,
-        dz = 0.117 * s;
-      const edge = (current[side] = [x - dx, z - dz, x + dx, z + dz]);
-      if (gap > 0.1 && gap < 2.5) {
-        const a = before[side];
-        let base = this.top * 4;
-        const p = this.position;
-        p.setXYZ(base, a[0], 0.012, a[1]);
-        p.setXYZ(base + 1, a[2], 0.012, a[3]);
-        p.setXYZ(base + 2, edge[2], 0.012, edge[3]);
-        p.setXYZ(base + 3, edge[0], 0.012, edge[1]);
-        for (let j = 0; j < 4; j++) this.fade.setXY(base + j, amount, this.now);
-        this.top = (this.top + 1) % this.capacity;
-        this.count = Math.min(this.capacity, this.count + 1);
-        this.dirty = true;
-      }
+    const curr = { x: car.x, z: car.z, wheels: [] };
+    const slip = clamp(Math.abs(car.beta) + car.spin * 0.68 + car.hand * 0.67);
+    const emit = gap > 0.1 && gap < 2.85;
+    for (let i = 0; i < 4; i++) {
+      const side = i % 2 === 0 ? -1 : 1,
+        rear = i > 1;
+      const axle = (rear ? 1.296 : -1.128) + offset;
+      const x = car.x + side * 0.762 * c - s * axle,
+        z = car.z + side * 0.762 * s + c * axle;
+      const angle = car.yaw + (rear ? 0 : side < 0 ? car.steerL : car.steerR);
+      const dx = 0.17 * Math.cos(angle),
+        dz = 0.17 * Math.sin(angle);
+      const edge = { x, z, dx, dz, length: 0 };
+      curr.wheels.push(edge);
+      if (!emit) continue;
+      const a = before.wheels[i];
+      const base = this.top * 4,
+        p = this.position;
+      edge.length = a.length + Math.hypot(x - a.x, z - a.z);
+      const amount = rear ? 0.2 + 0.32 * slip : 0.102 + 0.106 * slip;
+      p.setXYZ(base, a.x - a.dx, 0.011, a.z - a.dz);
+      p.setXYZ(base + 1, a.x + a.dx, 0.011, a.z + a.dz);
+      p.setXYZ(base + 2, x + dx, 0.011, z + dz);
+      p.setXYZ(base + 3, x - dx, 0.011, z - dz);
+      for (let j = 0; j < 4; j++)
+        this.fade.setXYZW(base + j, amount, this.now, j < 2 ? a.length : edge.length, slip);
+      this.top = (this.top + 1) % this.capacity;
+      this.count = Math.min(this.capacity, this.count + 1);
     }
-    this.previous.set(key, current);
+    if (emit) {
+      // Four neighbouring quads are written together. Capacity is a multiple of four.
+      const from = (this.top || this.capacity) - 4;
+      this.position.addUpdateRange(from * 12, 48);
+      this.fade.addUpdateRange(from * 16, 64);
+      this.dirty = true;
+    }
+    this.previous.set(key, curr);
   }
   tick(dt) {
     this.now += dt;

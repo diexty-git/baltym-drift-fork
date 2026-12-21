@@ -13,6 +13,10 @@ const paths = {
   next: '<path d="m9 5 7 7-7 7"/>',
   prev: '<path d="m15 5-7 7 7 7"/>',
   go: '<path stroke="none" fill="currentColor" d="M0 3h6l7 9-7 9H0l7-9zM10 3h6l7 9-7 9h-6l7-9z"/>',
+  dawn: '<path d="M2 17h20M4 21h16M6 17a6 6 0 0 1 12 0M12 2v6m-3-3 3-3 3 3M3 9l2 2m16-2-2 2"/>',
+  sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  dusk: '<path d="M2 17h20M4 21h16M6 17a6 6 0 0 1 12 0M12 2v6M9 5l3 3 3-3M3 9l2 2m16-2-2 2"/>',
+  moon: '<path d="M21.5 14A9.8 9.8 0 0 1 10 2.5 9.7 9.7 0 1 0 21.5 14ZM18 3v6m-3-3h6"/>',
   snow: '<path d="M12 1v22m-3-20 3 3 3-3m-6 18 3-3 3 3M2.5 6.5l19 11M2.5 17.5l19-11M3 10l4-1-1-4m12 14-1-4 4-1M3 14l4 1-1 4M18 5l-1 4 4 1"/>',
   location:
     '<path d="M19.5 9c0 5.7-7.5 13-7.5 13S4.5 14.7 4.5 9a7.5 7.5 0 0 1 15 0Z"/><circle cx="12" cy="9" r="2.6"/>',

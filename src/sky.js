@@ -17,7 +17,7 @@ export const WEATHER = [
     flakes: 0.34,
   },
   {
-    name: 'Иней',
+    name: 'День',
     tint: 0xc7e7ff,
     fog: 0xb0cfe3,
     sun: 0xfff6e3,
@@ -41,15 +41,15 @@ export const WEATHER = [
     flakes: 0.22,
   },
   {
-    name: 'Сумерки',
-    tint: 0x627eb0,
-    fog: 0x6b7892,
-    sun: 0x8eaaf9,
-    power: 1.09,
-    top: 0xc5d6ff,
-    fill: 1.26,
-    snow: 0x7488a8,
-    dir: [-0.71, 0.18, 0.68],
+    name: 'Ночь',
+    tint: 0x354d78,
+    fog: 0x3d506d,
+    sun: 0xa4c5ff,
+    power: 0.71,
+    top: 0xc1d5ff,
+    fill: 0.75,
+    snow: 0x425779,
+    dir: [-0.71, 0.263, 0.68],
     flakes: 0.55,
   },
 ];
@@ -100,6 +100,21 @@ export function lighting(scene, maps) {
       varying vec3 ray;
       uniform vec3 uSun,tint,fogTint;
       uniform float warm,night;
+      float cellHash(vec2 p){
+        vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+        a+=dot(a,a.yzx+33.33);
+        return fract((a.x+a.y)*a.z);
+      }
+      float stars(vec2 sky){
+        vec2 p=sky*vec2(163.,152.);
+        vec2 cell=floor(p);
+        float random=cellHash(cell);
+        vec2 delta=fract(p)-.2-.6*vec2(cellHash(cell-4.1),cellHash(cell*.93+7.1));
+        float size=.028+.091*pow(random,4.);
+        float footprint=clamp(fwidth(p.y),.067,1.);
+        float visibility=size/(size+footprint);
+        return smoothstep(.891,1.,random)*(1.-smoothstep(0.,size+footprint*.82,length(delta)))*visibility;
+      }
       void main(){
         vec3 d=normalize(ray);
         vec3 center=normalize(vec3(uSun.x,0.,uSun.z));
@@ -112,11 +127,28 @@ export function lighting(scene, maps) {
         float strip=exp(-abs(el)*6.);
         sky+=vec3(.98,.32,.09)*strip*warm*(.04+.32*exp(-dl*2.));
         sky=mix(sky,fogTint,.76*(1.-smoothstep(-.05,.082,d.y)));
-        float disk=1.-smoothstep(.016,.019,dl);
+        float aa=max(.001,fwidth(dl)*.67);
+        float size=mix(.017,.024,night);
+        float disk=1.-smoothstep(size-aa,size+aa,dl);
         vec3 shine=vec3(1.,.53,.19);
         sky+=mix(shine,vec3(.6,.75,1.),night)*((exp(-dl*8.)*.74+exp(-dl*29.)*.8)*warm + .17*exp(-dl*11.));
         sky+=disk*vec3(2.,1.27,.86);
         sky+=vec3(1.,.61,.26)*exp(-length(vec2(ang*1.7,(d.y-uSun.y)*25.))*1.6)*warm*.13;
+        if(night>.5) {
+          float lift=1.-smoothstep(.03,.62,d.y);
+          vec3 dark=mix(vec3(.002,.005,.019),vec3(.021,.05,.117),lift);
+          dark+=tex*vec3(.018,.025,.042)*(.55+.45*lift);
+          // A quiet band of winter sky, fixed to the horizon as the camera turns.
+          float band=.265+.096*sin(ang*3.+.8)+.042*sin(ang*7.-.61)+.018*sin(ang*14.);
+          float curtain=.5+.21*sin(ang*13.)+.09*cos(ang*23.)+.035*sin(ang*71.+d.y*5.);
+          float glow=exp(-max(d.y-band,0.)*6.-abs(min(d.y-band,0.))*37.);
+          dark+=vec3(.012,.079,.071)*glow*curtain*(.5+.5*cos(ang-1.));
+          dark+=vec3(.66,.79,1.)*stars(vec2(ang,el))*.81*smoothstep(.09,.37,d.y);
+          sky=mix(dark,fogTint,.72*(1.-smoothstep(.005,.148,d.y)));
+          sky+=vec3(.33,.56,1.)*(.084*exp(-dl*4.)+.24*exp(-dl*22.)+.35*exp(-dl*58.));
+          float detail=.83+.10*sin(d.z*411.+sin(d.x*233.))*cos(d.y*265.);
+          sky=mix(sky,vec3(.86,.93,1.)*detail+.135,disk);
+        }
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`,
@@ -143,6 +175,7 @@ export function lighting(scene, maps) {
     rim.position.set(-sun.x, 0.4, -sun.z).multiplyScalar(80);
     hemisphere.color.set(info.top);
     hemisphere.intensity = info.fill;
+    rim.intensity = theme === 3 ? 0.57 : 0.64;
     const u = skyMat.uniforms;
     u.tint.value.set(info.tint);
     u.fogTint.value.set(info.fog);

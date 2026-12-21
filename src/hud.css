@@ -25,7 +25,7 @@
 }
 .hudTools .iconBtn,
 #hud .raceInfo,
-#hud .points > div:first-child,
+#hud .points,
 .mapBox {
   background: #091728b8;
   border: 1px solid #e2f2ff42;
@@ -80,64 +80,7 @@
   transform-origin: left center;
   transform: scaleX(0);
 }
-.points {
-  left: 50%;
-  top: var(--ht);
-  transform: translateX(-50%);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-}
-.points > div:first-child {
-  font-family: var(--display);
-  font-size: 26px;
-  padding: 8px 21px 7px;
-  white-space: nowrap;
-}
-.points small {
-  font:
-    600 13px 'Golos Text Variable',
-    sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: #dae7f3;
-}
-#series {
-  font-family: var(--display);
-  font-size: clamp(23px, 3.6vmin, 40px);
-  transform: skew(-7deg);
-  text-shadow:
-    0 2px 2px #10192783,
-    0 1px 12px #07162cbd;
-  white-space: nowrap;
-  line-height: 1.2;
-}
-#combo {
-  font-weight: 400;
-  color: #ffbb53;
-}
-#series.fading {
-  opacity: 0.6;
-}
-#bonus {
-  font-size: clamp(13px, 1.81vmin, 19px);
-  padding: 0.33em 0.78em;
-  background: #112238dc;
-  border-radius: 8px;
-  color: white;
-  white-space: nowrap;
-}
-#bonus.bad {
-  background: #9c310bf0;
-}
-#bonus.good {
-  background: #ff5214;
-}
-#bonus.pair {
-  background: #126f78;
-}
+
 #raceHint,
 #countdown {
   top: 38%;
@@ -290,18 +233,6 @@
 #rank div.mine {
   color: var(--amber);
 }
-#labels span {
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: #b6fffc;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: #06162aba;
-  border-radius: 7px;
-  padding: 5px 8px;
-}
 #controls {
   display: none;
   --unit: clamp(56px, min(10vw, 19vh), 109px);
@@ -382,7 +313,7 @@
   border-color: #ffe9cbb5;
 }
 #controls .gas.pressed {
-  background: #ff7624;
+  background: linear-gradient(to top, #ff7624 0 var(--pedal, 100%), #894535 var(--pedal, 100%) 100%);
   box-shadow:
     0 0 30px #ff410977,
     inset 0 2px 8px #fff4;
@@ -491,28 +422,15 @@
     height: 4px;
     margin: 6px 0;
   }
-  .points > div:first-child {
-    font-size: 18px;
-    padding: 8px 13px;
-  }
-  .points small {
-    font-size: 10px;
-  }
   .hasTouch .mapBox {
     top: calc(var(--ht) + 70px);
     width: 105px;
     padding: 3px 10px;
   }
-  #bonus {
-    font-size: 12px;
-  }
   .keyGuide,
   .touchGuide {
     font-size: 12px;
     padding: 8px 12px;
-  }
-  #series {
-    font-size: 20px;
   }
   .hasTouch .digits,
   .digits {
@@ -539,9 +457,6 @@
   #rank div {
     padding: 4px 7px;
     min-width: 114px;
-  }
-  #labels span {
-    font-size: 11px;
   }
   #prompt {
     font-size: 14px;
@@ -573,16 +488,6 @@
   .hudTools .iconBtn {
     min-width: clamp(35px, 10.43vw, 46px);
     min-height: clamp(35px, 10.43vw, 46px);
-  }
-  .points {
-    top: calc(var(--ht) + 94px);
-  }
-  .points > div:first-child {
-    font-size: 21px;
-    padding: 8px 15px;
-  }
-  .points small {
-    font-size: 10px;
   }
   .hasTouch .mapBox,
   .mapBox {
@@ -633,14 +538,8 @@
   #prompt {
     font-size: 14px;
   }
-  #series {
-    font-size: 21px;
-  }
   #raceHint {
     top: 40%;
-  }
-  #labels span {
-    font-size: 11px;
   }
 }
 @media (max-width: 365px) {
@@ -654,13 +553,6 @@
   .hudTools .iconBtn svg {
     width: 18px;
     height: 18px;
-  }
-  .points > div:first-child {
-    font-size: 17px;
-    padding: 7px 10px;
-  }
-  .points {
-    top: calc(var(--ht) + 76px);
   }
 }
 
@@ -679,13 +571,7 @@
 @media (max-width: 365px) and (max-height: 610px) {
   .meter,
   .hasTouch .meter {
-    bottom: calc(max(5.3vh, env(safe-area-inset-bottom)) + 94px);
-  }
-  .points {
-    gap: 3px;
-  }
-  #series {
-    font-size: 19px;
+    bottom: calc(max(5.3vh, env(safe-area-inset-bottom)) + 109px);
   }
 }
 @media (max-height: 530px) and (min-aspect-ratio: 19/20) {
@@ -718,11 +604,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-#labels span {
-  max-width: min(170px, 38vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 @media (max-aspect-ratio: 19/20) {
   .hasTouch #rank div {
@@ -790,4 +671,199 @@
 #myCar::after {
   inset: 3px 5px;
   background: #fe5716;
+}
+
+/* Fixed-width telemetry keeps the road free of score banners. */
+#hud {
+  font-variant-numeric: tabular-nums;
+}
+#gate.wrong {
+  color: #ffb96c;
+}
+.lapInfo {
+  gap: 0.38em;
+}
+#hud .points {
+  left: 50%;
+  top: var(--ht);
+  transform: translateX(-50%);
+  width: clamp(212px, 18.2vw, 290px);
+  overflow: hidden;
+  font-size: clamp(14px, 1.3vw, 18px);
+  white-space: nowrap;
+}
+.scoreLine,
+#proximity {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  padding-inline: 0.86em;
+}
+.scoreLine {
+  height: 2.84em;
+}
+#total {
+  font: 1.69em/1 var(--display);
+  letter-spacing: -0.025em;
+}
+#total.large {
+  font-size: 1.33em;
+}
+.scoreLine small {
+  font-size: 0.8em;
+  color: #c8d6e5;
+}
+#combo,
+#pairBonus {
+  margin-left: auto;
+  font-weight: 680;
+}
+#combo {
+  font-size: 1.21em;
+  color: #ffbb53;
+}
+#proximity {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr auto;
+  background: #14283ed6;
+  color: #d4e4f3;
+  border-top: 1px solid #ffffff25;
+  font-size: 0.94em;
+  height: 2.46em;
+  padding-bottom: 0.17em;
+  transition:
+    color 0.26s,
+    background-color 0.26s;
+}
+#proximity.active {
+  color: #bffdfd;
+  background: #0a454ccc;
+}
+#proximity .icon {
+  height: 1.2em;
+  width: 1.2em;
+}
+#pairBonus {
+  font-size: 1.12em;
+}
+#closeFill {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #62eadd;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.125s linear;
+}
+#rank div {
+  width: clamp(150px, 16vw, 224px);
+}
+#angle {
+  transition: color 0.23s;
+}
+@media (max-height: 530px) and (min-aspect-ratio: 19/20) {
+  #hud .points {
+    font-size: 12px;
+    width: 184px;
+  }
+  .scoreLine {
+    height: 2.71em;
+  }
+  #proximity {
+    height: 2.36em;
+    font-size: 1em;
+  }
+  #rank div {
+    width: 132px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 610px) and (orientation: landscape) {
+  #hud .points {
+    width: 166px;
+    font-size: 11px;
+  }
+  .raceInfo {
+    width: 150px;
+  }
+  .scoreLine,
+  #proximity {
+    padding-inline: 0.58em;
+  }
+  #rank div {
+    width: 123px;
+  }
+}
+@media (max-aspect-ratio: 19/20) {
+  #hud .points {
+    width: clamp(134px, 42vw, 238px);
+    font-size: clamp(11px, 3vw, 16px);
+    top: calc(var(--ht) + clamp(76px, 21vw, 96px));
+  }
+  #rank,
+  .hasTouch #rank {
+    left: auto;
+    right: var(--hr);
+    transform: none;
+    bottom: auto;
+  }
+  #rank div {
+    width: 24vw;
+    max-width: 24vw;
+    min-width: 0;
+  }
+  .hasTouch .mapBox,
+  .mapBox {
+    width: 23vw;
+  }
+  .scoreLine,
+  #proximity {
+    padding-inline: 0.62em;
+    gap: 0.28em;
+  }
+  #proximity {
+    font-size: 0.97em;
+    height: 2.55em;
+  }
+  .scoreLine small {
+    display: none;
+  }
+  #total {
+    font-size: 1.55em;
+  }
+  #total.large {
+    font-size: 1.21em;
+  }
+  #combo {
+    font-size: 1.08em;
+  }
+  #gate {
+    font-size: 0.89em;
+  }
+}
+@media (max-width: 365px) and (orientation: portrait) {
+  #hud {
+    --edge: 9px;
+  }
+  .raceInfo {
+    width: 46vw;
+    padding: 8px 9px;
+  }
+  #proximity {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  #proximity .icon {
+    display: none;
+  }
+  #hud .points {
+    top: calc(var(--ht) + 70px);
+  }
+  .hasTouch .mapBox,
+  .mapBox {
+    top: calc(var(--ht) + 70px);
+  }
+  #rank div {
+    font-size: 9px;
+  }
 }

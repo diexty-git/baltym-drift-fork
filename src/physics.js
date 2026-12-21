@@ -35,6 +35,9 @@ export class Car {
       steer: 0,
       turn: 0,
       swingLoad: 0,
+      charge: 0,
+      anchor: 0,
+      hang: 0,
       flick: 0,
       slipFL: 0,
       slipFR: 0,
@@ -65,6 +68,8 @@ export class Car {
       paceBrake: 0,
       guard: 0,
       impact: 0,
+      nudge: 0,
+      scrape: 0,
       reverseDelay: 0,
       frontSpin: 0,
       rearSpin: 0,
@@ -89,6 +94,8 @@ export class Car {
     this.hand = move(this.hand, clamp(input.hand || 0), dt * 10);
     this.turn = damp(this.turn, turn, abs(turn) > abs(this.turn) ? 6.3 : 8, dt);
     this.off = smooth(0.03, 2.25, snow);
+    this.nudge = move(this.nudge, 0, dt * 2.9);
+    this.scrape = move(this.scrape, 0, dt * 5);
     this.impact = move(this.impact, 0, dt * 2.5);
     const hand = this.hand,
       off = this.off;

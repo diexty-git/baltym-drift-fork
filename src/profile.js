@@ -1,4 +1,5 @@
 import { CARS, STYLES, PARTS, cleanConfig, DEFAULT_CONFIG } from './specs.js';
+import { courseRules } from './rules.js';
 import { clamp } from './math.js';
 
 export function nickname(value) {
@@ -18,6 +19,7 @@ export const newProfile = () => ({
   credits: 650,
   model: 0,
   track: 0,
+  ...courseRules(),
   mode: 'solo',
   lead: false,
   garage: CARS.map((car, model) => ({ ...DEFAULT_CONFIG, paint: car.color, number: car.number, model })),
@@ -46,6 +48,7 @@ export function readProfile(store) {
       credits: int(data.credits, 999999999, 650),
       model: int(data.model, 2),
       track: int(data.track, 3),
+      ...courseRules(data),
       mode: data.mode === 'pair' ? 'pair' : 'solo',
       lead: data.lead === true,
       laps: int(data.laps, 9999999),
@@ -106,19 +109,25 @@ export function buyStyle(p, key, value) {
   return true;
 }
 export function reward(p, run) {
-  if (run.paid) return 0;
-  run.paid = true;
-  const gain = run.reward;
+  if (run.mode === 'practice') return 0;
+  const laps = run.completed || (run.done && !run.stopEarly ? 1 : 0);
+  const pay = run.done ? run.reward : run.earned || 0;
+  const gain = Math.max(0, pay - (run.paidCredits || 0));
+  run.paidCredits = pay;
   p.credits += gain;
-  if (run.done) {
-    p.laps++;
+  if (laps > (run.paidLaps || 0)) {
+    p.laps += laps - (run.paidLaps || 0);
+    run.paidLaps = laps;
     const id = run.track.id,
       record = p.records[id];
-    run.newBest = !record || run.total > record.score;
+    const score = run.completed ? run.bestLapScore : run.total,
+      time = run.completed ? run.bestLapTime : run.time;
+    run.newBest = run.newBest || !record || score > record.score;
+    const stars = run.track.goals.filter((g) => score >= g).length;
     p.records[id] = {
-      score: Math.max(record?.score || 0, run.total),
-      time: Math.min(record?.time ?? Infinity, run.time),
-      stars: Math.max(record?.stars || 0, run.stars),
+      score: Math.max(record?.score || 0, score),
+      time: Math.min(record?.time ?? Infinity, time),
+      stars: Math.max(record?.stars || 0, stars),
     };
   }
   return gain;

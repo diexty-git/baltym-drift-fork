@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { clamp, damp, wrap, DEG, smooth } from './math.js';
 import { loadMaps, lighting, WEATHER } from './sky.js';
+import { beamShadows } from './lights.js';
 import { makeIce } from './ice.js';
 import { createVehicle, parked } from './car.js';
 import { Mirror } from './mirror.js';
@@ -51,9 +52,9 @@ export class World {
     scene.add(this.shore);
     this.pad = paddock(maps);
     scene.add(this.pad);
-    this.flakes = fallingSnow(scene);
-    this.spray = new Spray(scene);
-    this.traces = new Tracks(scene);
+    this.flakes = fallingSnow(scene, maps.ice);
+    this.spray = new Spray(scene, maps.ice);
+    this.traces = new Tracks(scene, maps.ice);
     this.show = null;
     this.mirrorHidden = [
       this.ice.road,
@@ -87,10 +88,14 @@ export class World {
     if (!w || !h) return;
     this.viewport = { width: w, height: h };
     const tier = this.performance;
-    const cap = [0.74e6, 1.27e6, 2.25e6][tier];
+    const cap = [0.84e6, 1.62e6, 3.38e6][tier];
     const dpr = Math.max(
       0.55,
-      Math.min(devicePixelRatio, [1.1, 1.55, 2.05][tier], Math.sqrt(cap / (w * h))) * this.resScale
+      Math.min(
+        Math.max(devicePixelRatio, [1, 1.09, 1.36][tier]),
+        [1.22, 1.83, 2.35][tier],
+        Math.sqrt(cap / (w * h))
+      ) * this.resScale
     );
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
@@ -101,8 +106,8 @@ export class World {
     this.px = h * dpr;
     this.first = true;
   }
-  setLocation(track, show = true) {
-    const change = this.show !== show || (!show && track !== this.track);
+  setLocation(track, show = true, theme = track.theme) {
+    const change = this.show !== show || this.theme !== theme || (!show && track !== this.track);
     this.track = track;
     this.show = show;
     if (!change) return;
@@ -113,15 +118,16 @@ export class World {
     this.dragged = false;
     this.traces.clear();
     this.spray.reset();
-    const theme = (this.theme = show ? 0 : track.theme);
+    this.theme = theme;
     this.lighting.set(theme);
     this.ice.set(track, theme, show);
     this.shore.userData.adjust(theme);
     this.shore.position.set(show ? 0 : track.cx, 0, show ? 0 : track.cz);
     this.pad.visible = show;
-    if (!show && this.built !== track) {
+    if (!show && (this.built !== track || this.builtTheme !== theme)) {
       if (this.route) disposeGroup(this.route);
-      this.route = course(track, this.maps);
+      this.route = course(track, this.maps, theme);
+      this.builtTheme = theme;
       this.built = track;
       this.scene.add(this.route);
     }
@@ -237,7 +243,8 @@ export class World {
       const high = mode === 1;
       // Ease back when a following car draws close. Keep the road in view
       // and leave the lower edge free for the pedals and speed readout.
-      let behind = 0,
+      let reach = 0,
+        behind = 0,
         ahead = 0,
         left = 0,
         right = 0;
@@ -250,9 +257,11 @@ export class World {
         const lateral = (z * dx - x * dz) * near * (1 - smooth(5, 12, Math.abs(along)));
         right = Math.max(right, lateral);
         left = Math.min(left, lateral);
+        reach = Math.max(reach, near * clamp(-along - 4, 0, 3.4));
         behind = Math.max(behind, near * smooth(0.8, 3.4, -along));
         ahead = Math.max(ahead, near * smooth(0.8, 3.4, along));
       }
+      this.reach = first ? reach : damp(this.reach, reach, reach > this.reach ? 6 : 2.6, dt);
       this.behind = first ? behind : damp(this.behind, behind, behind > this.behind ? 3.4 : 1.8, dt);
       this.ahead = first ? ahead : damp(this.ahead, ahead, 2.5, dt);
       // On a narrow phone, shift towards the pair's midpoint and leave
@@ -268,7 +277,8 @@ export class World {
         extra * 1.12 +
         (portrait ? 1.28 : 0) +
         (this.mobile ? 0.55 : 0) +
-        (high ? 2 : 4.46) * back +
+        (high ? 2.5 : 5.15) * back +
+        this.reach * (portrait ? 0.6 : 0.99) +
         0.26 * front +
         2.9 * this.pairWidth;
       const height = high
@@ -278,7 +288,8 @@ export class World {
         (high ? 3.43 : 2.76) +
         (portrait ? 1.36 : 0) +
         extra * 1.03 -
-        (high ? 4.8 : 5.27) * back -
+        (high ? 5.14 : 5.58) * back -
+        this.reach * 0.35 -
         0.28 * front;
       const cx = car.x - dz * this.pairPan,
         cz = car.z + dx * this.pairPan;
@@ -308,21 +319,24 @@ export class World {
     if (this.show) this.showcase(dt, garage);
     else this.follow(state, mode, dt, others);
     this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show);
-    this.ice.light(state, this.driver.cfg);
+    this.ice.light(state, this.driver);
+    const snow = this.show ? null : this.route.userData.snow;
     const visible = [this.driver];
     for (const [key, geo] of this.foes) {
       const obj = others.find((other) => other.id === key);
       geo.group.visible = !!obj && Math.hypot(obj.x - state.x, obj.z - state.z) < 150;
       if (!geo.group.visible) continue;
       geo.update(obj, cam, this.lighting.sun);
+      this.ice.light(obj, geo, visible.length);
       visible.push(geo);
-      this.spray.emit(obj, dt, 0.52);
-      this.traces.push(obj, key);
+      this.spray.emit(obj, dt, tier === 0 ? 0.41 : 0.64, snow?.press(obj), geo.center);
+      this.traces.push(obj, key, geo.center);
     }
-    if (!this.show) this.traces.push(state, 'self');
+    beamShadows(this.ice.uniforms);
+    if (!this.show) this.traces.push(state, 'self', this.driver.center);
     this.traces.tick(dt);
     this.flakes.update(dt, WEATHER[this.theme].flakes * (tier === 0 ? 0.42 : 1), this.px);
-    this.spray.emit(state, dt, tier === 0 ? 0.57 : 1);
+    this.spray.emit(state, dt, tier === 0 ? 0.57 : 1, snow?.press(state), this.driver.center);
     this.spray.tick(dt, this.px, this.theme);
     const r = this.renderer;
     r.info.reset();

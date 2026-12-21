@@ -985,3 +985,315 @@ h2 {
 .help .primary {
   width: 100%;
 }
+
+.selectRoute small .icon {
+  height: 1em;
+  width: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.25em;
+  color: currentColor;
+}
+.modeLine,
+.raceRules {
+  display: grid;
+  gap: 10px;
+}
+.modeLine:empty {
+  display: none;
+}
+.lapChoice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #b7ccdf;
+  font-size: 14px;
+  font-weight: 610;
+}
+.lapChoice .tabs {
+  flex: 1;
+}
+.lapChoice button,
+.skyChoice button {
+  padding: 3px 5px;
+  min-height: 37px;
+}
+.lapChoice button span {
+  font-size: 1.65em;
+  line-height: 0.9;
+}
+.skyChoice button {
+  gap: 7px;
+}
+.skyChoice button .icon {
+  width: 17px;
+  height: 17px;
+}
+.skyChoice button.active .icon {
+  color: var(--amber);
+}
+.skyChoice button:last-child.active .icon {
+  color: #bad6ff;
+}
+@media (max-width: 460px) {
+  .skyChoice button {
+    gap: 4px;
+    padding-inline: 0;
+    font-size: 12px;
+  }
+  .skyChoice button .icon {
+    height: 14px;
+    width: 14px;
+  }
+  .tracks .helpText {
+    font-size: 13px;
+  }
+  .lapChoice {
+    gap: 10px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .skyChoice button .icon {
+    display: none;
+  }
+  .skyChoice .tabs {
+    gap: 2px;
+  }
+  .tracks .tabs button {
+    padding-inline: 2px;
+  }
+}
+@media (max-height: 820px) {
+  .window.tracks {
+    gap: 10px;
+    padding-block: 16px;
+  }
+  .tracks .routeItem {
+    min-height: 58px;
+    padding-block: 5px;
+  }
+  .tracks .routeItem .map {
+    height: 43px;
+  }
+  .modeLine,
+  .raceRules {
+    gap: 6px;
+  }
+}
+@media (max-height: 700px) {
+  .window.tracks {
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .tracks .routeItem {
+    min-height: 51px;
+    padding-block: 3px;
+  }
+  .tracks .routeItem .map {
+    height: 39px;
+  }
+  .tracks .tabs button {
+    min-height: 34px;
+    padding-block: 3px;
+  }
+  .tracks .helpText {
+    display: none;
+  }
+  .modeLine:has(> .helpText:only-child) {
+    display: none;
+  }
+  .tracks .routeList {
+    gap: 5px;
+  }
+}
+@media (max-height: 612px) and (orientation: portrait) {
+  .tracks .goals {
+    display: none;
+  }
+  .window.tracks {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .tracks .routeItem {
+    min-height: 46px;
+  }
+  .tracks .routeItem .map {
+    height: 34px;
+  }
+  .tracks .tabs {
+    padding: 2px;
+  }
+  .tracks .primary {
+    min-height: 40px;
+  }
+}
+@media (max-height: 600px) and (min-aspect-ratio: 19/20) {
+  .window.tracks {
+    width: min(100%, 750px);
+  }
+  .tracks .routeList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .tracks .routeItem {
+    min-width: 0;
+    gap: 6px;
+    font-size: 14px;
+    padding: 4px 8px;
+  }
+  .tracks .routeItem > .icon,
+  .tracks .best small {
+    display: none;
+  }
+  .modeLine {
+    display: flex;
+  }
+  .modeLine > .tabs,
+  .modeLine > .pairRoles {
+    flex: 1;
+  }
+  .pairRoles > span {
+    display: none;
+  }
+  .tracks .tabs button {
+    padding: 4px 3px;
+  }
+  .tracks .tabs {
+    padding: 3px;
+  }
+  .raceRules {
+    grid-template-columns: 0.84fr 1.16fr;
+    gap: 10px;
+    align-items: center;
+  }
+  .lapChoice {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .skyChoice .tabs button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .skyChoice .icon {
+    height: 14px;
+    width: 14px;
+  }
+  .tracks .routeItem .map {
+    width: 44px;
+    height: 36px;
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .window.tracks {
+    padding: 9px 15px;
+    gap: 6px;
+  }
+  .tracks .tabs button {
+    min-height: 32px;
+  }
+  .tracks .routeItem {
+    min-height: 47px;
+  }
+  .tracks .primary {
+    min-height: 37px;
+  }
+}
+@media (max-height: 365px) and (orientation: landscape) {
+  .window.tracks {
+    padding: 7px 13px;
+    gap: 5px;
+  }
+  .tracks .tabs button {
+    min-height: 29px;
+  }
+  .tracks .tabs {
+    padding: 2px;
+  }
+  .tracks .routeItem {
+    min-height: 43px;
+    padding-block: 2px;
+  }
+  .tracks .routeItem .map {
+    height: 31px;
+  }
+  .tracks .goals {
+    display: none;
+  }
+  .tracks .primary {
+    min-height: 34px;
+  }
+}
+@media (max-height: 600px) and (max-width: 670px) and (orientation: landscape) {
+  .skyChoice .icon {
+    display: none;
+  }
+  .raceRules {
+    grid-template-columns: 0.87fr 1.13fr;
+    gap: 5px;
+  }
+  .tracks .routeItem {
+    font-size: 13px;
+  }
+  .tracks .best .icon {
+    width: 12px;
+    height: 12px;
+  }
+  .tracks .tabs button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+  .tracks .tabs {
+    gap: 2px;
+  }
+}
+@media (max-height: 600px) and (max-width: 550px) and (orientation: landscape) {
+  .raceRules {
+    grid-template-columns: 1fr;
+  }
+  .tracks .best {
+    display: none;
+  }
+}
+
+@media (max-height: 373px) and (orientation: landscape) {
+  .window.result {
+    padding: 8px 14px;
+    gap: 4px;
+    width: min(620px, 100%);
+  }
+  .result .stats {
+    padding: 4px 0;
+  }
+  .result .buttonStack {
+    display: flex;
+    gap: 9px;
+    align-items: stretch;
+  }
+  .result .buttonStack .primary {
+    flex: 0.8;
+  }
+  .result .buttonStack .actions {
+    flex: 1.2;
+    gap: 7px;
+  }
+  .result .buttonStack button {
+    font-size: 13px;
+    padding: 7px 10px;
+    min-height: 37px;
+  }
+  .result .helpText {
+    font-size: 12px;
+  }
+  .result .finishScore h3 {
+    font-size: 23px;
+    white-space: nowrap;
+  }
+  .window.short .buttonStack {
+    gap: 6px;
+  }
+  .window.short .buttonStack button {
+    min-height: 33px;
+    font-size: 14px;
+    padding-block: 7px;
+  }
+}

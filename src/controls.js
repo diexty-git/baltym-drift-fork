@@ -62,7 +62,16 @@ export class Controls {
       e.preventDefault();
       onTouch();
       el.setPointerCapture(e.pointerId);
-      this.touches.set(e.pointerId, { start, x: e.clientX, y: e.clientY });
+      this.touches.set(e.pointerId, {
+        start,
+        x: e.clientX,
+        y: e.clientY,
+        origin: e.clientY,
+        travel:
+          start === 'gas'
+            ? Math.max(22, Math.min(innerHeight - e.clientY - 12, this.nodes.gas.offsetHeight * 0.49))
+            : 1,
+      });
       this.read();
     });
     el.addEventListener('pointermove', (e) => {
@@ -124,7 +133,7 @@ export class Controls {
     let gas = key('ArrowUp', 'KeyW'),
       brake = key('ArrowDown', 'KeyS'),
       hand = key('Space', 'ShiftLeft', 'ShiftRight');
-    for (const { start, x, y } of this.touches.values()) {
+    for (const { start, x, y, origin, travel } of this.touches.values()) {
       if (['left', 'right', 'turn'].includes(start)) {
         const rect = this.left.getBoundingClientRect();
         const t = clamp((x - rect.left - rect.width * 0.5) / (0.38 * rect.width), -1, 1);
@@ -137,13 +146,17 @@ export class Controls {
               ? 0
               : Math.sign(t);
       } else if (start === 'gas') {
-        gas = 1;
+        // Press anywhere for full power, then slide down from that point to
+        // feather the pedal. Keep a small dead zone for natural thumb motion.
+        const fraction = clamp(1 - (y - origin - 7) / travel);
+        gas = Math.max(gas, fraction);
         if (contains(this.nodes.hand.getBoundingClientRect(), x, y)) hand = 1;
       } else if (start === 'brake') brake = 1;
       else hand = 1;
     }
     Object.assign(this.value, { steer, gas, brake, hand });
     this.left.style.setProperty('--turn', steer);
+    this.nodes.gas.style.setProperty('--pedal', (100 * gas).toFixed(1) + '%');
     for (const [key, node] of Object.entries(this.nodes)) {
       const pressed = key === 'left' ? steer < 0 : key === 'right' ? steer > 0 : this.value[key];
       node.classList.toggle('pressed', !!pressed);

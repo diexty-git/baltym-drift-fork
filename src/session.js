@@ -1,12 +1,12 @@
-import { DEG, clamp, mod, smooth, wrap } from './math.js';
-import { pacePartner, clearance, moderate } from './tandem.js';
+import { DEG, clamp, smooth, wrap } from './math.js';
+import { pacePartner, bodyGap, moderate } from './tandem.js';
+import { collide, recoverySpot } from './contact.js';
 import { cornerPressure } from './assist.js';
+import { lapLimit } from './rules.js';
 import { Car, STEP } from './physics.js';
 
-// Contact with snow banks is physical. Other drivers run as ghosts to avoid
-// displacing a car based on a delayed network packet.
 export class Run {
-  constructor(track, config = {}, slot = 0, mode = 'solo', lead = false) {
+  constructor(track, config = {}, slot = 0, mode = 'solo', lead = false, laps = 1) {
     this.track = track;
     this.mode = mode;
     this.car = new Car(config);
@@ -19,6 +19,16 @@ export class Run {
     this.distance = s;
     this.bestProgress = 0;
     this.check = 0;
+    this.lapLimit = lapLimit(laps);
+    this.completed = 0;
+    this.lastLap = null;
+    this.lapStart = 0;
+    this.lapBase = 0;
+    this.bestLapTime = Infinity;
+    this.bestLapScore = 0;
+    this.earned = 0;
+    this.stopEarly = false;
+    this.clipCount = 0;
     this.score = 0;
     this.pending = 0;
     this.combo = 1;
@@ -29,6 +39,17 @@ export class Run {
     this.topSpeed = 0;
     this.driftTime = 0;
     this.pairTime = 0;
+    this.pairBoost = 1;
+    this.closeTime = 0;
+    this.closeBest = 0;
+    this.closeGrace = 0;
+    this.pairGap = Infinity;
+    this.following = null;
+    this.bestBoost = 1;
+    this.contact = null;
+    this.lastTouch = -10;
+    this.hardTouch = -10;
+    this.touches = 0;
     this.bestChain = 0;
     this.transitions = 0;
     this.direction = 0;
@@ -40,7 +61,6 @@ export class Run {
     this.done = false;
     this.started = false;
     this.time = 0;
-    this.toasts = [];
     this.resetCount = 0;
     this.bendTick = 0;
     this.bendLimit = Infinity;
@@ -48,23 +68,28 @@ export class Run {
     this.lastCrash = -10;
   }
   get fraction() {
-    return clamp(this.bestProgress / this.track.length);
+    if (this.done && !this.stopEarly) return 1;
+    return clamp(this.bestProgress / this.track.length - this.completed);
   }
   get total() {
     return Math.floor(this.score + this.pending);
   }
   get stars() {
-    return this.track.goals.filter((g) => this.total >= g).length;
+    const score = this.stopEarly
+      ? this.bestLapScore
+      : this.completed
+        ? Math.max(this.bestLapScore, this.total - this.lapBase)
+        : this.total;
+    return this.track.goals.filter((g) => score >= g).length;
   }
   get reward() {
-    return Math.floor(this.score / 10) + (this.done ? 350 + this.stars * 100 : 0);
+    const partial = Math.floor((this.score - this.lapBase) / 10);
+    return (
+      this.earned + partial + (this.done && !this.completed && !this.stopEarly ? 350 + this.stars * 100 : 0)
+    );
   }
-  toast(label, kind = 'info', seconds = 1.35) {
-    this.toasts = [{ label, kind, until: this.time + seconds }];
-  }
-  bank(keep = 1, silent = false) {
+  bank(keep = 1) {
     const add = Math.floor(this.pending * keep);
-    if (add > 25 && !silent) this.toast('Серия  +' + add, 'good');
     this.score += add;
     this.bestChain = Math.max(this.bestChain, add);
     this.pending = 0;
@@ -73,18 +98,71 @@ export class Run {
     this.direction = 0;
     this.idle = 0;
   }
-  recover() {
+  recover(rivals = []) {
     if (!this.started || this.done) return;
-    this.bank(0.5, true);
+    this.bank(0.5);
     this.resetCount++;
-    this.distance = Math.max(0, this.bestProgress - 3);
+    this.closeTime = this.closeGrace = 0;
+    this.following = null;
+    const { spot, s } = recoverySpot(this.track, Math.max(0, this.bestProgress - 3), this.car.spec, rivals);
+    this.distance = s;
     this.bendTick = 0;
-    this.car.reset(this.track.at(this.distance), 3);
+    this.car.reset(spot, 3);
     this.near = this.track.nearest(this.car.x, this.car.z);
     this.wrong = false;
     this.crashed = false;
     this.time += 2;
-    this.toast('Возврат на трассу', 'info');
+  }
+  // Only synchronized forward drift earns the proximity bonus. A short
+  // gap for a transition pauses the clock without awarding free points.
+  updateTandem(rivals, dt) {
+    const c = this.car;
+    const blocked = this.time - this.hardTouch < 0.65 || this.crashed;
+    this.pair = 0;
+    this.partner = null;
+    this.pairGap = Infinity;
+    this.pairBoost = 1;
+    if (this.drifting && !blocked)
+      for (const o of rivals) {
+        if (
+          o.finished ||
+          o.stale ||
+          o.speed <= 4 ||
+          o.gear < 0 ||
+          o.u < 1.8 ||
+          Math.abs(o.beta) < 7 * DEG ||
+          Math.abs(o.beta) > 78 * DEG ||
+          o.beta * c.beta <= 0
+        )
+          continue;
+        const dist = Math.hypot(c.x - o.x, c.z - o.z);
+        if (dist >= 16 || Math.abs(wrap(o.yaw - c.yaw)) > 0.63) continue;
+        const gap = bodyGap(c, o);
+        if (gap < this.pairGap) {
+          this.pairGap = gap;
+          this.pair = Math.max(1 - smooth(4, 16, dist), 1 - smooth(2, 4, gap));
+          this.partner = o;
+        }
+      }
+    if (this.pairGap <= 1.75) {
+      if (this.following !== this.partner) this.closeTime = 0;
+      this.following = this.partner;
+      this.closeGrace = 1.1;
+      this.closeTime += dt;
+      this.closeBest = Math.max(this.closeTime, this.closeBest);
+    } else {
+      this.closeGrace -= dt;
+      if (blocked || this.closeGrace <= 0) {
+        this.closeTime = this.closeGrace = 0;
+        this.following = null;
+      }
+    }
+    if (!this.partner) return;
+    this.pairTime += dt;
+    const close = 1 - smooth(0.75, 2.35, this.pairGap);
+    const length = this.partner === this.following ? clamp(this.closeTime / 4) : 0;
+    this.pairBoost = 1 + this.pair + close * (2 + 4 * length);
+    this.bestBoost = Math.max(this.bestBoost, this.pairBoost);
   }
   step(input, assist = 2, rivals = [], dt = STEP) {
     if (this.done) return;
@@ -93,12 +171,28 @@ export class Run {
     const c = this.car,
       t = this.track;
     this.time += dt;
-    if (this.toasts[0]?.until < this.time) this.toasts.shift();
     const actual =
       assist === 2
         ? moderate(c, input, this.lead ? [] : rivals, dt, this.mode === 'online', cornerPressure(this, input))
         : input;
     c.step(actual, dt, assist);
+    this.contact = null;
+    // If another contact pushes us back into the previous neighbour,
+    // settle the whole group before moving the camera or awarding points.
+    const passes = rivals.length > 1 ? 5 : 1;
+    for (let i = 0; i < passes; i++) {
+      let hit = false;
+      for (const other of rivals) {
+        const bump = collide(c, other, this.mode === 'online');
+        if (!bump) continue;
+        hit = true;
+        if (this.time - this.lastTouch > 0.36) this.touches++;
+        this.lastTouch = this.time;
+        if (!this.contact || bump.closing > this.contact.closing) this.contact = bump;
+        if (bump.closing > 3.4 || bump.depth > 0.42) this.hardTouch = this.time;
+      }
+      if (!hit) break;
+    }
     const n = t.nearest(c.x, c.z, this.near.index);
     const hit = c.bank(n, t.half, dt),
       delta = t.delta(n.s, this.near.s);
@@ -113,8 +207,7 @@ export class Run {
     this.topSpeed = Math.max(this.topSpeed, c.speed);
     const spinout = this.angle > 80 || c.u < -1;
     if ((hit > 0.25 || spinout) && !this.crashed && this.time - this.lastCrash > 0.85) {
-      if (this.pending > 20) this.toast(spinout ? 'Разворот' : 'Касание сугроба', 'bad');
-      this.bank(0.45, true);
+      this.bank(0.45);
       this.lastCrash = this.time;
     }
     this.crashed = hit > 0.25 || spinout;
@@ -128,61 +221,68 @@ export class Run {
       advance > 0.001 &&
       !this.onEdge &&
       forward > 1.8;
-    this.pair = 0;
-    this.partner = null;
+    this.updateTandem(rivals, dt);
     if (this.drifting) {
-      for (const o of rivals) {
-        const gap = Math.hypot(c.x - o.x, c.z - o.z);
-        if (
-          gap > 1.62 &&
-          gap < 16 &&
-          clearance(c, o) > 0 &&
-          Math.abs(wrap(o.yaw - c.yaw)) < 0.63 &&
-          Math.abs(o.beta) > 7 * DEG &&
-          o.beta * c.beta > 0 &&
-          o.speed > 4
-        ) {
-          const bonus = 1 - smooth(4, 16, gap);
-          if (bonus > this.pair) {
-            this.pair = bonus;
-            this.partner = o;
-          }
-        }
-      }
-      if (this.pair > 0) this.pairTime += dt;
       this.driftTime += dt;
       this.chain += dt;
       const dir = Math.sign(c.beta);
       if (this.direction && dir !== this.direction && this.chain > 0.6) {
         this.transitions++;
         this.pending += 90 * this.combo;
-        this.toast('Перекладка  +' + Math.floor(90 * this.combo), 'good');
       }
       this.direction = dir;
       this.maxAngle = Math.max(this.maxAngle, this.angle);
       this.idle = 0;
       this.combo = 1 + Math.min(4, Math.floor(this.chain / 2.3)) * 0.5;
       const factor = (0.38 + Math.min(this.angle, 58) / 36) * (0.52 + Math.min(c.speed, 28) / 27);
-      this.pending += advance * 6.9 * factor * this.combo * (1 + this.pair);
+      const earned = advance * 6.9 * factor * this.combo;
+      this.pending += earned * this.pairBoost;
       for (const clip of t.clips) {
         if (Math.abs(n.s - clip.s) < 6 && n.offset * clip.side > t.half - 4.9 && !this.clips.has(clip)) {
           this.clips.add(clip);
+          this.clipCount++;
           this.pending += 250;
-          this.toast('Клиппинг  +250', 'good');
         }
       }
     } else if (this.pending > 0) {
       this.idle += dt;
       if (this.idle > 1.65) this.bank();
     }
-    if (this.distance >= (this.check + 1) * t.spacing - 0.03 && this.check < t.gates && forward > 0) {
+    if (
+      this.distance >= this.completed * t.length + (this.check + 1) * t.spacing - 0.03 &&
+      this.check < t.gates &&
+      forward > 0
+    ) {
       this.check++;
-      if (this.check === t.gates) {
-        this.done = true;
-        this.bank(1, true);
-        this.toasts = [];
-      }
+      if (this.check === t.gates) this.completeLap();
     }
+  }
+  // Each lap pays for itself, even in an open session. Keep only a summary
+  // and let distance continue to grow so the coach never has to respawn.
+  completeLap() {
+    this.bank();
+    const score = this.score - this.lapBase,
+      time = this.time - this.lapStart;
+    const stars = this.track.goals.filter((g) => score >= g).length;
+    const credits = Math.floor(score / 10) + 350 + 100 * stars;
+    this.completed++;
+    this.lastLap = { score, time, stars, credits };
+    this.bestLapTime = Math.min(this.bestLapTime, time);
+    this.bestLapScore = Math.max(this.bestLapScore, score);
+    this.lapBase = this.score;
+    this.lapStart = this.time;
+    this.earned += credits;
+    if (this.lapLimit && this.completed >= this.lapLimit) this.done = true;
+    else {
+      this.check = 0;
+      this.clips.clear();
+    }
+  }
+  finishSession() {
+    if (this.done) return;
+    this.stopEarly = true;
+    this.done = true;
+    this.bank();
   }
 }
 

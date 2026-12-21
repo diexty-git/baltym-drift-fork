@@ -1,45 +1,76 @@
 import * as T from 'three';
-import { random } from './math.js';
+import { headlamps } from './lights.js';
+import { random, smooth } from './math.js';
 
 // Use the same world-space snow grain, sun and light cones as the ice.
 // The coordinates are metres. The crest is smooth and the cut face rougher.
 export function bankMaterial(maps) {
-  const { snowNormal, heightTex, snowColor, sun, sunTint, fogColor, haze, carLight, beam, dusk } = maps.ice;
+  const {
+    snowNormal,
+    heightTex,
+    snowColor,
+    sun,
+    sunTint,
+    fogColor,
+    haze,
+    carLight,
+    beam,
+    blocker,
+    lightsOn,
+    dusk,
+  } = maps.ice;
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     vertexColors: true,
-    uniforms: { snowNormal, heightTex, snowColor, sun, sunTint, fogColor, haze, carLight, beam, dusk },
+    uniforms: {
+      snowNormal,
+      heightTex,
+      snowColor,
+      sun,
+      sunTint,
+      fogColor,
+      haze,
+      carLight,
+      beam,
+      blocker,
+      lightsOn,
+      dusk,
+    },
     vertexShader: `
       varying vec3 p,n,col;
+      varying vec2 compaction;
       void main(){
         p=position;
+        compaction=uv;
+        // Snow bulges along the lip, then settles when the car runs over it.
+        float ridge=uv.y*(1.-uv.x);
+        p.y-=max(0.,p.y-.013)*.86*uv.x;
+        p.y+=ridge*.081;
         n=normal;
         col=color;
-        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader: `
       varying vec3 p,n,col;
+      varying vec2 compaction;
       uniform sampler2D snowNormal,heightTex;
       uniform vec3 snowColor,sun,sunTint,fogColor;
-      uniform float haze,dusk;
-      uniform vec4 carLight;
-      uniform vec2 beam;
+      uniform float haze;
+      ${headlamps}
       void main(){
         vec2 q=p.xz+p.y*vec2(.21,.39);
         vec2 micro=texture2D(snowNormal,q*.51).xy*2.-1.;
         vec2 grain=texture2D(snowNormal,q*.165).xy*2.-1.;
         float h=texture2D(heightTex,q*.282).r;
-        vec3 slope=normalize(n+vec3(micro.x+grain.x,0.,micro.y+grain.y)*.72);
+        vec3 face=normalize(cross(dFdx(p),dFdy(p)));
+        vec3 normal=normalize(mix(n,face,.72*max(compaction.x,compaction.y)));
+        vec3 slope=normalize(normal+vec3(micro.x+grain.x,0.,micro.y+grain.y)*(.72-.3*compaction.x));
         float light=dot(slope,sun);
         float ao=.69+.32*smoothstep(.0,.36,p.y+.26*(h-.49));
         vec3 snow=snowColor*col*ao*(.88+.33*h);
         snow*=vec3(.68,.74,.85)+sunTint*(.065+.47*max(0.,light))+.13*light;
-        vec2 delta=p.xz-carLight.xy;
-        float f=dot(delta,carLight.zw);
-        float dx=abs(dot(delta,vec2(-carLight.w,carLight.z)));
-        float head=smoothstep(.3,2.7,f)*(1.-smoothstep(2.,14.+dusk*12.,f));
-        head*=1.-smoothstep(.72,1.15+.2*max(0.,f),dx);
-        snow+=head*mix(vec3(1.,.67,.34),vec3(.58,.79,1.),beam.x)*(.19+.51*dusk)*(.54+h);
+        snow*=1.-.20*compaction.x+.16*compaction.y*(1.-compaction.x);
+        snow+=lightSpill(p,normal,.44)*(.5+h);
         float d=length(cameraPosition-p);
         gl_FragColor=vec4(mix(snow,fogColor,1.-exp(-haze*haze*d*d)),1.);
         #include <colorspace_fragment>
@@ -83,7 +114,7 @@ export function drift(bank, points, rnd, height = 1, scale = 1) {
         bank.idx.push(a, b, a + 1, b, b + 1, a + 1);
       }
     }
-    if (noise() < 0.56) {
+    if (noise() < (rows > 300 ? 0.29 : 0.56)) {
       const amount = 1 + Math.floor(noise() * 5);
       for (let j = 0; j < amount; j++) {
         const w = noise() * 0.78 - 0.63,
@@ -105,4 +136,78 @@ export function drift(bank, points, rnd, height = 1, scale = 1) {
   for (const [x, y, z, r] of loose)
     bank.add(chunk, 0xfafcff, x, y, z, [0.37, noise() * 6.28, 0], new T.Vector3(1.2 * r, 0.66 * r, r));
   chunk.dispose();
+}
+
+// Contact is stored on the actual bank vertices. A small spatial index keeps
+// edits local even on long circuits. No per-lap textures or geometry are added.
+const cell = 5;
+export class SnowPack {
+  constructor(geometry) {
+    this.position = geometry.attributes.position;
+    this.pressure = geometry.attributes.uv.setUsage(T.DynamicDrawUsage);
+    this.pressure.array.fill(0);
+    this.cells = new Map();
+    this.changed = false;
+    const p = this.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) < -0.045) continue;
+      const key = Math.floor(p.getX(i) / cell) * 2048 + Math.floor(p.getZ(i) / cell);
+      let group = this.cells.get(key);
+      if (!group) this.cells.set(key, (group = []));
+      group.push(i);
+    }
+  }
+  clear() {
+    if (!this.changed) return;
+    this.pressure.array.fill(0);
+    this.pressure.clearUpdateRanges();
+    this.pressure.needsUpdate = true;
+    this.changed = false;
+  }
+  press(car) {
+    const s = Math.sin(car.yaw),
+      c = Math.cos(car.yaw),
+      mid = car.spec?.bodyOffset || 0;
+    const cx = car.x - s * mid,
+      cz = car.z + c * mid;
+    const p = this.position,
+      a = this.pressure;
+    let peak = 0,
+      px = 0,
+      pz = 0;
+    for (let x = Math.floor((cx - 3.12) / cell); x <= Math.floor((cx + 3.12) / cell); x++) {
+      for (let z = Math.floor((cz - 3.12) / cell); z <= Math.floor((cz + 3.12) / cell); z++) {
+        const list = this.cells.get(x * 2048 + z);
+        if (!list) continue;
+        let min = Infinity,
+          max = -1;
+        for (const i of list) {
+          const dx = p.getX(i) - cx,
+            dz = p.getZ(i) - cz;
+          const u = Math.abs(dx * s - dz * c) - 2.09,
+            v = Math.abs(dx * c + dz * s) - 0.832;
+          const d = Math.max(u, v);
+          if (d > 0.57) continue;
+          const packed = 1 - smooth(-0.13, 0.34, d);
+          const ridge = 1 - smooth(0.0, 0.29, Math.abs(d - 0.28));
+          if (packed <= a.getX(i) + 0.004 && ridge <= a.getY(i) + 0.008) continue;
+          const change = (packed - a.getX(i)) * Math.min(1, p.getY(i) * 6);
+          if (change > peak) {
+            peak = change;
+            px = p.getX(i);
+            pz = p.getZ(i);
+          }
+          a.setXY(i, Math.max(packed, a.getX(i)), Math.max(ridge, a.getY(i)));
+          min = Math.min(min, i);
+          max = i;
+        }
+        if (max >= min) {
+          a.addUpdateRange(min * 2, (max - min + 1) * 2);
+          a.needsUpdate = true;
+          this.changed = true;
+        }
+      }
+    }
+    return peak > 0.042 ? { x: px, z: pz, strength: peak } : null;
+  }
 }

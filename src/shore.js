@@ -102,8 +102,8 @@ export function buildShore(maps, theme = 0) {
   const facades = new Batch(flat({ map: timberMap() }));
   const shade = new Batch(flat({ map: maps.contact, transparent: true, depthWrite: false, opacity: 0.52 }));
   root.userData.adjust = (theme) => {
-    forest.mat.color.set([0xe8f2ff, 0xe7edfa, 0xf8dbcc, 0x74819e][theme]);
-    facades.mat.color.set([0xf4eff0, 0xe9f4ff, 0xffe3d8, 0xd7dbed][theme]);
+    forest.mat.color.set([0xe8f2ff, 0xe7edfa, 0xf8dbcc, 0x3f5476][theme]);
+    facades.mat.color.set([0xf4eff0, 0xe9f4ff, 0xffe3d8, 0x7988ad][theme]);
   };
   const buildings = new Batch(matte()),
     lamps = new Batch(flat());

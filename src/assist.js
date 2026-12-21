@@ -30,6 +30,35 @@ function transfer(car, beta, speed, turn, dt) {
   return clamp(Math.abs(car.swingLoad) * 1.08) * Math.pow(free, 1.26) * onGas;
 }
 
+// Let the driven wheels lose torque immediately on a lift. Release the
+// cornering target more slowly, so a dab of gas can still recover the slide.
+function storedSlip(car, beta, speed, turn, dt, mode) {
+  const direction = Math.sign(beta),
+    power = car.throttle;
+  const loaded = smooth(7, 20, Math.abs(beta) / DEG) * smooth(4.2, 8, speed);
+  const sustaining = smooth(0.08, 0.62, turn * direction) * loaded;
+  // Wide lock needs more time to recover rear wheel speed. Apply the
+  // extra margin only at the beginning of a lift, never on a long coast.
+  const wide =
+    smooth(43, 53, car.spec.lock) * smooth(35, 51, Math.abs(beta) / DEG) * smooth(0.54, 0.88, car.charge);
+  car.charge = damp(
+    car.charge,
+    power,
+    power >= car.charge ? 13 : mix(12, 2.05 - 1.06 * wide, sustaining),
+    dt
+  );
+  const hold = mode === 2 ? 1 : 0.76;
+  const opposed = car.anchor * turn < -0.02;
+  if (car.hand > 0.15 && loaded > 0.25 && direction * turn > -0.15 && !opposed) {
+    if (!car.hang) car.anchor = beta;
+    else car.anchor = damp(car.anchor, beta, 3.8, dt);
+    car.hang = 0.44 * hold;
+  } else car.hang = Math.max(0, car.hang - dt);
+  if (opposed || car.anchor * beta < 0 || speed < 4.2 || car.brake > 0.6) car.hang = 0;
+  if (!car.hang) car.anchor = 0;
+  return mix(power, Math.max(power, car.charge), sustaining * hold * (0.91 + 0.064 * wide));
+}
+
 // Compute only the rack request. The four contact patches, rack travel and
 // rotational inertia determine how fast the car can actually change sides.
 export function steeringTarget(
@@ -51,6 +80,8 @@ export function steeringTarget(
   const raw = (steer * spec.lock * DEG) / (1 + speed * (mode === 0 ? 0.055 : 0.115));
   if (mode === 0 || car.gear < 0 || u <= 1.5) {
     car.swingLoad = car.flick = 0;
+    car.charge = car.throttle;
+    car.anchor = car.hang = 0;
     return raw;
   }
   const response = smooth(2, 8, speed);
@@ -64,9 +95,16 @@ export function steeringTarget(
   const damping = mix(6.18, driftDamping, swing);
   // At walking speed a high-lock build needs a smaller target angle to retain
   // enough forward tyre speed for counter-steer to catch it.
-  const peak = 6 + (t + t * (1 - t) * 0.59) * (spec.lock - 10) + car.hand * 20 + 4 * car.brake;
+  const power = storedSlip(car, beta, speed, turn, dt, mode);
+  const peak = 6 + (power + power * (1 - power) * 0.59) * (spec.lock - 10) + car.hand * 20 + 4 * car.brake;
   const safeSlip = 31 + 32 * smooth(4.4, 11.8, speed);
-  const desired = (steer + steer * (1 - steer * steer) * 0.16) * Math.min(peak, safeSlip) * DEG * response;
+  let desired = (steer + steer * (1 - steer * steer) * 0.16) * Math.min(peak, safeSlip) * DEG * response;
+  if (car.hang) {
+    const hanging = smooth(0, 0.27, car.hang) * smooth(0, 8, Math.abs(car.anchor) / DEG);
+    const sign = Math.sign(car.anchor);
+    const aim = clamp(Math.abs(car.anchor) + 1.6 * DEG, 0, Math.min(53, safeSlip) * DEG);
+    desired = mix(desired, sign * Math.max(aim, sign * desired), hanging);
+  }
   const pathRate = ((steer * mu * 9.81) / Math.max(5, speed)) * (0.92 - 0.16 * t);
   const angularAcceleration = (desired - beta) * stiffness + (pathRate - car.r) * damping;
   const momentAim = angularAcceleration * spec.inertia;

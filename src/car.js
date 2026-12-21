@@ -5,6 +5,7 @@ import { makeCockpit } from './cockpit.js';
 import { wheels } from './wheels.js';
 import { shell, cabin, lamps } from './body.js';
 import { decalAtlas } from './livery.js';
+import { receiveLamps, shafts } from './lights.js';
 import { WB } from './physics.js';
 import { clamp, smooth } from './math.js';
 
@@ -72,7 +73,8 @@ export function createVehicle(scene, config, maps, low = false) {
     decals: new Batch(
       matte({
         map: decalAtlas(cfg, low),
-        alphaTest: 0.46,
+        alphaTest: 0.42,
+        alphaToCoverage: true,
         polygonOffset: true,
         polygonOffsetFactor: -0.3,
         polygonOffsetUnits: -1,
@@ -86,6 +88,8 @@ export function createVehicle(scene, config, maps, low = false) {
     low,
     cfg,
   };
+  for (const batch of [b.paint, b.trim, b.metal, b.glass, b.decals]) receiveLamps(batch.mat, maps.ice);
+  const beams = shafts(body, cfg, maps.ice);
   group.add(chassis);
   chassis.add(body);
   scene.add(group);
@@ -129,6 +133,7 @@ export function createVehicle(scene, config, maps, low = false) {
     shadow,
     trail,
     bulbs,
+    beams,
     rearGlows,
     center: chassis.position.z,
     update(s, camera, sun, inside = false) {
@@ -149,8 +154,12 @@ export function createVehicle(scene, config, maps, low = false) {
       const braking = Math.max(s.brake, s.hand);
       b.brakes.mat.color.set(braking > 0.19 ? 0xff4931 : 0xdc160d);
       b.reversing.mat.color.set(s.gear < 0 ? 0xfff9db : 0x8b9a9f);
-      for (const l of bulbs) l.material.opacity = 0.56 * clamp(view * 1.7);
-      for (const l of rearGlows) l.material.opacity = (0.23 + 0.59 * braking) * clamp(-view * 2);
+      const twilight = maps.ice.dusk.value;
+      for (const l of bulbs) l.material.opacity = (0.62 + twilight * 0.36) * clamp(view * 1.7);
+      beams.visible = !inside;
+      trail.material.opacity = 0.36 - 0.18 * twilight;
+      for (const l of rearGlows)
+        l.material.opacity = (0.2 + twilight * 0.17 + 0.59 * braking) * clamp(-view * 2);
       const x = sun.x * c + sun.z * a,
         z = -sun.x * a + sun.z * c;
       trail.position.x = -x * 0.51;

@@ -1,6 +1,7 @@
 import { CODE, ROOM_SIZE, roomCode, packet, validRoster, validState, RemoteDriver } from './netcode.js';
 import { nickname, current } from './profile.js';
 import { cleanConfig, CARS, PAINT } from './specs.js';
+import { courseRules, LIGHTS, LAPS, lapName, themeFor } from './rules.js';
 import { TRACKS } from './tracks.js';
 import { panel, action } from './menu.js';
 import { icon } from './icons.js';
@@ -11,7 +12,7 @@ export function inviteCode() {
   const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase();
   return CODE.test(code) ? code : '';
 }
-const prefix = 'baltym-ice-v1-';
+const prefix = 'baltym-ice-v2-';
 const validTrack = (id) => Number.isInteger(id) && !!TRACKS[id] && id >= 0;
 const nickField = (p) =>
   `<label>Твой ник<input id="netName" aria-label="Твой ник" autocomplete="off" type="text" maxlength="14" value="${p.name}"></label>`;
@@ -76,7 +77,7 @@ export class Multiplayer {
         <button type="submit" class="skew ${code ? 'primary' : 'secondary'}"><span>Войти</span>${icon('go')}</button>
        </div>
        <div class="divider">или</div>
-       <button type="button" class="line roomRoute" data-action="pick-online">${icon('route')} ${t.name} ${icon('next')}</button>
+       <button type="button" class="line roomRoute" data-action="pick-online">${icon('route')} <span>${t.name}<small>${lapName(this.p.lapLimit)} · ${LIGHTS[themeFor(t, this.p.daylight)]}</small></span> ${icon('next')}</button>
        ${action('host', 'Создать комнату', 'users', code ? 'secondary' : 'primary').replace('<button ', '<button type="button" ')}
       </form><p class="helpText fine">Заезд идёт напрямую между устройствами. Ведущий должен оставаться в игре.</p>`,
         'online'
@@ -125,7 +126,9 @@ export class Multiplayer {
         this.exitPrompt();
         break;
       case 'lobby-course':
-        this.nextCourse();
+      case 'lobby-laps':
+      case 'lobby-day':
+        this.nextCourse(id);
         break;
       case 'lobby-car':
         this.nextVehicle();
@@ -168,6 +171,7 @@ export class Multiplayer {
     this.code = code;
     this.slot = isHost ? 0 : -1;
     this.track = this.p.track;
+    this.rules = courseRules(this.p);
     this.raceNo = 0;
     this.roster = [];
     this.live = false;
@@ -282,7 +286,14 @@ export class Multiplayer {
         const user = { slot, name: nickname(msg.name), cfg: cleanConfig(msg.cfg) };
         this.roster.push(user);
         this.roster.sort((a, b) => a.slot - b.slot);
-        send(conn, { op: 'seat', slot, track: this.track, roster: this.roster, race: this.raceNo });
+        send(conn, {
+          op: 'seat',
+          slot,
+          track: this.track,
+          rules: this.rules,
+          roster: this.roster,
+          race: this.raceNo,
+        });
         this.broadcastRoster();
         this.refreshLobby();
         return;
@@ -316,8 +327,8 @@ export class Multiplayer {
         if (time - lastUpdate < 21 && !msg.state?.[18]) return;
         lastUpdate = time;
         if (!validState(msg.state)) return;
-        this.receiveState(slot, msg.state, time);
-        this.broadcast({ op: 'motion', race: this.raceNo, slot, state: msg.state }, slot);
+        this.receiveState(slot, msg.state, time, msg.tick);
+        this.broadcast({ op: 'motion', race: this.raceNo, slot, state: msg.state, tick: msg.tick }, slot);
       } else if (msg.op === 'ready') {
         this.finished.add(slot);
         this.checkLobby();
@@ -357,6 +368,7 @@ export class Multiplayer {
       this.raceNo = Number.isSafeInteger(msg.race) && msg.race >= 0 ? msg.race : 0;
       this.roster = roster;
       this.track = msg.track;
+      this.rules = courseRules(msg.rules);
       this.enter();
       return;
     }
@@ -365,6 +377,7 @@ export class Multiplayer {
       case 'course': {
         if (this.live || !validTrack(msg.track)) return;
         this.track = msg.track;
+        this.rules = courseRules(msg.rules);
         this.finals.clear();
         this.refreshLobby();
         break;
@@ -411,12 +424,14 @@ export class Multiplayer {
           return;
         this.raceNo = msg.race;
         this.track = msg.track;
+        this.rules = courseRules(msg.rules);
         const delay = this.bestPing ? Math.max(0, Math.min(4000, msg.time - Date.now() - this.offset)) : 3200;
         this.go(performance.now() + delay);
         break;
       }
       case 'motion':
-        if (msg.race === this.raceNo && this.live) this.receiveState(msg.slot, msg.state, performance.now());
+        if (msg.race === this.raceNo && this.live)
+          this.receiveState(msg.slot, msg.state, performance.now(), msg.tick);
         break;
       case 'standings':
         if (msg.race !== this.raceNo || !Array.isArray(msg.done)) return;
@@ -426,10 +441,11 @@ export class Multiplayer {
         break;
     }
   }
-  receiveState(slot, state, now) {
+  receiveState(slot, state, now, tick) {
     const driver = this.drivers.get(slot);
     if (!driver || !validState(state)) return;
-    driver.push(state, now);
+    const stamp = Number.isSafeInteger(tick) ? Math.min(now, Math.max(now - 260, this.runStart + tick)) : now;
+    driver.push(state, stamp);
     if (driver.done) this.finals.set(slot, driver.score);
   }
   broadcast(msg, except = -1) {
@@ -445,13 +461,18 @@ export class Multiplayer {
     this.broadcast({ op: 'standings', race: this.raceNo, done: [...this.finished], live: this.live });
     this.refreshLobby();
   }
-  nextCourse() {
+  nextCourse(id) {
     if (!this.isHost || this.live || !this.ready) return;
-    this.track = (this.track + 1) % TRACKS.length;
+    if (id === 'lobby-day')
+      this.p.daylight = (themeFor(TRACKS[this.track], this.rules.daylight) + 1) % LIGHTS.length;
+    else if (id === 'lobby-laps')
+      this.p.lapLimit = LAPS[(LAPS.indexOf(this.rules.lapLimit) + 1) % LAPS.length];
+    else this.track = (this.track + 1) % TRACKS.length;
     this.p.track = this.track;
+    this.rules = courseRules(this.p);
     this.h.save();
     this.finals.clear();
-    this.broadcast({ op: 'course', track: this.track });
+    this.broadcast({ op: 'course', track: this.track, rules: this.rules });
     this.refreshLobby();
   }
   nextVehicle() {
@@ -484,7 +505,7 @@ export class Multiplayer {
     const best = Math.max(...this.finals.values());
     const leaders = this.roster.filter((p) => this.finals.get(p.slot) === best);
     const next = this.isHost
-      ? 'Нажми на трассу или машину, чтобы сменить их.'
+      ? 'Выбери трассу, круги и время суток для всей комнаты.'
       : 'Выбери машину. Заезд запустит ведущий.';
     const hint = this.live
       ? 'Ждём остальных на финише.'
@@ -505,6 +526,10 @@ export class Multiplayer {
         <button data-action="lobby-car" aria-label="Сменить мою машину" ${this.live ? 'disabled' : ''}>ВАЗ-${CARS[this.p.model].id}${icon('next')}</button>
         <span>${this.roster.length} / 4</span>
       </div>
+      <div class="line roomSetup roomRules">
+        <button data-action="lobby-laps" aria-label="Сменить число кругов" ${!this.isHost || this.live ? 'disabled' : ''}>${icon('flag')}${lapName(this.rules.lapLimit)}${this.isHost && !this.live ? icon('next') : ''}</button>
+        <button data-action="lobby-day" aria-label="Сменить время суток" ${!this.isHost || this.live ? 'disabled' : ''}>${icon(['dawn', 'sun', 'dusk', 'moon'][themeFor(t, this.rules.daylight)])}${LIGHTS[themeFor(t, this.rules.daylight)]}${this.isHost && !this.live ? icon('next') : ''}</button>
+      </div>
       <div class="drivers">${rows.join('')}</div>
       <p class="helpText">${hint}</p>
       ${this.isHost ? action('launch', 'Старт', 'go').replace('<button ', '<button ' + (enable ? '' : 'disabled ')) : ''}
@@ -519,7 +544,13 @@ export class Multiplayer {
   launch() {
     if (!this.isHost || !this.ready || this.live || this.roster.length < 2) return;
     this.raceNo++;
-    this.broadcast({ op: 'run', time: Date.now() + 3200, track: this.track, race: this.raceNo });
+    this.broadcast({
+      op: 'run',
+      time: Date.now() + 3200,
+      track: this.track,
+      rules: this.rules,
+      race: this.raceNo,
+    });
     this.go(performance.now() + 3200);
   }
   go(start) {
@@ -528,6 +559,7 @@ export class Multiplayer {
     this.finals.clear();
     this.drivers.clear();
     this.live = true;
+    this.runStart = start;
     this.lastSent = -100;
     this.seq = 0;
     this.h.startRace(this.track, this.slot, start);
@@ -542,22 +574,31 @@ export class Multiplayer {
   opponents(now) {
     const r = [];
     for (const driver of this.drivers.values()) {
-      const s = driver.sample(now);
-      if (s) r.push(s);
+      if (driver.done || this.finished.has(driver.slot)) continue;
+      const s = driver.sample(now, true);
+      if (s && !s.stale) r.push(s);
     }
     return r;
   }
   publish(run, now, force = false) {
     if (!this.live || (!force && now - this.lastSent < 48)) return;
     this.lastSent = now;
-    const msg = { op: 'motion', race: this.raceNo, slot: this.slot, state: packet(run, this.seq++) };
+    const msg = {
+      op: 'motion',
+      race: this.raceNo,
+      slot: this.slot,
+      tick: Math.round(now - this.runStart),
+      state: packet(run, this.seq++),
+    };
     if (this.isHost) this.broadcast(msg);
     else send(this.hostConn, msg);
   }
   ranking(run) {
-    const rows = [{ name: this.p.name, score: run.total, me: true }];
-    for (const d of this.drivers.values()) rows.push({ name: d.name, score: d.score });
-    return rows.sort((a, b) => b.score - a.score);
+    const rows = [{ slot: this.slot, name: this.p.name, score: run.total, me: true }];
+    for (const d of this.drivers.values()) rows.push({ slot: d.slot, name: d.name, score: d.score });
+    // Keep names in grid order. Only the rank number changes during a pass.
+    for (const row of rows) row.place = 1 + rows.filter((other) => other.score > row.score).length;
+    return rows.sort((a, b) => a.slot - b.slot);
   }
   finish(run) {
     this.publish(run, performance.now(), true);
@@ -579,6 +620,7 @@ export class Multiplayer {
         'Сетевой заезд',
         `<p class="helpText">Заезд продолжается. ${this.isHost ? 'Если закроешь комнату, остальные выйдут из неё.' : ''}</p>
       ${action('continue-online', 'Продолжить', 'play')}
+      ${this.rules.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
       ${action('lobby', 'В комнату', 'users', 'secondary')}
       <button class="leaveBtn" data-action="leave">Выйти в меню</button>`,
         'short',

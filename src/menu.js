@@ -4,7 +4,7 @@ import { number, formatTime } from './math.js';
 import { current, stylePrice } from './profile.js';
 import { CARS, PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
 import { TRACKS } from './tracks.js';
-import { WEATHER } from './sky.js';
+import { LIGHTS, LAPS, themeFor } from './rules.js';
 
 const action = (id, text, ic = 'go', cls = 'primary') =>
   `<button class="${cls} skew" data-action="${id}"><span>${text}</span>${ic ? icon(ic) : ''}</button>`;
@@ -33,7 +33,7 @@ export function home(p) {
       </div>
       <div class="homeButtons">
         <button class="selectRoute skew" data-action="tracks" aria-label="Выбрать трассу и режим">
-          ${mapSVG(t, 128, 100)}<span><b>${t.name}</b><small>${p.mode === 'pair' ? (p.lead ? 'Ведущий' : 'В паре') : 'Соло'} · ${distance(t)}</small></span>${icon('next')}
+          ${mapSVG(t, 128, 100)}<span><b>${t.name}</b><small>${p.mode === 'pair' ? (p.lead ? 'Ведущий' : 'В паре') : 'Соло'} · ${icon('flag')}${p.lapLimit || '∞'} · ${LIGHTS[themeFor(t, p.daylight)]}</small></span>${icon('next')}
         </button>
         ${action('start', 'На старт')}
         <div class="actions">
@@ -58,17 +58,29 @@ export function routes(p, network = false) {
   return panel(
     'Трассы',
     `
-    ${network ? '' : tabs('mode', [icon('player') + ' Соло', icon('users') + ' В паре'], p.mode === 'pair' ? 1 : 0)}
-    ${!network && p.mode === 'pair' ? '<div class="pairRoles">' + tabs('role', ['Я догоняю', 'Я веду'], p.lead ? 1 : 0) + '<span>Синхронный занос до ×2</span></div>' : '<p class="helpText">' + (network ? 'Выбери трассу для комнаты.' : chosen.tip) + '</p>'}
+    <div class="modeLine">${network ? '' : tabs('mode', [icon('player') + ' Соло', icon('users') + ' В паре'], p.mode === 'pair' ? 1 : 0)}
+    ${!network && p.mode === 'pair' ? '<div class="pairRoles">' + tabs('role', ['Я догоняю', 'Я веду'], p.lead ? 1 : 0) + '<span>Рядом до ×8</span></div>' : '<p class="helpText">' + (network ? 'Выбери трассу для комнаты.' : chosen.tip) + '</p>'}</div>
     <div class="routeList">${TRACKS.map((t) => {
       const rec = p.records[t.id];
       return `<button data-action="route" class="routeItem ${p.track === t.id ? 'chosen' : ''}" data-value="${t.id}">${mapSVG(t)}
-        <span class="routeInfo"><b>${t.name}</b><small>${distance(t)} · ${t.grade} · ${WEATHER[t.theme].name}</small></span>
+        <span class="routeInfo"><b>${t.name}</b><small>${distance(t)} · ${t.grade}</small></span>
         <span class="best">${stars(rec?.stars || 0)}<small>${rec ? number(rec.score) + ' очк.' : '—'}</small></span>
         ${icon(p.track === t.id ? 'tick' : 'next')}
       </button>`;
     }).join('')}</div>
-    <div class="goals" aria-label="Цели по очкам">${chosen.goals.map((goal, i) => '<span>' + stars(i + 1) + number(goal) + '</span>').join('')}</div>
+    <div class="raceRules">
+      <div class="lapChoice" role="group" aria-label="Круги"><span>Круги</span>${tabs(
+        'laps',
+        LAPS.map((n) => n || '<span aria-label="Без лимита">∞</span>'),
+        LAPS.indexOf(p.lapLimit)
+      )}</div>
+      <div class="skyChoice" role="group" aria-label="Время суток">${tabs(
+        'daylight',
+        LIGHTS.map((name, i) => icon(['dawn', 'sun', 'dusk', 'moon'][i]) + name),
+        themeFor(chosen, p.daylight)
+      )}</div>
+    </div>
+    <div class="goals" aria-label="Цели за круг">${chosen.goals.map((goal, i) => '<span>' + stars(i + 1) + number(goal) + '</span>').join('')}</div>
     <div class="inlineEnd">
       <span class="routeRecord">${icon('timer')} ${p.records[p.track] ? formatTime(p.records[p.track].time) : 'Рекорд —'} </span>
       ${network ? action('online', 'В комнату') : action('start', 'На старт')}
@@ -140,10 +152,11 @@ export function help() {
     'Как играть',
     `
   <div class="manual">
-    <div>${icon('steer')}<p><b>Руль и педали</b>На 40–55 км/ч зажми поворот и газ. Для резкого входа коротко дёрни ручник — можно сдвинуть на него палец с газа.</p></div>
+    <div>${icon('steer')}<p><b>Руль и педали</b>На 40–55 км/ч зажми поворот и газ. Потяни палец вниз по педали, чтобы уменьшить тягу. Коротко дёрни ручник для входа в занос или удержания угла.</p></div>
     <div>${icon('hand')}<p><b>Перекладка по инерции</b>Набери угол 25–35°. Отпусти руль, газ держи. Кузов качнётся в другую сторону. Для большего угла коротко нажми встречную стрелку.</p></div>
     <div>${icon('trophy')}<p><b>Очки</b>Нужны скорость от 17 км/ч и угол от 9°. Связывай дуги и проходи у жёлтых вешек. Касание вала или разворот обрывает серию.</p></div>
-    <div>${icon('users')}<p><b>Парный дрифт</b>Выбери «В паре» или пригласи друзей через «Онлайн». Скользите в одну сторону. На экране виден зазор между кузовами.</p></div>
+    <div>${icon('users')}<p><b>Парный дрифт</b>Скользите в одну сторону с зазором до 1,75 м. Через 4 с зазор до 75 см даёт ×8. Лёгкое касание и быстрая перекладка сохраняют серию.</p></div>
+    <div>${icon('flag')}<p><b>Свободный заезд</b>Выбери ∞ в разделе «Трассы». Награды сохраняются каждый круг. В паузе можно завершить заезд и забрать очки текущего круга.</p></div>
     <div>${icon('reset')}<p><b>Если застрял</b>Удерживай тормоз до включения заднего хода или нажми возврат. Возврат прибавляет 2 секунды.</p></div>
   </div>
   <p class="keysText">WASD или стрелки · Пробел — ручник · C — камера · R — возврат · Esc — пауза · F — полный экран</p>
@@ -212,6 +225,7 @@ export function paused(run) {
     `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : run.track.name + ' · ' + formatTime(run.time) + ' · ' + number(run.total) + ' очк.'}</p>
     <div class="buttonStack">
     ${action('resume', 'Продолжить', 'play')}
+    ${run.mode !== 'practice' && run.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
     ${action('restart', 'Заново', 'reset', 'secondary')}
     ${action('settings', 'Настройки', 'settings', 'secondary')}
     ${action('home', 'В меню', 'home', 'secondary')}</div>`,
@@ -222,19 +236,20 @@ export function paused(run) {
 
 export function results(run, p, gain, online = false) {
   return panel(
-    run.newBest ? 'Новый рекорд' : 'Финиш',
+    run.newBest ? 'Новый рекорд' : run.stopEarly ? 'Итоги заезда' : 'Финиш',
     `
     <div class="finishScore">${stars(run.stars)}
     <h3>${number(run.total)} <small>очк.</small></h3>
-    <p>${run.track.name} · ${formatTime(run.time)}</p></div>
+    <p>${run.track.name} · ${run.lapLimit !== 1 ? 'Кругов ' + run.completed + ' · ' : ''}${formatTime(run.time)}</p></div>
     <div class="stats">
       <div><small>Макс. угол</small><b>${Math.round(run.maxAngle)}°</b></div>
       <div><small>В заносе</small><b>${run.driftTime.toFixed(1)} с</b></div>
-      <div><small>${run.mode === 'solo' ? 'Клиппинг' : 'В паре'}</small><b>${run.mode === 'solo' ? run.clips.size + ' / ' + run.track.clips.length : run.pairTime.toFixed(1) + ' с'}</b></div>
+      <div><small>${run.mode === 'solo' ? 'Клиппинг' : 'В паре'}</small><b>${run.mode === 'solo' ? run.clipCount + ' / ' + run.track.clips.length * (run.completed + (run.stopEarly ? 1 : 0)) : run.pairTime.toFixed(1) + ' с'}</b></div>
     </div>
-    ${run.stars < 3 ? '<p class="helpText">До следующей звезды ещё ' + number(run.track.goals[run.stars] - run.total) + ' очк.</p>' : ''}
+    ${run.mode !== 'solo' ? '<p class="helpText">Лучшая серия рядом · ' + run.closeBest.toFixed(1) + ' с &nbsp; Пик ×' + run.bestBoost.toFixed(1) + '</p>' : ''}
+    ${run.lapLimit !== 1 && run.completed ? '<p class="helpText">Лучший круг · ' + formatTime(run.bestLapTime) + ' &nbsp; Рекорд заезда · ' + number(run.bestLapScore) + '</p>' : run.stars < 3 && !run.stopEarly ? '<p class="helpText">До следующей звезды ещё ' + number(run.track.goals[run.stars] - run.total) + ' очк.</p>' : ''}
     <div class="line"><span>Награда</span><b>+ ${credits(gain)}</b></div>
-    <div class="buttonStack">${online ? action('lobby', 'В комнату', 'users') : action('restart', 'Ещё круг', 'reset')}
+    <div class="buttonStack">${online ? action('lobby', 'В комнату', 'users') : action('restart', run.lapLimit === 1 ? 'Ещё круг' : 'Ещё заезд', 'reset')}
     <div class="actions">${online ? '' : action('garage', 'Гараж', 'garage', 'secondary')}${action('home', 'В меню', 'home', 'secondary')}</div>
     </div>`,
     'result',

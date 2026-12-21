@@ -59,8 +59,15 @@ async function mobile(engine) {
     }
     await tap('tracks');
     await page.locator('[data-action=mode][data-value="1"]').tap();
+    await page.locator('[data-action=laps]').getByText('∞').tap();
+    await page.locator('[data-action=daylight]').filter({ hasText: 'Ночь' }).tap();
+    assert.equal(await page.locator('[data-action=laps][aria-pressed=true]').textContent(), '∞');
+    assert.equal(await page.locator('[data-action=daylight][aria-pressed=true]').textContent(), 'Ночь');
+    assert.ok(await page.locator('.window.tracks').evaluate((el) => el.scrollHeight <= el.clientHeight + 2));
     await page.locator('#overlay [data-action=start]').tap();
     await page.locator('#kmh').waitFor();
+    await page.locator('#gate').filter({ hasText: '1/∞' }).waitFor();
+    assert.equal(await page.locator('#labels,#bonus').count(), 0);
     if (chrome) {
       const cdp = await context.newCDPSession(page);
       const point = async (sel, id, offset = 0.5) => {
@@ -84,6 +91,12 @@ async function mobile(engine) {
       await press('touchStart', gas, steer);
       await page.waitForFunction(() => parseInt(document.querySelector('#angle').textContent) > 13);
       await page.waitForFunction(() => parseInt(document.querySelector('#total').textContent) > 0);
+      await press('touchMove', { ...gas, y: gas.y + 32 }, steer);
+      await page.waitForFunction(() => {
+        const pct = parseFloat(document.querySelector('.gas').style.getPropertyValue('--pedal'));
+        return pct > 10 && pct < 89;
+      });
+      assert.equal(await page.locator('.gas.pressed').count(), 1);
       await press('touchMove', handle, steer);
       await page.waitForTimeout(135);
       assert.equal(await page.locator('.gas.pressed,.handbrake.pressed').count(), 2);
@@ -116,8 +129,15 @@ async function mobile(engine) {
       await page.waitForTimeout(150);
     }
     await tap('pause');
-    await tap('home');
+    await tap('finish');
+    await page.locator('.result').waitFor();
+    await page.locator('.result [data-action=home]').first().tap();
     await home();
+    const savedRules = await page.evaluate(() => JSON.parse(localStorage.getItem('baltym-drift-v1')));
+    assert.equal(savedRules.daylight, 3);
+    assert.equal(savedRules.lapLimit, 0);
+    assert.equal(savedRules.laps, 0);
+    console.log('Night session, open laps and early finish OK');
     const saved = await page.evaluate(() => localStorage.getItem('baltym-drift-v1'));
     await tap('how');
     await tap('practice');
@@ -159,6 +179,17 @@ async function mobile(engine) {
     console.log(engine.name(), 'steering release', entry, 'to', -exit);
     await tap('home');
     await home();
+    assert.equal(await page.evaluate(() => localStorage.getItem('baltym-drift-v1')), saved);
+    await page.goto(url.split('#')[0] + '#night');
+    await page.locator('#gate').filter({ hasText: '1/∞' }).waitFor();
+    await tap('pause');
+    await tap('restart');
+    await page.locator('#gate').filter({ hasText: '1/∞' }).waitFor();
+    assert.equal(await page.locator('#proximity').count(), 1);
+    await tap('pause');
+    await tap('home');
+    await home();
+    assert.equal(await page.evaluate(() => location.hash), '');
     assert.equal(await page.evaluate(() => localStorage.getItem('baltym-drift-v1')), saved);
     assert.deepEqual(errors, []);
     console.log(engine.name(), 'mobile OK');

@@ -1,53 +1,23 @@
 import { clamp, damp, mix, wrap, smooth } from './math.js';
 
-const halfLength = 2.05,
-  halfWidth = 0.8;
+import { clearance } from './contact.js';
+export { clearance, bodyGap } from './contact.js';
 
-// Separating axes for both oriented bodies. A positive value guarantees
-// separation even when the cars enter the same corner at different angles.
-export function clearance(a, b, anticipate = 0) {
-  const dx = a.x - b.x + (anticipate ? (a.vx - b.vx) * anticipate : 0);
-  const dz = a.z - b.z + (anticipate ? (a.vz - b.vz) * anticipate : 0);
-  const yawA = a.yaw + (a.r || 0) * anticipate,
-    yawB = b.yaw + (b.r || 0) * anticipate;
-  const h = Math.abs(Math.cos(yawA - yawB)),
-    w = Math.abs(Math.sin(yawA - yawB));
-  const length = halfLength * (1 + h) + halfWidth * w;
-  const width = halfWidth * (1 + h) + halfLength * w;
-  const ax = Math.sin(yawA),
-    az = -Math.cos(yawA),
-    bx = Math.sin(yawB),
-    bz = -Math.cos(yawB);
-  return Math.max(
-    Math.abs(dx * ax + dz * az) - length,
-    Math.abs(dz * ax - dx * az) - width,
-    Math.abs(dx * bx + dz * bz) - length,
-    Math.abs(dz * bx - dx * bz) - width
-  );
-}
-
-// For the distance display, measure the closest point on a bumper or door.
-// The point-to-box check also handles diagonal corner-to-corner separations.
-function cornerDistance(a, b) {
-  const sa = Math.sin(a.yaw),
-    ca = Math.cos(a.yaw),
-    sb = Math.sin(b.yaw),
-    cb = Math.cos(b.yaw);
-  let best = Infinity;
-  for (const nose of [-halfLength, halfLength])
-    for (const side of [-halfWidth, halfWidth]) {
-      const dx = a.x - b.x + sa * nose + ca * side,
-        dz = a.z - b.z - ca * nose + sa * side;
-      const u = Math.max(0, Math.abs(dx * sb - dz * cb) - halfLength);
-      const v = Math.max(0, Math.abs(dx * cb + dz * sb) - halfWidth);
-      best = Math.min(best, u * u + v * v);
-    }
-  return best;
-}
-export function bodyGap(a, b) {
-  return clearance(a, b) > 0 ? Math.sqrt(Math.min(cornerDistance(a, b), cornerDistance(b, a))) : 0;
-}
-
+const tuning = {
+  nose: 5.09,
+  tail: 3.6,
+  pressure: 0.5,
+  zone: 0.32,
+  short: 3.6,
+  span: 4.34,
+  turn: 1.35,
+  bias: 0.72,
+  offset: 1,
+  mirror: 0.94,
+  match: 0.6,
+  fast: 0.72,
+  slow: 0.19,
+};
 // Compare velocities in the rotating frame of the bend. An inside line
 // requires fewer metres for the same arc, even at the same indicated speed.
 export function pacePartner(bot, run, dt) {
@@ -69,7 +39,7 @@ export function pacePartner(bot, run, dt) {
   const parallel = 1 - smooth(0.1, 0.55, Math.abs(wrap(c.yaw - p.yaw)));
   const sliding =
     c.beta * p.beta > 0 ? smooth(0.2, 0.54, Math.min(Math.abs(c.beta), Math.abs(p.beta))) * parallel : 0;
-  const target = mix(5.09, 4.3, sliding) - (chasing ? 0.36 : 0);
+  const target = mix(tuning.nose, tuning.tail, clamp(sliding * tuning.turn)) - (chasing ? 0.36 : 0);
   const delta = role * target - mix(gap, course, close);
   const lateral = clamp(off, -5, 5) * mid.k * (v + p.speed) * 0.5;
   const dv = (p.vx - c.vx) * sin - (p.vz - c.vz) * cos - lateral * close * 0.88;
@@ -77,14 +47,14 @@ export function pacePartner(bot, run, dt) {
   // Don't copy a hard lift from the player when they are already too close.
   const weight = chasing ? 1 : 1 - smooth(0.1, 1.7, delta) * smooth(0.4, 3.2, -playerAccel);
   const acceleration = clamp(
-    weight * 0.85 * playerAccel + 1.48 * delta + 2.55 * dv + (chasing ? 0.54 : 0.19),
+    weight * 0.85 * playerAccel + 1.48 * delta + 2.55 * dv + (chasing ? tuning.fast : tuning.slow),
     -6,
     4
   );
 
   // Blend look-ahead steering with the player's slip and direction of travel.
   // Return to the racing line if the partner runs wide or turns around.
-  const bias = clamp(p.beta / 0.46, -1, 1) * (chasing ? 0.22 : -0.91);
+  const bias = clamp(p.beta / 0.46, -1, 1) * (chasing ? tuning.bias : -tuning.offset);
   const path = clamp(run.near.offset * (chasing ? 0.32 : 0.18) + bias, -3.7, 3.7);
   bot.offset = damp(bot.offset, path, 2.65, dt);
   const previousSteer = bot.steer;
@@ -103,7 +73,7 @@ export function pacePartner(bot, run, dt) {
     (1 - smooth(1.5, 5, Math.abs(off))) *
     (1 - smooth(0.23, 0.61, Math.abs(err))) *
     (1 - smooth(2, 6, Math.abs(n.offset)));
-  const desire = mix(aimSteer, clamp(match, -1, 1), tracing * (chasing ? 0.94 : 0.53));
+  const desire = mix(aimSteer, clamp(match, -1, 1), tracing * (chasing ? tuning.mirror : tuning.match));
   bot.steer = damp(previousSteer, desire, chasing ? 12 : 6.5, dt);
 
   // Keep torque at the rear wheels while trimming pace with the brakes.
@@ -137,7 +107,7 @@ export function pacePartner(bot, run, dt) {
       bot.brake = Math.max(bot.brake, 0.82);
     }
   }
-  c.guard = chasing || course < 0 || v < 2.5 ? 0 : clamp(((4.4 - course) * 0.47 + dv * 0.53) * close);
+  c.guard = chasing || course < 0 || v < 2.5 ? 0 : clamp(((tuning.span - course) * 0.47 + dv * 0.53) * close);
 }
 
 // Predict the space the tail will sweep through, not just the current gap.
@@ -157,11 +127,11 @@ export function approachPressure(a, b, online = false) {
   const slip =
     smooth(0.25, 0.56, Math.min(Math.abs(a.beta), Math.abs(b.beta))) *
     (1 - smooth(0.07, 0.37, Math.abs(wrap(b.yaw - a.yaw))));
-  const separation = Math.min(dist - mix(4.97, 4.1, slip), clearance(a, b) - 0.68);
+  const separation = Math.min(dist - mix(4.97, tuning.short, slip), clearance(a, b) - tuning.pressure);
   const correction = -separation * 0.48 + closing * 0.39 + Math.max(0, closing) ** 2 * 0.013;
   const line = 1 - smooth(1.42, online ? 2.45 : 3.68, delta);
   const forecast = clearance(a, b, online ? 0.26 : 0.71);
-  const guard = (0.47 - forecast) * 0.87;
+  const guard = (tuning.zone - forecast) * 0.87;
   const pressure = clamp(Math.max(correction * line, guard), 0, 0.9) * smooth(0.64, 0.92, align);
   // Delayed packets must not trigger a hard stop or prevent overtaking.
   if (online)

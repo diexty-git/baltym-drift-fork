@@ -14,6 +14,7 @@ import {
 } from './profile.js';
 import { STYLES, CARS } from './specs.js';
 import { TRACKS } from './tracks.js';
+import { LAPS, themeFor } from './rules.js';
 import { STEP } from './physics.js';
 import { Run, Coach } from './session.js';
 import { Lesson } from './lesson.js';
@@ -21,7 +22,8 @@ import { Controls } from './controls.js';
 import { Hud } from './hud.js';
 import { MotorAudio } from './audio.js';
 import * as menu from './menu.js';
-import { clamp, mod, number } from './math.js';
+import { clamp, mod } from './math.js';
+import { advancePose } from './netcode.js';
 import { Multiplayer, inviteCode } from './multiplayer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,7 +61,6 @@ const network = new Multiplayer({
     run = null;
     netStart = 0;
     changeScreen('home');
-    world.setLocation(TRACKS[p.track], true);
     world.clearRivals();
     drawSetup();
   },
@@ -102,14 +103,26 @@ function changeScreen(next) {
   worldDirty = true;
 }
 function openDialog(kind, html) {
+  const reflow = kind && popup === kind;
+  const scroll = reflow ? overlay.querySelector('.window')?.scrollTop : 0;
   popup = kind;
   ui.inert = !!kind;
   hud.root.inert = !!kind;
   pad.inert = !!kind;
   if (screen === 'drive' && controls.active === !!kind) controls.enable(!kind);
   overlay.innerHTML = html || '';
+  const panel = overlay.querySelector('.window');
+  if (reflow && panel) {
+    panel.style.animation = 'none';
+    panel.scrollTop = scroll || 0;
+  }
+}
+function showLocation() {
+  const t = TRACKS[p.track];
+  world.setLocation(t, true, themeFor(t, p.daylight));
 }
 function drawSetup() {
+  showLocation();
   ui.innerHTML = screen === 'garage' ? menu.garage(p, style, preview) : menu.home(p);
   world.setCar({ ...current(p), ...(preview ? { [preview.key]: preview.value } : {}) });
   worldDirty = true;
@@ -117,7 +130,8 @@ function drawSetup() {
 function switchMenu(dest = 'home') {
   if (network.active) network.leave();
   network.clearHash();
-  if (location.hash === '#practice') history.replaceState(null, '', location.pathname + location.search);
+  if (location.hash === '#practice' || location.hash === '#night')
+    history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
   run = null;
@@ -125,7 +139,6 @@ function switchMenu(dest = 'home') {
   netStart = 0;
   changeScreen(dest);
   openDialog('', '');
-  world.setLocation(TRACKS[p.track], true);
   world.clearRivals();
   drawSetup();
 }
@@ -146,19 +159,34 @@ function closeDialog() {
   openDialog('', '');
   drawSetup();
 }
-function start(mode = p.mode, id = p.track, slot = 0, startAt = 0) {
+function startLinkedSession() {
+  if (screen !== 'home' || popup || network.active) return;
+  if (location.hash === '#practice') start('practice', 1);
+  else if (location.hash === '#night') start('pair', 0, 0, 0, { lead: false, lapLimit: 0, daylight: 3 });
+}
+function start(
+  mode = p.mode,
+  id = p.track,
+  slot = 0,
+  startAt = 0,
+  course = mode === 'online' ? network.rules : p
+) {
   const track = TRACKS[id];
-  run = mode === 'practice' ? new Lesson(track, current(p)) : new Run(track, current(p), slot, mode, p.lead);
+  run =
+    mode === 'practice'
+      ? new Lesson(track, current(p))
+      : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
   accumulator = 0;
   netStart = startAt;
   ui.replaceChildren();
   openDialog('', '');
   changeScreen('drive');
-  world.setLocation(track, false);
+  world.setLocation(track, false, themeFor(track, course.daylight));
   world.setCar(current(p));
   world.clearRivals();
   world.first = true;
   world.traces.clear();
+  world.route.userData.snow.clear();
   world.spray.reset();
   coach = mode === 'pair' ? new Coach(track, 1.15, current(p)) : null;
   if (coach) {
@@ -175,12 +203,12 @@ function start(mode = p.mode, id = p.track, slot = 0, startAt = 0) {
   if (mode === 'online') network.prepare();
   hud.start(run);
   lastTime = performance.now();
-  sound.unlock();
+  if (navigator.userActivation?.hasBeenActive !== false) sound.unlock();
 }
 function recover() {
   if (run?.mode === 'practice') return start('practice', 1);
   if (!run?.started || run.done || netStart > performance.now()) return;
-  run.recover();
+  run.recover(run.mode === 'online' ? network.opponents(performance.now()) : []);
   world.first = true;
   if (coach) coach.reset(run.distance + (run.lead ? -6 : 6), 3);
   controls.reset();
@@ -202,11 +230,11 @@ function resume() {
 function finish() {
   changeScreen('result');
   if (run.mode === 'practice') return openDialog('result', menu.lessonResult(run));
-  const gain = reward(p, run);
+  reward(p, run);
   save();
   sound.ping(551, 3);
   vibrate([27, 40, 38]);
-  openDialog('result', menu.results(run, p, gain, run.mode === 'online'));
+  openDialog('result', menu.results(run, p, run.reward, run.mode === 'online'));
   if (run.mode === 'online') network.finish(run);
 }
 function refreshGarage() {
@@ -267,6 +295,16 @@ function dispatch(id, value) {
   if (id === 'close') return closeDialog();
   if (id === 'resume') return resume();
   if (id === 'home' || id === 'garage') return switchMenu(id);
+  if (
+    id === 'finish' &&
+    run &&
+    !run.done &&
+    run.mode !== 'practice' &&
+    (popup === 'pause' || popup === 'exit')
+  ) {
+    run.finishSession();
+    return finish();
+  }
   if (id === 'pause') {
     if (popup === 'exit') return network.resume();
     if (screen === 'pause') resume();
@@ -292,7 +330,13 @@ function dispatch(id, value) {
     switchMenu();
     return dialog('tracks');
   }
-  if (id === 'start' || id === 'restart') return start();
+  if (id === 'restart' && run && run.mode !== 'online')
+    return start(run.mode, run.track.id, 0, 0, {
+      lead: run.lead,
+      lapLimit: run.lapLimit,
+      daylight: world.theme,
+    });
+  if (id === 'start') return start();
   if (id === 'prev-car' || id === 'next-car') return changeCar(id === 'prev-car' ? -1 : 1);
   if (['how', 'profile', 'tracks', 'settings'].includes(id)) return dialog(id);
   if (id === 'mode') {
@@ -302,6 +346,12 @@ function dispatch(id, value) {
   }
   if (id === 'role') {
     p.lead = n === 1;
+    save();
+    return dialog('tracks');
+  }
+  if (id === 'laps' || id === 'daylight') {
+    if (id === 'laps') p.lapLimit = LAPS[n];
+    else p.daylight = n;
     save();
     return dialog('tracks');
   }
@@ -446,23 +496,30 @@ canvas.addEventListener('webglcontextrestored', () => {
 function tick(dt, now) {
   const online = run.mode === 'online';
   const wait = Math.max(0, (netStart - now) / 1000);
-  let others = online ? network.opponents(now) : [];
+  if (!wait) accumulator += dt;
+  let others = online ? network.opponents(now - 1000 * accumulator) : [];
   if (coach) {
     coach.car.id = 'coach';
-    coach.car.name = 'Напарник';
     others = [coach.car];
   }
-  if (!wait) accumulator += dt;
   while (accumulator >= STEP && !run.done) {
     if (coach && (run.started || controls.value.gas > 0)) {
       coach.tandem(run);
     }
-    if (online) run.started = true;
+    if (online) {
+      run.started = true;
+      for (const other of others) advancePose(other, STEP);
+    }
     run.step(controls.value, p.settings.assist, others);
     accumulator -= STEP;
   }
+  if (!run.done && run.mode !== 'practice' && run.completed > (run.paidLaps || 0)) {
+    reward(p, run);
+    save();
+  }
   if (online) network.publish(run, now);
   if (run.car.impact > 0.48) vibrate(42);
+  else if (run.car.nudge > 0.36) vibrate(14);
   world.render(dt, run.car, others, p.settings.camera);
   hud.update(run, others, world, wait, online ? network.ranking(run) : []);
   sound.update(run.car, !mutedByBlur && !document.hidden);
@@ -499,15 +556,12 @@ async function boot() {
   ]);
   const code = inviteCode();
   changeScreen('home');
-  world.setLocation(TRACKS[p.track]);
   drawSetup();
   world.render(0);
   loading.hidden = true;
   if (code) network.open(code);
-  else if (location.hash === '#practice') start('practice', 1);
-  window.addEventListener('hashchange', () => {
-    if (location.hash === '#practice' && screen === 'home' && !popup && !network.active) start('practice', 1);
-  });
+  else startLinkedSession();
+  window.addEventListener('hashchange', startLinkedSession);
   requestAnimationFrame(frame);
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker

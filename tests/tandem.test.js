@@ -10,16 +10,16 @@ import { approachPressure, bodyGap, clearance, moderate } from '../src/tandem.js
 test('Spacing checks use each body orientation, including a swinging rear bumper', () => {
   const a = { x: 0, z: 0, yaw: 0 },
     b = { x: 0, z: -5, yaw: 0 };
-  assert.ok(Math.abs(bodyGap(a, b) - 0.9) < 1e-6);
+  assert.ok(Math.abs(bodyGap(a, b) - 0.73) < 1e-6);
   b.x = 2.8;
   b.z = 0;
-  assert.ok(Math.abs(bodyGap(a, b) - 1.2) < 1e-6);
+  assert.ok(Math.abs(bodyGap(a, b) - 1.11) < 1e-6);
   b.yaw = Math.PI / 2;
   assert.equal(bodyGap(a, b), 0);
   assert.ok(clearance(a, b) < 0);
   b.yaw = 0;
   b.z = -5.7;
-  assert.ok(Math.abs(bodyGap(a, b) - 2) < 1e-6);
+  assert.ok(Math.abs(bodyGap(a, b) - Math.hypot(1.43, 1.11)) < 1e-6);
   assert.equal(bodyGap(a, b), bodyGap(b, a));
 });
 

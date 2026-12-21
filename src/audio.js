@@ -72,6 +72,13 @@ export class MotorAudio {
     src.start();
     this.hit = gain(0, this.master);
     src.connect(filter('lowpass', 272, 0.74, this.hit));
+    this.scrape = gain(0, this.master);
+    this.metal = gain(0, this.master);
+    src.connect(filter('bandpass', 1540, 0.91, this.scrape));
+    src.connect(filter('bandpass', 326, 3.1, this.metal));
+    src.connect(filter('bandpass', 925, 5.8, this.metal));
+    this.previousNudge = 0;
+    this.lastKnock = -1;
     this.lastImpact = -1;
     this.gear = 1;
     ctx.resume().catch(() => {});
@@ -116,6 +123,16 @@ export class MotorAudio {
     tune(this.ice.gain, (0.015 + 0.058 * drift) * clamp(c.speed / 16));
     tune(this.slide.gain, (0.024 + 0.238 * drift) * clamp(c.speed / 7));
     tune(this.skid.frequency, 710 + drift * 810 + c.speed * 15 + Math.sin(now * 27) * 84);
+    // Tyre noise follows slip. Metal noise follows relative motion at a
+    // contact, so coasting alongside a partner is quiet until the cars rub.
+    tune(this.scrape.gain, c.scrape * 0.117, 0.036);
+    if (c.nudge > this.previousNudge + 0.075 && now - this.lastKnock > 0.33) {
+      this.metal.gain.cancelScheduledValues(now);
+      this.metal.gain.setValueAtTime(0.097 + 0.32 * c.nudge, now);
+      tune(this.metal.gain, 0, 0.051);
+      this.lastKnock = now;
+    }
+    this.previousNudge = c.nudge;
     if ((c.impact > 0.35 && now - this.lastImpact > 0.53) || this.gear !== c.gear) {
       this.hit.gain.cancelScheduledValues(now);
       this.hit.gain.setValueAtTime(c.impact > 0.35 ? 0.85 : 0.32, now);

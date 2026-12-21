@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Batch, canvasMap } from './geometry.js';
 import { random, TAU } from './math.js';
+import { headlamps, lampUniforms, placeLight } from './lights.js';
 import { WEATHER } from './sky.js';
 
 // R = worn surface, G = scratches, B = compacted tyre marks.
@@ -89,9 +90,8 @@ const frag = `
   varying vec4 refl;
   uniform sampler2D scratches, snowNormal, heightTex, mirrorTex;
   uniform vec3 sun, snowColor,fogColor,sunTint;
-  uniform float surface,mirrorPower,haze,dusk;
-  uniform vec4 carLight;
-  uniform vec2 beam;
+  uniform float surface,mirrorPower,haze;
+  ${headlamps}
   uniform vec3 poles;
   void main(){
     vec3 cam=cameraPosition-p;
@@ -151,14 +151,8 @@ const frag = `
       float lip=1.-smoothstep(.0,2.13,dx-1.6+tiny.x*.55);
       finalColor*=1.-.29*lip;
     }
-    vec2 delta=q-carLight.xy;
-    float f=dot(delta,carLight.zw);
-    float dx=abs(dot(delta,vec2(-carLight.w,carLight.z)));
-    float head=smoothstep(.1,2.8,f)*(1.-smoothstep(2.,10.+dusk*13.,f));
-    float cone=1.-smoothstep(.22,.69+.20*max(0.,f),abs(dx-.62));
-    float rear=(1.-smoothstep(.0,2.7,abs(f+2.14)))*(1.-smoothstep(.0,.9,abs(dx-.59)));
-    finalColor+=mix(vec3(1.,.64,.26),vec3(.49,.82,1.),beam.x)*cone*head*(.19+dusk*.39);
-    finalColor+=vec3(.43,.014,.004)*rear*(.16+beam.y*.55+dusk*.13);
+    vec3 litPool=lightSpill(vec3(q.x+.039*tiny.x, p.y,q.y+.039*tiny.y),iceN,1.);
+    finalColor+=litPool*(.54+.45*grain.r+.37*powder+.41*highlights+.23*flake);
     float fog=1.-exp(-haze*haze*dist*dist);
     gl_FragColor=vec4(mix(finalColor,fogColor,fog),1.);
     #include <colorspace_fragment>
@@ -179,10 +173,9 @@ export function makeIce(maps, lighting, mirror, scene) {
     fogColor: { value: new T.Color() },
     sunTint: { value: new T.Color() },
     haze: { value: 0.003 },
-    dusk: { value: 0 },
+    ...lampUniforms(),
     poles: { value: new T.Vector3() },
-    carLight: { value: new T.Vector4() },
-    beam: { value: new T.Vector2() },
+
     mirrorPower: { value: 1 },
   };
   maps.ice = uniforms;
@@ -210,12 +203,13 @@ export function makeIce(maps, lighting, mirror, scene) {
     uniforms.snowColor.value.set(wx.snow);
     uniforms.fogColor.value.set(wx.fog);
     uniforms.haze.value = scene.fog.density;
-    uniforms.sunTint.value.set(wx.sun);
-    uniforms.dusk.value = theme === 3 ? 1 : 0;
+    uniforms.sunTint.value.set(wx.sun).multiplyScalar(theme === 3 ? 0.34 : 1);
+    uniforms.dusk.value = [0.18, 0, 0.38, 1][theme];
+    uniforms.lightsOn.value = 0;
     uniforms.poles.value.set(
       track.spacing * (theme === 3 ? 1 : 2),
       track.half + 1.72,
-      theme === 3 ? 0.43 : theme === 2 ? 0.115 : 0.024
+      theme === 3 ? 0.276 : theme === 2 ? 0.105 : 0.024
     );
     road.visible = !showroom;
     if (!showroom) {
@@ -238,9 +232,8 @@ export function makeIce(maps, lighting, mirror, scene) {
       road.geometry = ribbon.make();
     }
   }
-  function light(car, cfg) {
-    uniforms.carLight.value.set(car.x, car.z, Math.sin(car.yaw), -Math.cos(car.yaw));
-    uniforms.beam.value.set(cfg.lights === 1 ? 1 : 0, Math.max(car.brake, car.hand));
+  function light(car, vehicle, slot = 0) {
+    placeLight(uniforms, slot, car, vehicle.cfg, vehicle.center);
     uniforms.mirrorPower.value = mirror.enabled ? 1 : 0;
   }
   return { road, ground, set, light, uniforms };
