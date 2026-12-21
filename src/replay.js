@@ -93,15 +93,19 @@ export class Replays {
     world.setCar(t.drivers[0].cfg);
     world.clearRivals();
     for (const d of t.drivers.slice(1)) world.introduce(d.id, d.cfg);
+    world.prepareCabin(t.sample(0).car, this.view);
+    world.driver.windscreen.motor.reset();
+    world.metres = 0;
     world.film.reset();
     this.cut(true);
     const root = $('hud');
-    root.classList.remove('practice');
+    root.classList.remove('practice', 'inCabin');
     root.hidden = false;
     root.innerHTML = `
     <button data-action="replay-close" class="filmBack">${icon('prev')}Повтор</button>
     <div class="hudTools">
       ${voice ? voice.markup(true) : ''}
+      ${btn('wiper', 'wiper', 'Взмах дворников · B')}
       ${btn('record', 'record', 'Записать повтор')}
       ${btn('close', 'replay-close', 'Выйти из повтора')}
     </div>
@@ -136,6 +140,7 @@ export class Replays {
     w.first = true;
     this.dirty = true;
     if (clear) {
+      w.driver.windscreen.motor.reset();
       w.traces.clear();
       w.spray.reset();
       w.route.userData.snow.clear();
@@ -144,6 +149,7 @@ export class Replays {
   camera(offset) {
     this.view = mod(this.view + offset, views.length);
     $('replayView').textContent = views[this.view];
+    $('hud').classList.toggle('inCabin', this.view === 3);
     this.cut();
   }
   play(on) {
@@ -181,7 +187,8 @@ export class Replays {
     else if (id === 'camera' || id === 'replay-prev') this.camera(id === 'camera' ? 1 : -1);
   }
   tick(dt, now, resize, muted) {
-    if (!this.running && !this.dirty && !resize) return;
+    const look = this.view === 3 ? this.world.eyes : null;
+    if (!this.running && !this.dirty && !resize && !look?.moving()) return;
     const step = this.running && !this.dirty ? dt * rates[this.rateIndex] : 0;
     this.dirty = false;
     const t = this.latest;
@@ -189,9 +196,17 @@ export class Replays {
     const { car, others } = t.sample(this.time);
     this.car = car;
     this.world.film.clock = this.time;
-    this.world.render(step, car, others, this.view);
+    this.world.render(step, car, others, this.view, false, this.running ? step : dt);
+    if (look)
+      $('hud')
+        .querySelector('[data-action=wiper]')
+        .classList.toggle('sweeping', this.world.driver.windscreen.motor.phase >= 0);
     if (this.rec.active) this.rec.frame(now, this);
-    this.sound.update(car, this.running && !muted);
+    this.sound.update(
+      car,
+      this.running && !muted,
+      this.view === 3 ? this.world.driver.windscreen.motor : null
+    );
     this.timer.textContent = duration(this.time);
     this.seek.value = this.time;
     if (this.running && this.time >= t.duration) {

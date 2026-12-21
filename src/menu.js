@@ -161,6 +161,7 @@ export function help() {
     <div>${icon('users')}<p><b>Парный дрифт</b>Скользите в одну сторону с зазором до 1,75 м. Через 4 с зазор до 75 см даёт ×8. Лёгкое касание и быстрая перекладка сохраняют серию.</p></div>
     <div>${icon('flag')}<p><b>Свободный заезд</b>Выбери ∞ в разделе «Трассы». Награды сохраняются каждый круг. В паузе можно завершить заезд и забрать очки текущего круга.</p></div>
     <div>${icon('gamepad')}<p><b>Геймпад</b>Подключи его к устройству и нажми любую кнопку. Левый стик — руль, RT и LT — педали, A — ручник. В настройках можно назначить свои кнопки.</p></div>
+    <div>${icon('wiper')}<p><b>Вид из салона</b>Выбери его кнопкой камеры или в настройках. Веди пальцем по стеклу, чтобы осмотреться. Q и E — взгляд в сторону. Кнопка щёток, B или RB — взмах дворников.</p></div>
     <div>${icon('film')}<p><b>Запись заезда</b>Нажми красный круг или K для старта и остановки. Видео можно скачать в разделе «Записи».</p></div>
     <div>${icon('mic')}<p><b>Голос в комнате</b>Нажми микрофон или V, разреши доступ. Нажми повторно для отключения. После сворачивания игры включи заново.</p></div>
     <div>${icon('reset')}<p><b>Если застрял</b>Удерживай тормоз до включения заднего хода или нажми возврат. Возврат прибавляет 2 секунды.</p></div>
@@ -188,6 +189,7 @@ export function settings(p) {
     'Настройки',
     `
     <div class="options">
+      <button type="button" class="wideTool" data-action="cabin">${icon('steer')}Салон<small>Вид и свет</small>${icon('next')}</button>
       <button type="button" class="wideTool" data-action="controller">${icon('gamepad')}Геймпад<small id="padSummary">${s.pad.on ? 'Кнопки и стики' : 'Выключен'}</small>${icon('next')}</button>
       <div><label>Управление</label>${tabs('steering', ['Кнопки', 'Ползунок'], s.controls === 'keys' ? 0 : 1)}</div>
       <div><label>Помощники</label>${tabs('assist', ['Сам', 'Спорт', 'Помощь'], s.assist)}</div>
@@ -198,6 +200,25 @@ export function settings(p) {
     </div>
     ${action('close', 'Готово', 'tick')}`,
     'settings'
+  );
+}
+export function cabinSettings(p, view) {
+  const s = p.settings;
+  const toggle = (id, title) =>
+    `<div class="line"><span>${title}</span><button class="textButton" data-action="cab-${id}" aria-pressed="${s[id]}">${s[id] ? 'Вкл.' : 'Выкл.'}</button></div>`;
+  return panel(
+    'Салон',
+    `
+   <div class="options">
+    <div><label>Камера</label>${tabs('cab-camera', ['Сзади', 'Сверху', 'Капот', 'Салон'], view ?? s.camera)}</div>
+    <div><label>Посадка</label>${tabs('cab-seat', ['Ближе', 'Стандарт', 'Дальше'], s.seat)}</div>
+    <div class="glowSelect"><label>Подсветка приборов</label>${tabs('cab-tint', ['Янтарь', 'Лёд', 'Мята'], s.tint)}</div>
+    ${toggle('hands', 'Руки пилота')}${toggle('wipers', 'Автодворники')}${toggle('motion', 'Покачивание головы')}
+   </div>
+   <p class="helpText">Проведи пальцем по стеклу или нажми Q и E, чтобы посмотреть в сторону. Для одного взмаха нажми на щётки, B или RB.</p>
+   ${action('cab-start', 'Сесть за руль', 'steer')}
+ `,
+    'settings cabinOptions'
   );
 }
 export function lessonResult(run) {

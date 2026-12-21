@@ -35,6 +35,7 @@ const choices = {
   KeyF: 'fullscreen',
   KeyV: 'mic',
   KeyK: 'record',
+  KeyB: 'wiper',
 };
 const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 function contains(rect, x, y) {

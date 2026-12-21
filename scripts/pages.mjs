@@ -29,6 +29,7 @@ try {
     !paths.includes('.nojekyll') ||
     paths.some(
       (p) =>
+        p !== 'salon.mp4' &&
         !/^(?:assets\/[\w.-]+\.(?:woff2?|css|js)|[\w.-]+\.(?:js|html|svg|png|webp|txt|webmanifest)|\.nojekyll)$/.test(
           p
         )

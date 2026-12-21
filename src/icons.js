@@ -1,4 +1,6 @@
 const paths = {
+  wiper:
+    '<path d="M1.5 6.5Q12-.7 22.5 6.5L18 16Q12 12.4 6 16Z"/><path d="M12 21 5.8 9m6.2 12 5.4-12"/><circle cx="12" cy="20.5" r="1" fill="currentColor"/>',
   gamepad:
     '<path d="M7 5h10c3 0 4 5 5 11 1 4-2 5-4 3l-3-3H9l-3 3c-2 2-5 1-4-3C3 10 4 5 7 5Z"/><path d="M6 10.5h4M8 8.5v4M15 11.5h.3m2.2-2H18"/>',
   record:

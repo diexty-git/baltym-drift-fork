@@ -25,13 +25,15 @@ export class Hud {
     const t = run.track,
       online = run.mode === 'online';
     this.root.hidden = false;
+    this.view = -1;
+    this.sweeping = false;
     this.root.innerHTML = `
       <div class="raceInfo">
         <div class="trackTop"><b>${t.name}</b><span id="progress">0%</span></div>
         <div class="lapBar"><i id="lapFill"></i></div>
         <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
       </div>
-      <div class="hudTools">${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
+      <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
       <div class="points">
         <div class="scoreLine"><span id="total">0</span><small>очк.</small><b id="combo">×1,0</b></div>
         ${
@@ -89,6 +91,15 @@ export class Hud {
   update(run, others, world, clock = 0, rank = []) {
     const el = this.nodes,
       c = run.car;
+    if (this.view !== world.lastMode) {
+      this.view = world.lastMode;
+      this.root.classList.toggle('inCabin', this.view === 3);
+    }
+    const sweeping = this.view === 3 && world.driver.windscreen.motor.phase >= 0;
+    if (this.sweeping !== sweeping) {
+      this.sweeping = sweeping;
+      this.root.querySelector('[data-action=wiper]').classList.toggle('sweeping', sweeping);
+    }
     const pct = Math.floor(100 * run.fraction);
     setText(el.timer, formatTime(run.time - run.lapStart));
     if (!run.wrong) this.lastForward = run.time;

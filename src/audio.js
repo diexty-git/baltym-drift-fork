@@ -70,6 +70,13 @@ export class MotorAudio {
     src.connect(filter('lowpass', 625, 0.64, this.wind));
     src.connect(filter('highpass', 5300, 0.5, this.ice));
     src.connect(this.skid);
+    // Both passes share the motor position used by the 3D arms.
+    this.rubber = gain(0, this.master);
+    this.brush = filter('bandpass', 620, 1.6, this.rubber);
+    src.connect(this.brush);
+    this.clack = gain(0, this.master);
+    src.connect(filter('bandpass', 249, 3, this.clack));
+    this.lastSweep = 0;
     src.start();
     this.hit = gain(0, this.master);
     src.connect(filter('lowpass', 272, 0.74, this.hit));
@@ -121,7 +128,7 @@ export class MotorAudio {
   mute() {
     if (this.ctx) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
   }
-  update(c, enabled) {
+  update(c, enabled, wiper = null) {
     if (!this.ctx) return;
     if (!enabled || !this.options.sound) {
       this.mute();
@@ -134,12 +141,24 @@ export class MotorAudio {
     const freq = c.rpm / 30 + 0.59 * Math.sin(now * 14) + 0.24 * Math.sin(now * 36);
     for (const { o, factor } of this.tones) tune(o.frequency, freq * factor, 0.028);
     tune(this.engine.gain, (0.112 + 0.166 * gas + 0.033 * c.spin) * (c.shift > 0 ? 0.46 : 1));
-    tune(this.tone.frequency, 337 + gas * 457 + c.rpm * 0.21);
-    tune(this.exhaust.gain, 0.19 + 0.25 * gas);
-    tune(this.wind.gain, clamp(c.speed / 32) * 0.29, 0.12);
+    tune(this.tone.frequency, (337 + gas * 457 + c.rpm * 0.21) * (wiper ? 0.68 : 1));
+    tune(this.exhaust.gain, (0.19 + 0.25 * gas) * (wiper ? 0.63 : 1));
+    tune(this.wind.gain, clamp(c.speed / 32) * (wiper ? 0.137 : 0.29), 0.12);
+    const velocity = wiper?.velocity || 0,
+      sweep = clamp(Math.abs(velocity) * 0.21);
+    if (sweep || this.lastSweep) {
+      tune(this.brush.frequency, 370 + 439 * sweep + velocity * 34, 0.045);
+      tune(this.rubber.gain, sweep ** 0.71 * (velocity > 0 ? 0.071 : 0.055), 0.023);
+      if (wiper && this.lastSweep !== Math.sign(velocity)) {
+        this.clack.gain.cancelScheduledValues(now);
+        this.clack.gain.setValueAtTime(velocity === 0 ? 0.093 : 0.049, now);
+        tune(this.clack.gain, 0, 0.025);
+      }
+      this.lastSweep = Math.sign(velocity);
+    }
     const drift = clamp(Math.abs(c.beta) * 1.2 + c.hand * 0.77 + c.off * 0.8 + c.spin * 0.49);
-    tune(this.ice.gain, (0.015 + 0.058 * drift) * clamp(c.speed / 16));
-    tune(this.slide.gain, (0.024 + 0.238 * drift) * clamp(c.speed / 7));
+    tune(this.ice.gain, (0.015 + 0.058 * drift) * clamp(c.speed / 16) * (wiper ? 0.58 : 1));
+    tune(this.slide.gain, (0.024 + 0.238 * drift) * clamp(c.speed / 7) * (wiper ? 0.71 : 1));
     tune(this.skid.frequency, 710 + drift * 810 + c.speed * 15 + Math.sin(now * 27) * 84);
     // Tyre noise follows slip. Metal noise follows relative motion at a
     // contact, so coasting alongside a partner is quiet until the cars rub.

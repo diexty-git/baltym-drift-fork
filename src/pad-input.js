@@ -6,16 +6,16 @@ export const padButtons = {
   brake: 'LT / L2',
   hand: 'A / ×',
   camera: 'Y / △',
+  wiper: 'RB / R1',
   recover: 'X / □',
   pause: 'Start',
 };
 const defaults = {
   steer: { type: 'axis', i: 0, sign: 1, base: 0 },
   ...Object.fromEntries(
-    Object.entries({ gas: 7, brake: 6, hand: 0, camera: 3, recover: 2, pause: 9 }).map(([key, i]) => [
-      key,
-      { type: 'button', i },
-    ])
+    Object.entries({ gas: 7, brake: 6, hand: 0, camera: 3, recover: 2, pause: 9, wiper: 5 }).map(
+      ([key, i]) => [key, { type: 'button', i }]
+    )
   ),
 };
 function conflicts(key, binding, other, existing) {
@@ -55,6 +55,21 @@ export function padConfig(raw) {
     if (b.type === 'button' && k !== 'steer') map[k] = { type: b.type, i: b.i };
     if (b.type === 'axis' && [1, -1].includes(b.sign) && Number.isFinite(b.base))
       map[k] = { type: b.type, i: b.i, sign: b.sign, base: clamp(b.base, -1, 1) };
+  }
+  // Existing pilots may already use RB for a pedal or the handbrake.
+  if (!map.wiper) {
+    for (const key in map)
+      if (map[key].type === 'button' && map[key].i === 5) {
+        const free = [defaults[key].i, 4, 8, 10, 11, 1].find(
+          (i) =>
+            !Object.keys(defaults).some((k) => {
+              const other = map[k] || defaults[k];
+              return other.type === 'button' && other.i === i;
+            })
+        );
+        if (free != null) map.wiper = { type: 'button', i: free };
+        break;
+      }
   }
   const percent = (v, f, max) => (Number.isInteger(v) ? clamp(v, 0, max) : f);
   return { on: raw?.on !== false, dead: percent(raw?.dead, 11, 35), curve: percent(raw?.curve, 32, 85), map };
@@ -99,6 +114,7 @@ export function readGamepad(pad, settings, out = {}) {
   out.camera = choose('camera', b(3)) > 0.55;
   out.recover = choose('recover', b(2)) > 0.55;
   out.pause = choose('pause', b(9)) > 0.55;
+  out.wiper = choose('wiper', extra(5)) > 0.55;
   return out;
 }
 export function detectBinding(pad, base, key) {

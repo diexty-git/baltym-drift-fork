@@ -4,52 +4,106 @@ import { canvasMap } from './geometry.js';
 import { headlamps } from './lights.js';
 
 const layer = { depthWrite: false, transparent: true };
+
 export function fallingSnow(scene, lights) {
-  const n = 1850,
+  // Two repeating volumes in world space. Dust lives closer to the eye than
+  // broad flakes, with a soft fade at both seams and at the glass.
+  const n = 14000,
     rnd = random(752),
-    geo = new T.BufferGeometry(),
-    pos = new Float32Array(n * 3);
-  for (let i = 0; i < pos.length; i++) pos[i] = rnd() * 36;
+    geo = new T.BufferGeometry();
+  const pos = new Float32Array(n * 3),
+    seeds = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const width = i % 3 === 0 ? 14 : 36;
+    for (let k = 0; k < 3; k++) pos[i * 3 + k] = rnd() * width;
+    seeds[i * 2] = width;
+    seeds[i * 2 + 1] = rnd();
+  }
   geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('seeds', new T.BufferAttribute(seeds, 2));
   const mat = new T.ShaderMaterial({
     ...layer,
-    uniforms: { ...lights, clock: { value: 0 }, size: { value: 1 } },
+    uniforms: {
+      ...lights,
+      clock: { value: 0 },
+      height: { value: 1 },
+      motion: { value: new T.Vector3() },
+      street: { value: new T.Vector3() },
+    },
     vertexShader: `
       ${headlamps}
-      uniform float clock,size;
-      varying float a;
+      uniform float clock,height;
+      uniform vec3 motion,street;
+      attribute vec2 seeds;
+      varying vec4 snow;
+      varying vec4 tint;
       void main(){
-        vec3 p=position;
-        float v=fract(position.x);
-        p.x+=clock*.58+sin(clock+position.y)*.41;
-        p.y-=clock*(.71+v*.92);
-        p.z+=clock*.16;
-        p=mod(p-cameraPosition+18.,36.)-18.;
-        vec4 mv=viewMatrix*vec4(p+cameraPosition,1.);
+        float width=seeds.x, v=seeds.y;
+        float phase=clock*.84+position.y*3.;
+        float fall=.67+v*.94;
+        vec3 p=position+vec3(clock*.56+sin(phase)*.36,-clock*fall,clock*.15+cos(phase*.43)*.49);
+        p=mod(p-cameraPosition+width*.5,width)-width*.5;
+        vec3 pos=p+cameraPosition;
+        vec4 mv=viewMatrix*vec4(pos,1.);
         gl_Position=projectionMatrix*mv;
-        float fade=1.-smoothstep(12.,18.,length(p));
-        vec3 light=lightSpill(p+cameraPosition,vec3(0.,1.,0.),1.);
-        a=fade*smoothstep(.5,2.1,-mv.z)*(.41+v*.47)*(.95-.55*dusk+min(.92,light.r+light.b));
-        gl_PointSize=clamp(size*(9.+v*14.)/max(1.,-mv.z),1.,11.);
+        float dist=-mv.z;
+        if(dist<.66||pos.y<.027||dot(p,p)>width*width*.25){
+           gl_Position=vec4(-2.,0.,0.,1.);gl_PointSize=1.;snow=tint=vec4(0.);return;
+        }
+        vec3 lamp=lightSpill(pos,vec3(0.,1.,0.),1.);
+        vec3 beam=street-pos;
+        float pole=dusk*pow(max(0.,1.-length(beam)*.072),2.);
+        float bright=min(.93,lamp.r+lamp.b+.92*pole);
+        float fade=1.-smoothstep(.36,.5,length(p)/width);
+        float alpha=fade*smoothstep(.7,1.75,dist)*(.43+v*.56)*(.82-.23*dusk+bright);
+        alpha*=smoothstep(.04,.47,pos.y);
+        // Project a short shutter interval in the direction of relative travel.
+        // The oncoming streaks fan out from the direction of motion on ice.
+        float px=.5*height*projectionMatrix[1][1]/max(1.,dist);
+        vec3 wind=vec3(.56+.3024*cos(phase),-fall,.15-.177*sin(phase*.43));
+        vec3 velocity=mat3(viewMatrix)*(wind-motion);
+        vec2 smear=(velocity.xy+velocity.z*mv.xy/dist)*px*.009;
+        smear.y*=-1.;
+        float blur=length(smear);
+        smear*=min(1.,12./max(.001,blur));
+        float rad=clamp(px*(.0037+.0069*v*v+bright*.0021),.83,3.58);
+        if(width<16.) rad*=.81;
+        gl_PointSize=min(20.,2.*rad+length(smear)+.84);
+        snow=vec4(smear,gl_PointSize,rad);
+        vec3 hue=mix(vec3(.955,.987,1.),vec3(.76,.855,.98),dusk)+lamp*.77+pole*vec3(.89,.55,.29);
+        tint=vec4(hue,alpha/(1.+min(blur,12.)*.068));
       }`,
     fragmentShader: `
-      varying float a;
+      varying vec4 snow;
+      varying vec4 tint;
       void main(){
-        vec2 d=gl_PointCoord-.5;
-        float t=1.-smoothstep(.11,.49,length(d));
-        gl_FragColor=vec4(.96,.982,1.,a*t);
+        vec2 d=(gl_PointCoord-.5)*snow.z;
+        vec2 len=snow.xy;
+        float ratio=clamp(dot(d,len)/max(.0001,dot(len,len)),-.5,.5);
+        float metric=length(d-len*ratio)/snow.w;
+        float falloff=1.-smoothstep(.03,1.07,metric);
+        gl_FragColor=vec4(tint.rgb,tint.a*falloff);
       }`,
   });
   const snow = new T.Points(geo, mat);
   snow.frustumCulled = false;
   snow.renderOrder = 12;
   scene.add(snow);
+  let span = 780;
+  snow.onBeforeRender = (renderer) => {
+    const target = renderer.getRenderTarget();
+    mat.uniforms.height.value = target ? target.height : span;
+  };
   return {
     snow,
-    update(dt, amount, height) {
-      mat.uniforms.clock.value += dt;
-      mat.uniforms.size.value = clamp(height / 800, 0.62, 1.55);
-      geo.setDrawRange(0, Math.floor(n * amount));
+    update(dt, amount, height, car, pole) {
+      const u = mat.uniforms;
+      u.clock.value += dt;
+      span = clamp(height, 440, 1620);
+      u.motion.value.set(car?.vx || 0, 0, car?.vz || 0);
+      if (pole) u.street.value.set(pole.x, pole.h, pole.z);
+      else u.street.value.set(0, 120, 0);
+      geo.setDrawRange(0, Math.floor(n * clamp(amount)));
     },
   };
 }
@@ -80,12 +134,13 @@ export class Spray {
           ...lights,
           uMap: { value: powderMap() },
           res: { value: 700 },
+          reflected: { value: 0 },
           hue: { value: new T.Color() },
         },
         vertexShader: `
         ${headlamps}
         attribute vec4 data;
-        uniform float res;
+        uniform float res,reflected;
         varying vec4 state;
         varying vec3 ice,light;
         void main(){
@@ -94,7 +149,7 @@ export class Spray {
           state=data;
           light=lightSpill(position,vec3(0.,1.,0.),1.);
           gl_PointSize=clamp(data.x*res/max(1.,-mv.z),1.,310.);
-          state.y*=smoothstep(.3,1.4,-mv.z);
+          state.y*=smoothstep(.3,1.4,-mv.z)*mix(1.,.42*smoothstep(1.8,6.,-mv.z),reflected);
           // World elevation across the billboard, including camera roll.
           // Fade the plume before it intersects the flat ice.
           float metric=gl_PointSize*2.*max(1.,-mv.z)/max(1.,res);
@@ -128,6 +183,7 @@ export class Spray {
           #include <colorspace_fragment>
         }`,
       });
+    this.material = m;
     this.group = new T.Points(geometry, m);
     this.group.frustumCulled = false;
     this.group.renderOrder = 8;

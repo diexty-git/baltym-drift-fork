@@ -100,6 +100,7 @@ export class Tape {
     this.theme = theme;
     this.mode = mode;
     this.drivers = [driver('self', own), ...foes.map(([id, cfg]) => driver(id, cfg))];
+    this.dashboard = new Float32Array(slots * 3);
     this.count = 0;
     this.next = 0;
     this.step = 0;
@@ -107,12 +108,15 @@ export class Tape {
   get duration() {
     return Math.max(0, (this.count - 1) / rate);
   }
-  capture(car, rivals) {
+  capture(car, rivals, metres = 0, motor = null) {
     if (this.step++ % sampleStep) return;
     const n = this.next;
     this.next = (n + 1) % slots;
     this.count = Math.min(slots, this.count + 1);
     writePose(this.drivers[0], n, car);
+    this.dashboard[3 * n] = metres;
+    this.dashboard[3 * n + 1] = motor?.phase ?? -1;
+    this.dashboard[3 * n + 2] = motor?.age ?? 0;
     for (let i = 1; i < this.drivers.length; i++) {
       const d = this.drivers[i];
       writePose(
@@ -133,6 +137,20 @@ export class Tape {
       const other = readPose(this.drivers[i], a, b, t - j);
       if (other) others.push(other);
     }
+    const d = this.dashboard;
+    if (d && car) {
+      const f = t - j;
+      car.mileage = mix(d[a * 3], d[b * 3], f);
+      const pa = d[a * 3 + 1],
+        pb = d[b * 3 + 1],
+        wa = d[a * 3 + 2],
+        wb = d[b * 3 + 2];
+      // Never blend the idle sentinel through the outgoing arc after parking.
+      if (pa === -1 && pb >= 0) car.wipe = f * pb;
+      else if (pb === -1 && pa >= 0) car.wipe = mix(pa, 1, f);
+      else car.wipe = mix(pa, pb, f);
+      car.wet = wb < wa && f < 1 ? wa : mix(wa, wb, f);
+    }
     return { car, others };
   }
   pack() {
@@ -143,6 +161,7 @@ export class Tape {
       mode: this.mode,
       count: this.count,
       next: this.next,
+      dashboard: this.dashboard?.slice(0, this.count * 3),
       drivers: this.drivers.map(({ id, cfg, data, present }) => ({
         id,
         cfg,
@@ -177,6 +196,12 @@ export class Tape {
     t.count = raw.count;
     t.next = raw.next;
     t.drivers = [];
+    if (
+      raw.dashboard instanceof Float32Array &&
+      raw.dashboard.length === t.count * 3 &&
+      raw.dashboard.every(Number.isFinite)
+    )
+      t.dashboard = raw.dashboard;
     for (const d of raw.drivers) {
       if (
         !(d?.data instanceof Float32Array) ||

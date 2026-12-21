@@ -267,8 +267,8 @@
   height: var(--unit);
   color: white;
   border-radius: 22%;
-  background: linear-gradient(140deg, #243853bd, #0c1d32d9);
-  border: 1.7px solid #f1fbffa1;
+  background: linear-gradient(140deg, #1426409e, #06152aab);
+  border: 1.7px solid #f1fbff86;
   box-shadow:
     0 5px 16px #06112131,
     inset 0 0 20px #ffffff0a;

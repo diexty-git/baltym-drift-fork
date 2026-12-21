@@ -68,6 +68,7 @@ function setup(maps, theme, drivable = false) {
   maps.gate ??= gateTexture();
   maps.gate.userData.shared = true;
   const root = new T.Group();
+  root.userData.lamps = [];
   const plain = new Batch(matte()),
     lit = new Batch(flat()),
     flags = new Batch(matte({ map: maps.flags })),
@@ -153,6 +154,7 @@ function setup(maps, theme, drivable = false) {
     shade(x, z, 1.44, 0.88);
   }
   function lamp(x, z, h = 7.8) {
+    root.userData.lamps.push({ x, z, h });
     plain.pipe([x, 0, z], [x, h, z], 0.088, dark, 7, 0.045);
     plain.box(x, h, z, 1.64, 0.45, 0.32, black);
     for (const a of [-1, 1]) {

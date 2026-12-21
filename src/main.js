@@ -2,6 +2,7 @@ import './main.css';
 import './panels.css';
 import './hud.css';
 import './extras.css';
+import './cabin.css';
 import { Statistics } from './stats.js';
 import { BoardPanel } from './stats-ui.js';
 import { World, CAMERAS } from './world.js';
@@ -171,7 +172,7 @@ function switchMenu(dest = 'home') {
   if (replays.finish() && run) run.hasReplay = true;
   if (network.active) network.leave();
   network.clearHash();
-  if (['#practice', '#night', '#stats', '#clips'].includes(location.hash))
+  if (['#practice', '#night', '#stats', '#clips', '#salon'].includes(location.hash))
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
@@ -187,6 +188,7 @@ function dialog(kind) {
   if (kind === 'tracks') openDialog(kind, menu.routes(p, network.configuring));
   else if (kind === 'profile') openDialog(kind, menu.profile(p));
   else if (kind === 'settings') openDialog(kind, menu.settings(p));
+  else if (kind === 'cabin') openDialog(kind, menu.cabinSettings(p, run?.view));
   else if (kind === 'how') openDialog(kind, menu.help());
   else if (kind === 'pause') openDialog(kind, menu.paused(run));
 }
@@ -197,7 +199,7 @@ function closeDialog() {
     if (location.hash === '#clips') history.replaceState(null, '', location.pathname + location.search);
     if (screen === 'result') return resultWindow();
   }
-  if (popup === 'controller') return dialog('settings');
+  if (popup === 'controller' || popup === 'cabin') return dialog('settings');
   if (popup === 'pause') return resume();
   if (popup === 'exit') return network.resume();
   if (popup === 'tracks' && network.configuring) return network.open();
@@ -212,6 +214,8 @@ function startLinkedSession() {
   if (location.hash === '#clips') gallery.handle('clips');
   else if (location.hash === '#stats') ranking.handle('stats');
   else if (location.hash === '#practice') start('practice', 1);
+  else if (location.hash === '#salon')
+    start('pair', 0, 0, 0, { lead: false, lapLimit: 0, daylight: 3, view: 3 });
   else if (location.hash === '#night') start('pair', 0, 0, 0, { lead: false, lapLimit: 0, daylight: 3 });
 }
 function start(
@@ -226,7 +230,10 @@ function start(
     mode === 'practice'
       ? new Lesson(track, current(p))
       : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
+  run.view = course.view;
   stats.begin(run);
+  run.odometer = stats.local().metres;
+  world.metres = run.odometer;
   accumulator = 0;
   netStart = startAt;
   ui.replaceChildren();
@@ -234,6 +241,8 @@ function start(
   changeScreen('drive');
   world.setLocation(track, false, themeFor(track, course.daylight));
   world.setCar(current(p));
+  world.prepareCabin(run.car, run.view ?? p.settings.camera);
+  world.driver.windscreen.motor.reset();
   world.clearRivals();
   world.first = true;
   world.traces.clear();
@@ -351,7 +360,7 @@ function dispatch(id, value) {
     lastTime = performance.now();
     return;
   }
-  if (screen === 'replay' && !['fullscreen', 'audio', 'mic'].includes(id)) {
+  if (screen === 'replay' && !['fullscreen', 'audio', 'mic', 'wiper'].includes(id)) {
     if (id === 'escape' || id === 'replay-close') {
       const origin = replays.origin;
       changeScreen(origin);
@@ -361,6 +370,11 @@ function dispatch(id, value) {
         gallery.handle('clips');
       }
     } else replays.handle(id);
+    return;
+  }
+  if (id === 'wiper') {
+    if (!popup && ['replay', 'drive'].includes(screen))
+      world.driver.windscreen.motor.start(screen === 'replay');
     return;
   }
   if (id === 'record') {
@@ -410,7 +424,8 @@ function dispatch(id, value) {
     if (screen !== 'drive' || popup) return;
     if (id === 'recover') recover();
     else {
-      p.settings.camera = (p.settings.camera + 1) % CAMERAS.length;
+      p.settings.camera = ((run.view ?? p.settings.camera) + 1) % CAMERAS.length;
+      run.view = undefined;
       save();
       toast(CAMERAS[p.settings.camera]);
     }
@@ -431,6 +446,7 @@ function dispatch(id, value) {
       lead: run.lead,
       lapLimit: run.lapLimit,
       daylight: world.theme,
+      view: run.view,
     });
   if (id === 'start') return start();
   if (id === 'prev-car' || id === 'next-car') return changeCar(id === 'prev-car' ? -1 : 1);
@@ -486,6 +502,19 @@ function dispatch(id, value) {
       refreshGarage();
     } else toast('Не хватает кредитов');
     return;
+  }
+  if (id === 'cabin') return dialog('cabin');
+  if (id.startsWith('cab-') && popup === 'cabin') {
+    const key = id.slice(4);
+    if (key === 'start' || key === 'camera') {
+      p.settings.camera = key === 'start' ? 3 : n;
+      if (run) run.view = undefined;
+    } else if (key === 'tint' || key === 'seat') p.settings[key] = n;
+    else if (['hands', 'wipers', 'motion'].includes(key)) p.settings[key] = !p.settings[key];
+    else return;
+    save();
+    if (key === 'start') return screen === 'pause' ? resume() : start();
+    return dialog('cabin');
   }
   if (id === 'assist') p.settings.assist = n;
   else if (id === 'steering') p.settings.controls = n ? 'slider' : 'keys';
@@ -619,7 +648,8 @@ function tick(dt, now) {
       for (const other of others) advancePose(other, STEP);
     }
     run.step(controls.value, p.settings.assist, others);
-    if (run.started) replays.current?.capture(run.car, others);
+    world.metres = run.odometer + (run.metres || 0);
+    if (run.started) replays.current?.capture(run.car, others, world.metres, world.driver.windscreen.motor);
     accumulator -= STEP;
   }
   if (!run.done && run.mode !== 'practice' && run.completed > (run.paidLaps || 0)) {
@@ -635,11 +665,15 @@ function tick(dt, now) {
     dt,
     poses.sample(run.car, fraction),
     others.map((car) => poses.sample(car, fraction)),
-    p.settings.camera
+    run.view ?? p.settings.camera
   );
   if (recorder.active) recorder.frame(now, run);
   hud.update(run, others, world, wait, online ? network.ranking(run) : []);
-  sound.update(run.car, !mutedByBlur && !document.hidden);
+  sound.update(
+    run.car,
+    !mutedByBlur && !document.hidden,
+    world.lastMode === 3 ? world.driver.windscreen.motor : null
+  );
   if (run.done) finish();
 }
 function frame(now) {
@@ -658,13 +692,13 @@ function frame(now) {
       world.adapt(raw);
     } else if (screen === 'replay') replays.tick(dt, now, worldDirty, mutedByBlur);
     else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
-    else if (worldDirty) world.render(0, run.car, coach ? [coach.car] : [], p.settings.camera);
+    else if (worldDirty) world.render(0, run.car, coach ? [coach.car] : [], run.view ?? p.settings.camera);
     worldDirty = false;
   }
   requestAnimationFrame(frame);
 }
 async function boot() {
-  world = new World(canvas, p.settings.quality);
+  world = new World(canvas, p.settings.quality, p.settings);
   const fonts = Promise.allSettled([
     ...['66', 'БАЛТЫМ'].map((str) => document.fonts.load('100px "Russo One"', str)),
     document.fonts.load('650 18px "Golos Text Variable"', 'Первый лёд'),

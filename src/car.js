@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { Batch, matte, flat, canvasMap, sprite, plane, disposeGroup } from './geometry.js';
 import { PAINT, cleanConfig, vehicleSpec } from './specs.js';
+import { makeWindscreen } from './windscreen.js';
 import { makeCockpit } from './cockpit.js';
+import { winterCoat, lens } from './finish.js';
 import { castSun } from './sun-shadow.js';
 import { wheels } from './wheels.js';
 import { shell, cabin, lamps } from './body.js';
@@ -89,6 +91,9 @@ export function createVehicle(scene, config, maps, low = false) {
     low,
     cfg,
   };
+  const weathering = winterCoat(b, maps);
+  lens(b.brakes.mat);
+  lens(b.reversing.mat);
   for (const batch of [b.paint, b.trim, b.metal, b.glass, b.decals]) receiveLamps(batch.mat, maps.ice);
   const beams = shafts(body, cfg, maps.ice);
   group.add(chassis);
@@ -105,6 +110,7 @@ export function createVehicle(scene, config, maps, low = false) {
     }
   const pilot = b.driver.finish(body);
   let cockpit = null;
+  const windscreen = low ? null : makeWindscreen(body, maps);
   const wheelState = wheels(chassis, cfg, 1.128, 1.296, b.trim.mat, low);
   const shadow = plane(chassis, maps.contact, 2.91, 5.37, 0.016, 0.92, 0x111727);
   shadow.position.z = 0.099;
@@ -141,12 +147,15 @@ export function createVehicle(scene, config, maps, low = false) {
     beams,
     rearGlows,
     center: chassis.position.z,
-    update(s, camera, sun, inside = false) {
-      if (inside && !low) cockpit ??= makeCockpit(body, maps.rear);
-      cockpit?.update(s, inside);
+    windscreen,
+    update(s, camera, sun, inside = false, dt = 0, world = null) {
+      weathering(s, dt, world?.show);
+      if (world) windscreen?.update(dt, inside, world, s);
+      if (inside && !low) cockpit ??= makeCockpit(body, maps, cfg);
+      cockpit?.update(s, inside, world, dt);
       if (pilot) pilot.visible = !inside;
       b.decals.mat.visible = !inside;
-      b.glass.mat.opacity = inside ? 0.063 : 0.85;
+      b.glass.mat.visible = !inside;
       group.position.set(s.x, 0, s.z);
       group.rotation.y = -s.yaw;
       body.rotation.set(s.pitch, 0, s.roll);
@@ -173,6 +182,8 @@ export function createVehicle(scene, config, maps, low = false) {
       trail.scale.y = 1 + 0.15 * Math.abs(z);
     },
     dispose() {
+      windscreen?.dispose();
+      cockpit?.dispose?.();
       disposeGroup(group);
     },
   };

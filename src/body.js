@@ -140,8 +140,15 @@ export function shell({ paint, trim, decals, metal, low, classic, wagon, cfg, wh
     if (wagon) trim.box(0.814 * side, 0.669, 1.866, 0.011, 0.117, 0.153, black);
   }
   trim.box(0, 0.183, 0.067, 1.22, 0.145, 3.91, 0x101317);
-  trim.box(0, 0.483, 0.085, 1.172, 0.55, 3.93, black);
-  trim.box(0, 0.374, 0.077, 1.573, 0.35, 1.655, black);
+  // Separate the engine bay and luggage well. Leave a usable footwell so
+  // the wheel, door pockets and tunnel do not intersect the exterior shell.
+  for (const [z, l] of [
+    [-1.286, 1.16],
+    [1.639, 0.81],
+  ])
+    trim.box(0, 0.461, z, 1.216, 0.515, l, black);
+  trim.box(0, 0.419, 0.074, 0.271, 0.223, 1.982, black);
+  trim.box(0, 0.308, 0.298, 1.573, 0.141, 2.046, black);
   for (const z of [-1.714, 1.904]) trim.box(0, 0.448, z, 1.58, 0.38, 0.373, black);
   for (const [z1, z2] of [
     [front, -0.682],
@@ -149,18 +156,20 @@ export function shell({ paint, trim, decals, metal, low, classic, wagon, cfg, wh
   ]) {
     const q = (z, x) => [x, belt(z) + 0.019 * (1 - (x / 0.767) ** 2), z];
     const xs = [-0.767, -0.705, -0.665, -0.58, -0.365, 0, 0.365, 0.58, 0.665, 0.705, 0.767];
-    for (let i = 0; i < xs.length - 1; i++) {
-      const a = xs[i],
-        b = xs[i + 1];
-      paint.quad(q(z1, a), q(z1, b), q(z2, b), q(z2, a));
-    }
+    const zs = [z1, mix(z1, z2, 0.33), mix(z1, z2, 0.67), z2];
+    crownedPanel(paint, xs, zs, (i, j) => {
+      const v = q(zs[j], xs[i]);
+      v[1] += Math.sin((j * Math.PI) / 3) * 0.0035 * (1 - (xs[i] / 0.767) ** 2);
+      return v;
+    });
     for (const side of [-1, 1]) {
       trim.pipe(q(z1, 0.695 * side), q(z2, 0.695 * side), 0.0036, black, 4);
       if (z1 < 0) paint.pipe(q(z1 + 0.06, 0.645 * side), q(z2 - 0.055, 0.645 * side), 0.009, 0xffffff, 5);
     }
   }
   // The base of the cabin and the two end panels.
-  paint.box(0, 0.764, 0.412, 1.552, 0.164, 2.198, 0xffffff);
+  trim.box(0, 0.302, 0.412, 1.552, 0.134, 2.198, black);
+  trim.box(0, 0.675, 1.201, 1.353, 0.274, 0.544, 0x12161b);
   paint.box(0, 0.505, -1.858, 1.605, 0.596, 0.067, 0xffffff, null, 0.029);
   paint.box(0, 0.516, 2.09, 1.604, 0.689, 0.081, 0xffffff, null, 0.026);
   for (let i = 0; i < 11; i++) {
@@ -191,6 +200,29 @@ export function shell({ paint, trim, decals, metal, low, classic, wagon, cfg, wh
   }
 }
 
+// Share each vertex between neighbouring curved strips so that the
+// reflection of the sky travels across the stamped sheet metal continuously.
+// Adjacent seams, window frames and panel gaps keep their sharp edges.
+function crownedPanel(batch, xs, zs, point) {
+  const base = batch.p.length / 3,
+    w = xs.length;
+  const slope = (a, b, axis) => (b[1] - a[1]) / (b[axis] - a[axis]);
+  for (let j = 0; j < zs.length; j++)
+    for (let i = 0; i < w; i++) {
+      const here = point(i, j);
+      const dx = slope(point(Math.max(0, i - 1), j), point(Math.min(w - 1, i + 1), j), 0);
+      const dz = slope(point(i, Math.max(0, j - 1)), point(i, Math.min(zs.length - 1, j + 1)), 2);
+      const mag = Math.hypot(dx, 1, dz);
+      batch.p.push(...here);
+      batch.n.push(-dx / mag, 1 / mag, -dz / mag);
+      batch.col.push(1, 1, 1);
+      batch.uv.push(i / (w - 1), j / (zs.length - 1));
+      if (i && j) {
+        const a = base + (j - 1) * w + i - 1;
+        batch.idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+      }
+    }
+}
 export function cabin({ paint, trim, driver, decals, metal, glass, classic, wagon, low, cfg }) {
   const end = wagon ? 1.92 : 1.047;
   const sillY = 0.854;
@@ -211,10 +243,7 @@ export function cabin({ paint, trim, driver, decals, metal, glass, classic, wago
       [0.042, 0.015, 0, 0, 0.008, 0.041][j],
     zs[j],
   ];
-  for (let i = 0; i < xs.length - 1; i++)
-    for (let j = 0; j < zs.length - 1; j++) {
-      paint.quad(pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1));
-    }
+  crownedPanel(paint, xs, zs, pt);
   paint.box(0, 1.339, (end + a1) * 0.5, 1.308, 0.058, end - a1 + 0.016, shade, null, 0.025);
   for (const side of [-1, 1]) {
     const xyz = (y, z, d = 0) => [side * (sideX(y) + d), y, z];
@@ -281,13 +310,14 @@ export function cabin({ paint, trim, driver, decals, metal, glass, classic, wago
     trim.pipe(xyz(0.929, -0.49), [side * 0.901, 0.962, -0.549], 0.024, black);
     trim.box(side * 0.915, 0.996, -0.545, 0.178, 0.107, 0.084, black, [0, -side * 0.19, 0], 0.021);
     metal.box(side * 0.917, 0.998, -0.504, 0.154, 0.085, 0.015, silver, [0, -side * 0.19, 0]);
-    const cage = cfg.vinyl === 2 ? 0x586470 : 0xe8ece8;
-    trim.pipe([side * 0.559, 0.7, 0.305], [side * 0.554, 1.285, 0.307], 0.023, cage);
+    const cage = cfg.vinyl === 2 ? 0x444e5a : 0xa7acb3;
+    trim.pipe([side * 0.559, 0.45, 0.305], [side * 0.554, 1.285, 0.307], 0.023, cage);
     trim.pipe([side * 0.554, 1.285, 0.307], [-side * 0.482, 0.707, wagon ? 1.79 : 1.005], 0.026, cage);
-    trim.pipe([side * 0.554, 1.277, 0.307], [side * 0.529, 1.282, -0.13], 0.022, cage);
-    trim.box(side * 0.345, 0.853, 0.187, 0.44, 0.477, 0.149, black, [0.204, 0, 0], 0.049);
-    trim.box(side * 0.345, 1.128, 0.231, 0.239, 0.216, 0.139, black, [0.018, 0, 0], 0.045);
-    trim.box(side * 0.345, 0.943, 0.09, 0.042, 0.24, 0.03, 0xe0371a, [0.204, 0, 0]);
+    trim.pipe([side * 0.554, 1.307, 0.307], [side * 0.605, 1.324, -0.13], 0.019, 0x171d25);
+    driver.box(side * 0.345, 0.853, 0.187, 0.44, 0.477, 0.149, black, [0.204, 0, 0], 0.049);
+    driver.box(side * 0.345, 1.128, 0.231, 0.239, 0.216, 0.139, black, [0.018, 0, 0], 0.045);
+    for (const off of [-0.087, 0.087])
+      driver.box(side * 0.345 + off, 0.915, 0.117, 0.042, 0.284, 0.018, 0xdd321a, [0.204, 0, off * 0.76]);
     if (!low) {
       const number = panel(0.39, 0.766, 0.766, 0.39, 1.092, 1.276);
       sideQuad(
@@ -344,14 +374,14 @@ export function cabin({ paint, trim, driver, decals, metal, glass, classic, wago
           trim.pipe(point(-0.92, k, 0.0015), point(0.92, k, 0.0015), 0.0014, 0x553a34, 3);
         }
       if (wagon) trim.pipe(point(-0.25, 0.084, 0.029), point(0.644, 0.105, 0.024), 0.011, black);
-    } else {
+    } else if (low) {
       for (let j of [-0.5, 0.39]) {
         trim.pipe(point(j, 0.021, 0.024), point(j + 0.338, 0.14, 0.018), 0.006, black);
         trim.pipe(point(j - 0.09, 0.126, 0.021), point(j + 0.625, 0.144, 0.021), 0.009, black, 5);
       }
     }
   }
-  trim.box(0, 0.832, -0.437, 1.421, 0.081, 0.4, black);
+  driver.box(0, 0.832, -0.437, 1.421, 0.081, 0.4, black);
   trim.box(0, 0.832, 1.156, 1.454, 0.073, 0.602, black);
   driver.box(0, 1.238, -0.183, 0.22, 0.064, 0.026, rubber);
   driver.pipe([0, 1.24, -0.179], [0, 1.343, -0.142], 0.014, black);

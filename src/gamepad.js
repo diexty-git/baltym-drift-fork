@@ -15,6 +15,7 @@ const labels = {
   brake: 'Тормоз',
   hand: 'Ручник',
   camera: 'Камера',
+  wiper: 'Дворники',
   recover: 'На трассу',
   pause: 'Пауза',
 };
@@ -265,8 +266,19 @@ export class Controller {
           ? 'camera'
           : v.recover && !prev.recover
             ? 'recover'
-            : '';
-    Object.assign(prev, { confirm, back, start, dir, pause: v.pause, camera: v.camera, recover: v.recover });
+            : v.wiper && !prev.wiper
+              ? 'wiper'
+              : '';
+    Object.assign(prev, {
+      confirm,
+      back,
+      start,
+      dir,
+      pause: v.pause,
+      camera: v.camera,
+      recover: v.recover,
+      wiper: v.wiper,
+    });
     if (time < this.cooldown) return;
     if (this.h.controls.active) {
       this.h.controls.applyPad(v.steer, v.gas, v.brake, v.hand);
@@ -275,6 +287,7 @@ export class Controller {
     } else if (document.body.dataset.screen === 'replay') {
       if (escape) this.h.action('escape');
       else if (accept || launch) this.h.action('replay-toggle');
+      else if (pressed === 'wiper') this.h.action('wiper');
       else if (pressed === 'camera' || (move && dir === 'right')) this.h.action('camera');
       else if (move && dir === 'left') this.h.action('replay-prev');
       else if (move && dir === 'up') this.h.action('replay-speed');

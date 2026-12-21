@@ -1,3 +1,5 @@
+import { CabinLight } from './cabin-light.js';
+import { DriverView } from './eyes.js';
 import * as T from 'three';
 import { clamp, damp, wrap, DEG, smooth } from './math.js';
 import { loadMaps, lighting, WEATHER } from './sky.js';
@@ -16,7 +18,9 @@ const v3 = new T.Vector3();
 export const CAMERAS = ['Погоня', 'Сверху', 'С капота', 'Из салона'];
 
 export class World {
-  constructor(canvas, quality = 'auto') {
+  constructor(canvas, quality = 'auto', opts = {}) {
+    this.opts = opts;
+    this.eyes = new DriverView(canvas);
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
@@ -49,6 +53,7 @@ export class World {
     maps.rear = this.rearBuffer.texture;
     maps.rear.userData.shared = true;
     this.lastRear = -1;
+    this.cabinLight = maps.cabinLight = new CabinLight();
     this.sunShadow = maps.sunShadow = new SunShadow();
     this.renderer.initRenderTarget(this.sunShadow.target);
     this.lighting = lighting(scene, maps);
@@ -156,6 +161,24 @@ export class World {
     this.driver = createVehicle(this.scene, config, this.maps);
     this.mirrorSkip = 0;
   }
+  prepareCabin(car, view) {
+    if (this.driver.ready || this.show) return;
+    this.driver.ready = true;
+    if (view === 3) return;
+    // Prime the default-framebuffer programs, small mirror and cabin shadows
+    // before controls go live. A one-pixel scissor prevents a camera flash.
+    const r = this.renderer;
+    r.setScissor(0, 0, 1, 1);
+    r.setScissorTest(true);
+    try {
+      this.render(0, car, [], 3);
+    } finally {
+      r.setScissorTest(false);
+      r.setScissor(0, 0, this.viewport.width, this.viewport.height);
+      this.eyes.active = false;
+      this.first = true;
+    }
+  }
   clearRivals() {
     for (const c of this.foes.values()) c.dispose();
     this.foes.clear();
@@ -215,20 +238,7 @@ export class World {
     const kick = car.impact * Math.sin(this.age * 74) * 0.045;
     camera.up.set(0, 1, 0);
     if (mode === 3) {
-      const heading = car.yaw - car.beta * 0.52;
-      const s = Math.sin(car.yaw),
-        c = Math.cos(car.yaw);
-      const z = 0.094 + this.driver.center;
-      const x = -0.335;
-      const h = 1.169 + kick - 0.32 * car.roll - 0.15 * car.pitch - this.driver.cfg.springs * 0.009;
-      camera.position.set(car.x + c * x - s * z, h, car.z + s * x + c * z);
-      camera.lookAt(
-        camera.position.x + Math.sin(heading) * 14,
-        h - 1.03 + car.pitch * 9,
-        camera.position.z - Math.cos(heading) * 14
-      );
-      camera.fov = (portrait ? 89 : 73) + extra * 5;
-      camera.rotateZ(-car.roll * 0.9);
+      this.eyes.update(this, car, dt, first);
     } else if (mode === 2) {
       const heading = car.yaw - car.beta * 0.27;
       const xs = Math.sin(car.yaw),
@@ -317,17 +327,30 @@ export class World {
     if (v3.z < 0 || v3.z >= 1 || Math.abs(v3.x) > 0.95 || Math.abs(v3.y) > 0.97) return null;
     return { x: (v3.x * 0.5 + 0.5) * this.viewport.width, y: (0.5 - v3.y * 0.5) * this.viewport.height };
   }
-  render(dt, state = parked, others = [], mode = 0, garage = false) {
+  render(dt, state = parked, others = [], mode = 0, garage = false, lookTime = dt) {
     if (innerWidth !== this.viewport.width || innerHeight !== this.viewport.height) this.resize();
     this.age += dt;
+    this.eyes.active = mode === 3 && !this.show;
     const tier = this.performance,
       cam = this.cam;
     if (this.show) this.showcase(dt, garage);
     else if (mode >= 4) {
       this.film.update(this, state, others, mode, dt);
       this.lastMode = mode;
-    } else this.follow(state, mode, dt, others);
-    this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show);
+    } else this.follow(state, mode, mode === 3 ? lookTime : dt, others);
+    {
+      const list = (this.show ? this.pad : this.route).userData.lamps;
+      for (const light of list) light.d2 = (light.x - state.x) ** 2 + (light.z - state.z) ** 2;
+      list.sort((a, b) => a.d2 - b.d2);
+      this.closeLamps = list;
+      for (let i = 0; i < 2; i++) {
+        const pole = list[i],
+          v = this.maps.poles.value[i];
+        if (pole) v.set(pole.x, pole.h, pole.z);
+        else v.set(0, 120, 0);
+      }
+    }
+    this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show, dt, this);
     this.ice.light(state, this.driver);
     const snow = this.show ? null : this.route.userData.snow;
     const visible = [this.driver];
@@ -335,7 +358,7 @@ export class World {
       const obj = others.find((other) => other.id === key);
       geo.group.visible = !!obj && Math.hypot(obj.x - state.x, obj.z - state.z) < 150;
       if (!geo.group.visible) continue;
-      geo.update(obj, cam, this.lighting.sun);
+      geo.update(obj, cam, this.lighting.sun, false, dt, this);
       this.ice.light(obj, geo, visible.length);
       visible.push(geo);
       this.spray.emit(obj, dt, tier === 0 ? 0.41 : 0.64, snow?.press(obj), geo.center);
@@ -344,33 +367,47 @@ export class World {
     beamShadows(this.ice.uniforms);
     if (!this.show) this.traces.push(state, 'self', this.driver.center);
     this.traces.tick(dt);
-    this.flakes.update(dt, WEATHER[this.theme].flakes * (tier === 0 ? 0.42 : 1), this.px);
+    this.flakes.update(
+      dt,
+      WEATHER[this.theme].flakes * [0.34, 0.77, 1][tier],
+      this.px,
+      this.show || mode > 3 ? null : state,
+      this.show ? null : this.closeLamps[0]
+    );
     this.spray.emit(state, dt, tier === 0 ? 0.57 : 1, snow?.press(state), this.driver.center);
     this.spray.tick(dt, this.px, this.theme);
     const r = this.renderer;
     r.info.reset();
     this.sunShadow.draw(this, state, tier);
+    if (this.eyes.active) this.cabinLight.draw(this, state, tier);
     if (this.first || tier === 2 || this.mirrorSkip++ % 2 === 0) {
-      this.mirror.draw(cam, [...this.mirrorHidden, ...visible.flatMap((c) => [c.shadow, c.trail])]);
+      const hidden = [...this.mirrorHidden];
+      // The driver cannot see their own reflection underneath the bonnet.
+      if (this.eyes.active) hidden.push(this.driver.group);
+      for (const car of visible) hidden.push(car.shadow, car.trail);
+      this.mirror.draw(cam, hidden);
     }
     if (
       mode === 3 &&
       !this.show &&
-      (this.first || this.age < this.lastRear || this.age - this.lastRear > (tier > 0 ? 0.043 : 0.082))
+      (this.first || this.age < this.lastRear || this.age - this.lastRear > [0.078, 0.031, 0.015][tier])
     ) {
       this.lastRear = this.age;
       const rear = this.rearCamera;
       const s = Math.sin(state.yaw),
         c = Math.cos(state.yaw);
-      rear.position.set(state.x - 1.58 * s, 1.215, state.z + 1.58 * c);
+      rear.position.set(state.x - 0.64 * s, 1.276, state.z + 0.64 * c);
       rear.lookAt(rear.position.x - s * 15, 0.52, rear.position.z + c * 15);
       this.driver.group.visible = false;
       this.ice.uniforms.mirrorPower.value = 0;
+      // Snow close to the tail can fill a whole small mirror in a drift.
+      this.spray.material.uniforms.reflected.value = 1;
       r.setRenderTarget(this.rearBuffer);
       r.render(this.scene, rear);
       r.setRenderTarget(null);
       this.ice.uniforms.mirrorPower.value = this.mirror.enabled ? 1 : 0;
       this.driver.group.visible = true;
+      this.spray.material.uniforms.reflected.value = 0;
     }
     r.render(this.scene, cam);
     this.first = false;

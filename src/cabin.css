@@ -1,0 +1,187 @@
+#hud:not(.inCabin) .hudTools button[data-action='wiper'] {
+  display: none;
+}
+#hud.inCabin .hudTools button[data-action='wiper'] {
+  color: #bde8ff;
+}
+#hud.inCabin .hudTools button[data-action='wiper'].sweeping {
+  color: var(--amber);
+}
+#hud.inCabin .meter {
+  bottom: var(--hb);
+  right: var(--hr);
+  left: auto;
+  min-width: 0;
+  transform: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #070f1b86;
+  padding: 4px 10px;
+  border-radius: 11px;
+}
+#hud.inCabin .meter:before,
+#hud.inCabin .tach,
+#hud.inCabin .angle span {
+  display: none;
+}
+#hud.inCabin .digits {
+  font-size: clamp(25px, 4.7vh, 40px);
+  gap: 7px;
+}
+#hud.inCabin .digits > div {
+  gap: 2px;
+}
+#hud.inCabin .digits small {
+  font-size: 8px;
+}
+#hud.inCabin .angle {
+  font-size: 14px;
+  gap: 3px;
+}
+#hud.inCabin #angle {
+  min-width: 27px;
+  text-align: left;
+}
+#hud.inCabin .raceInfo,
+#hud.inCabin .points,
+#hud.inCabin .mapBox,
+#hud.inCabin .hudTools .iconBtn {
+  background-color: #070f1b91;
+}
+#hud.inCabin .mapBox {
+  width: clamp(80px, 12vw, 131px);
+  opacity: 0.82;
+  padding: 4px 9px;
+}
+#hud.inCabin .meter #gear {
+  background: #aa3c16;
+}
+@media (min-aspect-ratio: 19/20) {
+  .hasTouch:not(.usingPad) #hud.inCabin .meter {
+    bottom: calc(max(env(safe-area-inset-bottom), 5.9vh) + clamp(56px, min(10vw, 19vh), 109px) + 9px);
+    left: max(4vw, env(safe-area-inset-left));
+    right: auto;
+  }
+  .hasTouch #hud.inCabin .mapBox {
+    width: clamp(74px, 20vh, 138px);
+  }
+}
+@media (max-aspect-ratio: 19/20) {
+  #hud.inCabin .meter {
+    left: var(--hl);
+    right: auto;
+    top: calc(var(--ht) + clamp(154px, 43vw, 192px));
+    bottom: auto;
+    padding: 5px;
+  }
+  #hud.inCabin .angle {
+    font-size: 12px;
+  }
+  #hud.inCabin .mapBox {
+    width: clamp(70px, 21vw, 115px);
+  }
+  #hud.inCabin .hudTools button[data-action='wiper'] {
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+  }
+  #hud.inCabin:has([data-action='mic']) .hudTools button[data-action='wiper'] {
+    right: 0;
+  }
+}
+@media (min-aspect-ratio: 19/20) and (max-width: 835px) {
+  #hud.inCabin .hudTools button[data-action='wiper'] {
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+  }
+  #hud.inCabin #rank {
+    top: calc(var(--ht) + 46px);
+    right: calc(var(--hr) + 43px);
+  }
+}
+@media (min-aspect-ratio: 19/20) and (max-width: 655px) {
+  #hud.inCabin .hudTools:has([data-action='mic']) button[data-action='wiper'] {
+    position: static;
+    grid-column: 1;
+    grid-row: 2;
+  }
+  #hud.inCabin #rank {
+    top: calc(var(--ht) + 77px);
+    right: var(--hr);
+  }
+  #hud.inCabin .meter {
+    padding: 3px 5px;
+    gap: 5px;
+  }
+  #hud.inCabin .digits {
+    font-size: 22px;
+  }
+  #hud.inCabin .angle {
+    font-size: 11px;
+  }
+}
+
+.cabinOptions .line {
+  justify-content: space-between;
+  background: #ffffff06;
+  border: 1px solid var(--hair);
+  padding: 6px 8px 6px 12px;
+  border-radius: 11px;
+}
+.cabinOptions button.textButton {
+  min-width: 78px;
+}
+.cabinOptions button.textButton[aria-pressed='true'] {
+  background: #ff66272b;
+  color: #ff9765;
+}
+.cabinOptions .glowSelect .tabs button:before {
+  display: inline-block;
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--bulb, #ffae52);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--bulb, #ffae52);
+  margin-right: 5px;
+}
+.cabinOptions .glowSelect .tabs button:nth-child(2) {
+  --bulb: #a9eaff;
+}
+.cabinOptions .glowSelect .tabs button:nth-child(3) {
+  --bulb: #91f6c0;
+}
+.cabinOptions .tabs button {
+  white-space: nowrap;
+  padding-inline: 4px;
+}
+.cabinOptions .helpText {
+  margin: 0;
+}
+.settings .wideTool {
+  gap: 7px;
+}
+@media (max-height: 490px) and (min-aspect-ratio: 19/20) {
+  .cabinOptions .options {
+    align-items: center;
+  }
+  .cabinOptions .line {
+    padding-block: 4px;
+  }
+  .cabinOptions .helpText {
+    font-size: 12px;
+  }
+  .settings .wideTool small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 639px) {
+  .cabinOptions .tabs button {
+    font-size: 12px;
+  }
+  .settings .wideTool {
+    gap: 4px;
+  }
+}
