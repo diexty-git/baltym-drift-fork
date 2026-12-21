@@ -875,6 +875,13 @@ function frame(now) {
   if (!music.shown) controller.poll(now);
   const raw = (now - lastTime) / 1000;
   const menuMode = screen === 'home' || screen === 'garage';
+  // The room form obscures the showroom. Keep its first frame until a
+  // real change (resize, car, light, settings) while still polling gamepads.
+  if (menuMode && popup && !worldDirty && !drag) {
+    lastTime = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   if (menuMode && !worldDirty && !drag && raw < 0.031) {
     requestAnimationFrame(frame);
     return;
@@ -956,6 +963,7 @@ async function boot() {
   changeScreen('home');
   drawSetup();
   world.render(0);
+  worldDirty = false;
   if (code) network.open(code);
   else startLinkedSession();
   arrival?.done();

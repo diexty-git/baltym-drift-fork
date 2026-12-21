@@ -35,6 +35,7 @@ export class World {
     this.sampleTime = 0;
     this.frames = 0;
     this.lowFrames = this.fastFrames = this.upgradeDelay = 0;
+    this.overruns = 0;
     this.scene = new T.Scene();
     this.cam = new T.PerspectiveCamera(52, 1, 0.085, 1100);
     this.mirror = new Mirror(this.renderer, this.scene);
@@ -92,6 +93,7 @@ export class World {
     this.frames = 0;
     this.sampleTime = 0;
     this.lowFrames = this.fastFrames = this.upgradeDelay = 0;
+    this.overruns = 0;
     this.sizeDirty = true;
   }
   resize(resetCamera = true) {
@@ -126,6 +128,7 @@ export class World {
     if (!change) return;
     this.clearRivals();
     this.age = 0;
+    this.overruns = 0;
     this.first = true;
     this.angle = this.orbitTarget = -0.835;
     this.dragged = false;
@@ -456,7 +459,20 @@ export class World {
     this.first = false;
   }
   adapt(dt) {
-    if (dt <= 0 || this.age < 1.2 || this.quality !== 'auto') return;
+    if (dt <= 0 || this.quality !== 'auto') return;
+    // A WebView using software graphics can spend hundreds of ms per
+    // frame. Four consecutive misses warrant immediate relief, even before
+    // the ordinary sample window fills. Ignore single compilation stalls.
+    this.overruns = dt >= 0.1 ? (this.overruns || 0) + 1 : 0;
+    if (this.overruns >= 4 && (this.auto > 0 || this.resScale > 0.731)) {
+      this.auto = 0;
+      this.resScale = 0.73;
+      this.lowFrames = this.fastFrames = this.sampleTime = this.frames = 0;
+      this.upgradeDelay = 6;
+      this.sizeDirty = true;
+      return;
+    }
+    if (this.age < 1.2) return;
     // Avoid reacting to a single compile or a tab switch. Drop a tier promptly
     // on sustained overload, recover resolution only after long stable periods.
     this.sampleTime += Math.min(0.12, dt);

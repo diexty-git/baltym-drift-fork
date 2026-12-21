@@ -134,6 +134,24 @@ test('Head lag, counter-look and FOV converge consistently across display refres
   assert.ok(look(60, 1, 0.48).cam.fov > ref.cam.fov + 15);
   assert.ok(look(60, 2).cam.position.z > look(60, 0).cam.position.z);
 });
+test('four severe frames reduce auto quality early without touching a manual setting', () => {
+  const w = { quality: 'auto', age: 0.4, auto: 1, resScale: 1 };
+  const step = (dt) => World.prototype.adapt.call(w, dt);
+  step(0.28);
+  step(0.02);
+  step(0.12);
+  step(0.14);
+  step(0.17);
+  assert.equal(w.auto, 1);
+  step(0.16);
+  assert.equal(w.auto, 0);
+  assert.equal(w.sizeDirty, true);
+  assert.equal(w.resScale, 0.73);
+  Object.assign(w, { quality: 'high', auto: 2, resScale: 1, sizeDirty: false });
+  for (let i = 0; i < 10; i++) step(0.26);
+  assert.equal(w.resScale, 1);
+  assert.equal(w.sizeDirty, false);
+});
 test('Adaptive rendering spends headroom slowly and never resets camera tracking', () => {
   const w = {
     quality: 'auto',

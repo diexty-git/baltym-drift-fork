@@ -74,6 +74,10 @@ export class Controls {
         x: e.clientX,
         y: e.clientY,
         origin: e.clientY,
+        time: e.timeStamp,
+        // Resizing or changing orientation releases touches. Until then,
+        // avoid recalculating layout inside every throttle / steering event.
+        area: (start === 'gas' ? this.nodes.hand : this.left).getBoundingClientRect(),
         travel:
           start === 'gas'
             ? Math.max(22, Math.min(innerHeight - e.clientY - 12, this.nodes.gas.offsetHeight * 0.49))
@@ -81,13 +85,19 @@ export class Controls {
       });
       this.read();
     });
-    el.addEventListener('pointermove', (e) => {
+    const move = (e) => {
       const p = this.touches.get(e.pointerId);
-      if (!p) return;
+      if (!p || e.timeStamp < p.time) return;
+      p.time = e.timeStamp;
+      if (p.x === e.clientX && p.y === e.clientY) return;
       p.x = e.clientX;
       p.y = e.clientY;
       this.read();
-    });
+    };
+    // On supporting browsers, apply the raw position as soon as it arrives.
+    // The normal, frame-aligned event also handles Safari and older WebViews.
+    if ('onpointerrawupdate' in window) el.addEventListener('pointerrawupdate', move, { passive: true });
+    el.addEventListener('pointermove', move);
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       el.addEventListener(type, (e) => {
         if (this.touches.delete(e.pointerId)) this.read();
@@ -151,10 +161,9 @@ export class Controls {
     let gas = key('ArrowUp', 'KeyW') || this.pad.gas,
       brake = key('ArrowDown', 'KeyS') || this.pad.brake,
       hand = key('Space', 'ShiftLeft', 'ShiftRight') || this.pad.hand;
-    for (const { start, x, y, origin, travel } of this.touches.values()) {
+    for (const { start, x, y, origin, travel, area } of this.touches.values()) {
       if (['left', 'right', 'turn'].includes(start)) {
-        const rect = this.left.getBoundingClientRect();
-        const t = clamp((x - rect.left - rect.width * 0.5) / (0.38 * rect.width), -1, 1);
+        const t = clamp((x - area.left - area.width * 0.5) / (0.38 * area.width), -1, 1);
         steer =
           this.settings.controls === 'slider'
             ? Math.abs(t) < 0.07
@@ -168,7 +177,7 @@ export class Controls {
         // feather the pedal. Keep a small dead zone for natural thumb motion.
         const fraction = clamp(1 - (y - origin - 7) / travel);
         gas = Math.max(gas, fraction);
-        if (contains(this.nodes.hand.getBoundingClientRect(), x, y)) hand = 1;
+        if (contains(area, x, y)) hand = 1;
       } else if (start === 'brake') brake = 1;
       else hand = 1;
     }

@@ -105,10 +105,14 @@ async function mobile(engine) {
       });
       assert.equal(await page.locator('.gas.pressed').count(), 1);
       await press('touchMove', handle, steer);
-      await page.waitForTimeout(135);
+      // Wait for delivery of the pointer event, which can outlast a fixed
+      // sleep on software 3D. Both pedals must be down at the same time.
+      await page.locator('.handbrake.pressed').waitFor({ timeout: 2500 });
       assert.equal(await page.locator('.gas.pressed,.handbrake.pressed').count(), 2);
       await press('touchEnd');
-      await page.waitForTimeout(135);
+      await page.waitForFunction(() => !document.querySelector('#controls .pressed'), null, {
+        timeout: 2500,
+      });
       assert.equal(await page.locator('.pressed').count(), 0);
       await tap('recover');
       await tap('pause');
