@@ -35,6 +35,41 @@
   letter-spacing: 0;
   text-transform: none;
 }
+.joinHandoff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: center;
+}
+.joinHandoff .textButton {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 36px;
+  gap: 4px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.joinHandoff a.textButton {
+  color: var(--amber);
+  pointer-events: auto;
+}
+.joinHandoff svg {
+  width: 16px;
+  height: 16px;
+}
+.window .copyManually {
+  grid-column: 1/-1;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #061323;
+  font-size: 16px;
+  -webkit-touch-callout: default;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .online {
   width: min(436px, 100%);
 }

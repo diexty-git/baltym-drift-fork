@@ -1,5 +1,6 @@
 import { clamp, DEG, damp, wrap, smooth } from './math.js';
 
+export const CAMERAS = ['Погоня', 'Сверху', 'С капота', 'Из салона'];
 export const EXTRA_VIEWS = ['Орбита', 'У трассы', 'Дрон'];
 
 // A shoulder-height orbit, a fixed trackside pan, and a slow aerial pass.

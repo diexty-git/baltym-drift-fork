@@ -280,9 +280,9 @@ function flanks(b, form, sign) {
     inset(trim, lens, 0.086, 0.024, 0.004, red, 0.007, 2);
   }
   return {
-    ridge: shoulder.at(-1),
+    ridge: shoulder[shoulder.length - 1],
     front: [...rows, ...shoulder.slice(1)].map((row) => row[0]),
-    rear: [...rows, ...shoulder.slice(1)].map((row) => row.at(-1)),
+    rear: [...rows, ...shoulder.slice(1)].map((row) => row[row.length - 1]),
   };
 }
 

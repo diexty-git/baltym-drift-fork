@@ -54,10 +54,46 @@ export const WEATHER = [
   },
 ];
 
+function smallMap(name) {
+  // A stalled decorative texture must never keep a guest outside a room.
+  // Match the shader's RGB normal and height conventions.
+  if (name !== 'lake') {
+    const rgb = name === 'nor_gl' ? [128, 128, 255] : [132, 132, 132];
+    const t = new T.DataTexture(new Uint8Array([...rgb, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const g = canvas.getContext('2d');
+  const sky = g.createLinearGradient(0, 12, 0, 62);
+  sky.addColorStop(0, '#5e82ac');
+  sky.addColorStop(0.7, '#c0d1df');
+  sky.addColorStop(1, '#f4f3ec');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 128);
+  return new T.CanvasTexture(canvas);
+}
+async function loadMap(loader, name) {
+  let timer;
+  try {
+    return await Promise.race([
+      loader.loadAsync(import.meta.env.BASE_URL + name + '.webp'),
+      new Promise((_, reject) => {
+        timer = setTimeout(reject, 4500);
+      }),
+    ]);
+  } catch {
+    return smallMap(name);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 export async function loadMaps() {
   const loader = new T.TextureLoader();
   const [sky, normal, disp] = await Promise.all(
-    ['lake', 'nor_gl', 'disp'].map((name) => loader.loadAsync(import.meta.env.BASE_URL + name + '.webp'))
+    ['lake', 'nor_gl', 'disp'].map((name) => loadMap(loader, name))
   );
   sky.colorSpace = T.SRGBColorSpace;
   sky.wrapS = T.RepeatWrapping;

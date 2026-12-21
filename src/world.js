@@ -16,18 +16,17 @@ import { fallingSnow, Tracks, Spray } from './effects.js';
 import { disposeGroup } from './geometry.js';
 
 const v3 = new T.Vector3();
-export const CAMERAS = ['Погоня', 'Сверху', 'С капота', 'Из салона'];
 
 export class World {
   constructor(canvas, quality = 'auto', opts = {}) {
     this.opts = opts;
-    this.eyes = new DriverView(canvas);
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
     });
+    this.eyes = new DriverView(canvas);
     this.renderer.info.autoReset = false;
     this.quality = quality;
     this.mobile = matchMedia('(pointer:coarse)').matches;

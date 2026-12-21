@@ -40,6 +40,11 @@ body {
   touch-action: none;
   overscroll-behavior: none;
 }
+.lightMode [data-action="inspect"],
+.lightMode [data-action="cabin"],
+.lightMode [data-action="wiper"] {
+  display: none !important;
+}
 button,
 input,
 select {

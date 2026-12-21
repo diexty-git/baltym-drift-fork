@@ -105,7 +105,8 @@ export function decalAtlas(config, reduced = false) {
       if (config.vinyl !== 2) {
         g.fillStyle = ink;
         g.beginPath();
-        g.roundRect(655, 79, 246, 208, 10);
+        if (g.roundRect) g.roundRect(655, 79, 246, 208, 10);
+        else g.rect(655, 79, 246, 208);
         g.fill();
         g.fillStyle = white;
         g.fillRect(661, 111, 234, 170);

@@ -12,10 +12,17 @@ import { RoomVoice } from './voice.js';
 import { Meeting } from './meeting.js';
 import { LOT_ID, PLAZA_SIZE, VOICES, PARKING } from './plaza.js';
 import { PUBLIC_CODE, MeetRelay, lotPacket, lotState, sanitizeTalk } from './meetnet.js';
+import {
+  readInvite,
+  inviteLink,
+  pastedInvite,
+  browserChoice,
+  externalLink,
+  cleanAddress,
+} from './invites.js';
 
 export function inviteCode() {
-  const code = new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase();
-  return CODE.test(code) ? code : '';
+  return readInvite(location).code;
 }
 const prefix = 'baltym-ice-v4-';
 const validTrack = (id) => Number.isInteger(id) && !!TRACKS[id] && id >= 0;
@@ -67,11 +74,25 @@ export class Multiplayer {
     });
   }
   clearHash() {
-    if (inviteCode()) history.replaceState(null, '', location.pathname + location.search);
+    if (inviteCode()) {
+      try {
+        history.replaceState(null, '', cleanAddress(location));
+      } catch {}
+    }
+  }
+  handoff(code, meet) {
+    const platform = browserChoice(navigator.userAgent, navigator.maxTouchPoints);
+    const href = externalLink(inviteLink(location, code, meet), platform);
+    const ext =
+      href && platform.inside
+        ? `<a class="textButton" href="${href}">Открыть в ${platform.name} ${icon('next')}</a>`
+        : '';
+    return `<div class="joinHandoff">${ext}
+      <button class="textButton" data-action="copy-invite">Скопировать ссылку ${icon('copy')}</button>
+    </div>`;
   }
   open(raw = '', message = '') {
-    if (CODE.test(raw) && new URLSearchParams(location.hash.slice(1)).get('meet') === '1')
-      return this.meeting.invite(raw);
+    if (CODE.test(raw) && readInvite(location).meet) return this.meeting.invite(raw, message);
     this.configuring = true;
     const code = CODE.test(raw) ? raw : '';
     const t = TRACKS[this.p.track];
@@ -88,10 +109,16 @@ export class Multiplayer {
         <label>Код комнаты<input type="text" id="roomCode" aria-label="Код комнаты" maxlength="6" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${code}" placeholder="6 знаков"></label>
         <button type="submit" class="skew ${code ? 'primary' : 'secondary'}"><span>Войти</span>${icon('go')}</button>
        </div>
-       <div class="divider">или</div>
+       ${code ? '' : '<div class="divider">или</div>'}
+       ${
+         code
+           ? ''
+           : `
        <button type="button" class="line roomRoute" data-action="pick-online">${icon('route')} <span>${t.name}<small>${lapName(this.p.lapLimit)} · ${LIGHTS[themeFor(t, this.p.daylight)]}</small></span> ${icon('next')}</button>
-       ${action('host', 'Создать комнату', 'users', code ? 'secondary' : 'primary').replace('<button ', '<button type="button" ')}
-      </form><p class="helpText fine">Заезд идёт напрямую между устройствами. Ведущий должен оставаться в игре.</p>`,
+       ${action('host', 'Создать комнату', 'users', 'primary').replace('<button ', '<button type="button" ')}`
+       }
+      </form>${code ? this.handoff(code, false) : ''}
+      <p class="helpText fine">Ведущий должен держать игру открытой.</p>`,
         'online'
       )
     );
@@ -107,12 +134,12 @@ export class Multiplayer {
     if (id === 'chatForm') return this.meeting.submit();
     if (id !== 'roomForm') return;
     this.rememberNick();
-    const code = document.getElementById('roomCode').value.trim().toUpperCase();
+    const { code, meet } = pastedInvite(document.getElementById('roomCode').value);
     if (!CODE.test(code)) {
       this.h.toast('Введи код из шести латинских букв и цифр');
       return;
     }
-    this.connect(false, code, !!document.querySelector('.meetJoin'));
+    this.connect(false, code, meet || !!document.querySelector('.meetJoin'));
   }
   handle(id, value) {
     if (this.meeting.handle(id, value)) return true;
@@ -134,6 +161,12 @@ export class Multiplayer {
       case 'copy-code':
         this.copy(this.code);
         break;
+      case 'copy-invite': {
+        const { code } = pastedInvite(document.getElementById('roomCode')?.value);
+        if (code) this.copy(inviteLink(location, code, !!document.querySelector('.meetJoin')));
+        else this.h.toast('Проверь код комнаты');
+        break;
+      }
       case 'invite':
         this.invite();
         break;
@@ -940,11 +973,23 @@ export class Multiplayer {
       await navigator.clipboard.writeText(text);
       this.h.toast(text === this.code ? 'Код скопирован' : 'Ссылка скопирована');
     } catch {
-      this.h.toast('Код для друзей — ' + this.code);
+      const parent = document.querySelector('#overlay .window');
+      if (!parent) return;
+      const field = parent.querySelector('.copyManually') || document.createElement('input');
+      field.className = 'copyManually';
+      field.readOnly = true;
+      field.setAttribute('aria-label', 'Скопируй выделенный текст');
+      field.value = text;
+      parent.append(field);
+      field.onclick = () => field.select();
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, text.length);
+      this.h.toast('Скопируй выделенный текст');
     }
   }
   async invite() {
-    const url = location.origin + location.pathname + '#room=' + this.code + (this.meet ? '&meet=1' : '');
+    const url = inviteLink(location, this.code, this.meet);
     if (navigator.share) {
       try {
         await navigator.share({ url, title: 'Балтым Дрифт', text: 'Заходи в комнату ' + this.code });
@@ -972,7 +1017,9 @@ export class Multiplayer {
     const code = this.isHost ? '' : this.code;
     this.leave();
     this.h.home();
-    if (meet) this.meeting.open(failText[reason] || failText.failed);
+    if (meet && code && code !== PUBLIC_CODE && !['excluded', 'closed'].includes(reason))
+      this.meeting.invite(code, failText[reason] || failText.failed);
+    else if (meet) this.meeting.open(failText[reason] || failText.failed);
     else this.open(code, failText[reason] || failText.failed);
   }
   leave() {

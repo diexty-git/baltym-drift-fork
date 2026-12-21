@@ -7,7 +7,8 @@ import './showroom.css';
 import { Showroom, galleryHash } from './showroom.js';
 import { Statistics } from './stats.js';
 import { BoardPanel } from './stats-ui.js';
-import { World, CAMERAS } from './world.js';
+import { CAMERAS } from './film.js';
+import { LightWorld } from './light-world.js';
 import {
   readProfile,
   saveProfile,
@@ -39,6 +40,7 @@ import * as menu from './menu.js';
 import { clamp, mod } from './math.js';
 import { advancePose } from './netcode.js';
 import { Multiplayer, inviteCode } from './multiplayer.js';
+import { pastedInvite } from './invites.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = $('ui'),
@@ -239,6 +241,7 @@ function closeDialog() {
 }
 function inspect(hash = '') {
   if (!['garage', 'home'].includes(screen) || popup || network.active) return;
+  if (world.lite) return toast('Для объёмного осмотра открой игру в Safari или Chrome с WebGL 2');
   preview = null;
   drag = null;
   changeScreen('inspect');
@@ -508,7 +511,10 @@ function dispatch(id, value) {
   if (id === 'camera' || id === 'recover') {
     if (screen !== 'drive' || popup) return;
     if (id === 'recover') recover();
-    else {
+    else if (world.lite) {
+      run.view = run.view === 1 ? 0 : 1;
+      toast(run.view === 1 ? 'Общий план' : 'Сверху · вблизи');
+    } else {
       p.settings.camera =
         run.view === 7 ? p.settings.camera : ((run.view ?? p.settings.camera) + 1) % CAMERAS.length;
       run.view = undefined;
@@ -634,6 +640,19 @@ document.addEventListener('submit', (e) => {
     save();
     closeDialog();
   } else if (e.target.id === 'roomForm' || e.target.id === 'chatForm') network.submit(e.target.id);
+});
+// Read the complete invite before a six-character input can truncate it.
+document.addEventListener('paste', (e) => {
+  if (e.target.id !== 'roomCode') return;
+  const text = e.clipboardData?.getData('text');
+  if (!text) return;
+  const { code, meet } = pastedInvite(text);
+  if (!code) return;
+  e.preventDefault();
+  if (meet && !document.querySelector('.meetJoin')) {
+    network.rememberNick();
+    network.meeting.invite(code);
+  } else e.target.value = code;
 });
 document.addEventListener('input', (e) => {
   if (controller.slider(e.target)) return;
@@ -876,31 +895,66 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 async function boot() {
-  world = new World(canvas, p.settings.quality, p.settings);
-  const fonts = Promise.allSettled([
-    ...['66', 'БАЛТЫМ'].map((str) => document.fonts.load('100px "Russo One"', str)),
-    document.fonts.load('650 18px "Golos Text Variable"', 'Первый лёд'),
-  ]);
+  const arrival = window.baltymArrival;
+  arrival?.progress('Готовим лёд…');
+  if (arrival?.ready && !(await arrival.ready))
+    return arrival.fail('Не удалось загрузить интерфейс. Попробуй ещё раз или открой ссылку в браузере.');
+  const params = new URLSearchParams(location.search);
+  if (params.get('venue') === '1' && !inviteCode()) {
+    params.delete('venue');
+    const tail = params.toString();
+    try {
+      history.replaceState(null, '', location.pathname + (tail ? '?' + tail : '') + '#meet');
+    } catch {}
+  }
+  const lite = params.get('lite') === '1';
+  if (!lite && window.WebGL2RenderingContext) {
+    let limit;
+    try {
+      const { World } = await Promise.race([
+        import('./world.js'),
+        new Promise((_, reject) => {
+          limit = setTimeout(reject, 7500);
+        }),
+      ]);
+      world = new World(canvas, p.settings.quality, p.settings);
+    } catch (error) {
+      if (!canvas.getContext('2d')) throw error;
+    } finally {
+      clearTimeout(limit);
+    }
+  }
+  if (!world) {
+    world = new LightWorld(canvas);
+    document.body.classList.add('lightMode');
+  }
+  const fonts = Promise.all([
+    ...['66', 'БАЛТЫМ'].map((str) => document.fonts?.load?.('100px "Russo One"', str)),
+    document.fonts?.load?.('650 18px "Golos Text Variable"', 'Первый лёд'),
+  ]).catch(() => {});
   await Promise.all([
     world.init(),
     Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1700))]),
   ]);
   stats.flush();
   const code = inviteCode();
+  arrival?.progress('Ставим машину на старт…');
   changeScreen('home');
   drawSetup();
   world.render(0);
-  loading.hidden = true;
   if (code) network.open(code);
   else startLinkedSession();
+  arrival?.done();
+  loading.hidden = true;
+  if (world.lite) toast('Лёгкий режим · Вид сверху');
   window.addEventListener('hashchange', startLinkedSession);
   requestAnimationFrame(frame);
-  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    navigator.serviceWorker
-      .register(import.meta.env.BASE_URL + 'sw.js', { scope: './', updateViaCache: 'none' })
-      .catch(() => {
-        toast('Игру не удалось сохранить для запуска без сети');
-      });
+  if (import.meta.env.PROD) {
+    try {
+      navigator.serviceWorker
+        ?.register(import.meta.env.BASE_URL + 'sw.js', { scope: './', updateViaCache: 'none' })
+        .catch(() => {});
+    } catch {}
   }
   if (import.meta.env.DEV)
     window.baltym = {
@@ -922,6 +976,10 @@ async function boot() {
 }
 boot().catch((err) => {
   console.error(err);
+  if (window.baltymArrival)
+    return window.baltymArrival.fail(
+      'Не удалось загрузить игру. Попробуй лёгкий режим или открой ссылку в браузере.'
+    );
   loading.innerHTML =
     '<p>Не удалось открыть игру. Проверь WebGL 2 и подключение к сети.</p><button class="textButton">Попробовать снова</button>';
   loading.querySelector('button').onclick = () => location.reload();

@@ -1,5 +1,8 @@
 import { PLAZA } from './plaza.js';
-import { CatmullRomCurve3, Vector3 } from 'three';
+// Only the curve maths belongs in the startup bundle. Both renderers
+// sample the exact same centreline, including in a mixed online session.
+import { CatmullRomCurve3 } from 'three/src/extras/curves/CatmullRomCurve3.js';
+import { Vector3 } from 'three/src/math/Vector3.js';
 import { mod, mix, wrap, clamp } from './math.js';
 
 export const ROUTES = [

@@ -17,6 +17,7 @@
     "test:meet:public": "node scripts/meeting-public.mjs",
     "test:meet": "node scripts/meeting.mjs",
     "test:rooms": "node scripts/rooms.mjs",
+    "test:invite": "node scripts/invitation.mjs",
     "preview": "vite preview --port 4175",
     "publish:pages": "npm test && npm run build && node scripts/pages.mjs"
   },

@@ -35,7 +35,7 @@ function roofPanel({ paint, trim, metal, wagon, classic, size: d, low }) {
     zs.map((z) => xs.map((x) => point(x, z)))
   );
   // Join the roof crown to the rails and roll its front and back lips.
-  for (const z of [zs[0], zs.at(-1)]) {
+  for (const z of [zs[0], zs[zs.length - 1]]) {
     const rim = xs.map((x) => point(x, z));
     skin(paint, [
       rim,

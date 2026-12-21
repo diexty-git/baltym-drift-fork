@@ -18,39 +18,8 @@
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="manifest" href="./game.webmanifest" />
-    <style>
-      html,
-      body {
-        margin: 0;
-        background: #101823;
-        color: #fff;
-        height: 100%;
-        overflow: hidden;
-      }
-      #loading {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        gap: 16px;
-        background: #101823;
-        font: 600 15px system-ui;
-        z-index: 30;
-      }
-      #loading[hidden] {
-        display: none;
-      }
-      #loading img {
-        width: 78px;
-        border-radius: 18px;
-      }
-      #loading p {
-        margin: 0;
-        max-width: 320px;
-        text-align: center;
-      }
-    </style>
+    <meta name="referrer" content="strict-origin" />
+    <!--arrival-style-->
   </head>
   <body>
     <canvas id="lake" aria-label="Трёхмерная трасса на озере Балтым"></canvas>
@@ -60,11 +29,26 @@
     <div id="controls" hidden></div>
     <div id="overlay"></div>
     <div id="toast" role="status" aria-live="polite"></div>
-    <section id="loading">
-      <img alt="" src="./mark.svg" />
-      <p>Готовим лёд…</p>
-      <noscript>Включите JavaScript, чтобы начать заезд.</noscript>
+    <section id="loading" aria-label="Запуск игры">
+      <article>
+        <div class="arrival-brand">Балтым <span>Дрифт</span></div>
+        <div id="arrival-ticket" hidden>
+          <p id="arrival-title"></p>
+          <strong id="arrival-code"></strong>
+        </div>
+        <p id="arrival-status" role="status">Загружаем игру…</p>
+        <div id="arrival-tools" hidden>
+          <a id="arrival-open" hidden></a>
+          <button id="arrival-copy" type="button">Скопировать ссылку</button>
+          <input id="arrival-link" readonly aria-label="Ссылка на игру" hidden/>
+          <button id="arrival-retry" type="button" hidden>Загрузить заново</button>
+          <button id="arrival-lite" type="button" hidden>Лёгкий режим</button>
+          <p id="arrival-help"></p>
+        </div>
+        <noscript>Включи JavaScript или открой ссылку в Safari или Chrome.</noscript>
+      </article>
     </section>
+    <!--arrival-script-->
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

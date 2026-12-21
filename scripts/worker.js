@@ -36,17 +36,32 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && (path.href === self.registration.scope || path.href === index)) {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(version);
+        const cached = await caches
+          .open(version)
+          .then((c) => c.match(index))
+          .catch(() => null);
+        // Embedded browsers can remain "online" while a navigation hangs.
+        // Fall back only when a complete local entry is available.
+        const control = new AbortController();
+        const deadline = cached && setTimeout(() => control.abort(), 3300);
         try {
-          const response = await fetch(request, { cache: 'no-cache' });
+          const response = await fetch(request, { cache: 'no-cache', signal: control.signal });
           if (response.ok) return response;
-        } catch {}
-        return (await cache.match(index)) || Response.error();
+        } catch {
+          // An offline invitation retains its query string in location.
+        } finally {
+          clearTimeout(deadline);
+        }
+        return cached || Response.error();
       })()
     );
   } else if (urls.has(path.href)) {
     event.respondWith(
-      caches.open(version).then(async (cache) => (await cache.match(path.href)) || fetch(request))
+      caches
+        .open(version)
+        .then((cache) => cache.match(path.href))
+        .catch(() => null)
+        .then((asset) => asset || fetch(request))
     );
   }
 });

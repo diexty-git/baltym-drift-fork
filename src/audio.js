@@ -8,6 +8,17 @@ export class MotorAudio {
     this.options = settings;
   }
   unlock() {
+    if (this.unavailable) return;
+    try {
+      this.startAudio();
+    } catch {
+      // Some app webviews expose the API but refuse to create a context.
+      this.unavailable = true;
+      this.ctx?.close?.()?.catch?.(() => {});
+      this.ctx = null;
+    }
+  }
+  startAudio() {
     if (!this.options.sound) return;
     if (this.ctx) {
       if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});

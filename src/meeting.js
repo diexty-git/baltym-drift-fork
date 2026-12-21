@@ -56,7 +56,7 @@ export class Meeting {
   muted(p) {
     return !p || this.silent.has(p.voicePeer) || this.quietNames.has(p.name);
   }
-  invite(code) {
+  invite(code, message = '') {
     if (!CODE.test(code)) return this.open();
     const n = this.net;
     n.configuring = false;
@@ -65,12 +65,13 @@ export class Meeting {
       panel(
         'Встреча на льду',
         `
-      <p class="helpText">Тебя зовут на «Большой лёд». Можешь сразу присоединиться к друзьям на площадке. Другие пилоты увидят твой ник и машину.</p>
+      ${message ? `<p class="warning">${message}</p>` : '<p class="helpText">Тебя зовут на «Большой лёд». Другие пилоты увидят твой ник и машину.</p>'}
       <form class="meetSelect" id="roomForm">
         <label class="meetName">Твой ник<input id="netName" autocomplete="off" maxlength="14" value="${n.p.name}"></label>
         <label class="meetName">Код встречи<input id="roomCode" maxlength="6" autocapitalize="characters" autocomplete="off" value="${code}"></label>
         <button type="submit" class="primary skew"><span>Войти на лёд</span>${icon('go')}</button>
       </form>
+      ${n.handoff(code, true)}
     `,
         'meetJoin short inviteMeet'
       )

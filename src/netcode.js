@@ -122,14 +122,15 @@ export class RemoteDriver {
   }
   push(a, time) {
     if (!validState(a) || (this.list.length && a[0] <= this.list[this.list.length - 1].a[0])) return;
-    this.list.push({ a, time: Math.max(time, (this.list.at(-1)?.time ?? -Infinity) + 0.1) });
+    const previous = this.list[this.list.length - 1];
+    this.list.push({ a, time: Math.max(time, (previous?.time ?? -Infinity) + 0.1) });
     if (this.list.length > 8) this.list.shift();
     this.score = a[16];
     this.progress = a[17];
     this.done = !!a[18];
   }
   sample(now, live = false) {
-    const latest = this.list.at(-1);
+    const latest = this.list[this.list.length - 1];
     if (!latest || (now - latest.time > 2200 && !this.done)) return null;
     const target = live ? now : now - 72;
     while (this.list.length >= 3 && this.list[1].time <= target) this.list.shift();

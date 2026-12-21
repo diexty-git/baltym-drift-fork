@@ -76,7 +76,7 @@ export function outline(body, b, crowd = false) {
       if (low && cfg.vinyl !== 2) skin(stripe, str, { uv: ([, y, z]) => sideUV(sign, z, y) });
     }
     shell.quad(belt[0], waist[0], lips[0], [sign * 0.79, h0, L + 0.055], white);
-    shell.quad(belt.at(-1), waist.at(-1), lips.at(-1), [sign * 0.777, 0.357, R], white);
+    shell.quad(belt[belt.length - 1], waist[waist.length - 1], lips[lips.length - 1], [sign * 0.777, 0.357, R], white);
     const mid = (z, y) => [sign * (0.76 - 0.23 * (y - 0.89)), y, z];
     shell.quad(mid(F, 0.866), mid(C, 0.866), mid(B, 1.332), mid(A - 0.035, 1.332), white);
     if (low) {
@@ -121,7 +121,7 @@ export function outline(body, b, crowd = false) {
   for (const front of [true, false]) {
     const z = front ? L : R,
       sgn = front ? -1 : 1;
-    const upper = front ? top[0] : top.at(-1);
+    const upper = front ? top[0] : top[top.length - 1];
     skin(
       shell,
       [[z - sgn * 0.055, 0.26], [z, 0.419], upper].map((p) => spread(p, 0.776))

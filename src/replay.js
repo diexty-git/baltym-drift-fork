@@ -2,8 +2,7 @@ import { Tape } from './motion.js';
 import { PLACES } from './tracks.js';
 import { icon, iconButton as btn } from './icons.js';
 import { clamp, mod } from './math.js';
-import { EXTRA_VIEWS } from './film.js';
-import { CAMERAS } from './world.js';
+import { EXTRA_VIEWS, CAMERAS } from './film.js';
 import { duration } from './recorder.js';
 
 const views = [...CAMERAS, ...EXTRA_VIEWS];
@@ -176,12 +175,16 @@ export class Replays {
   }
   camera(offset) {
     this.touches.clear();
-    this.view = mod(this.view + offset, views.length);
+    if (this.world.lite) {
+      const options = [0, 1, 4, 6];
+      this.view = options[mod(options.indexOf(this.view) + offset, options.length)];
+    } else this.view = mod(this.view + offset, views.length);
     if (this.view === 6) {
       const film = this.world.film;
       film.zoom = film.tilt = film.azimuth = 0;
     }
-    $('replayView').textContent = views[this.view];
+    $('replayView').textContent =
+      this.world.lite && this.view < 2 ? (this.view ? 'Общий план' : 'Сверху') : views[this.view];
     $('replayView').title =
       this.view === 6 ? 'Проведи для поворота · два пальца или колесо для масштаба' : 'Сменить камеру';
     $('hud').classList.toggle('inCabin', this.view === 3);

@@ -1,0 +1,125 @@
+// Built into the opening HTML. No chunk, font, web storage or canvas is
+// required to see an invitation, copy it or switch to the system browser.
+import { readInvite, inviteLink, externalLink, browserChoice } from './invites.js';
+
+const by = (id) => document.getElementById(id);
+const shell = by('loading');
+const status = by('arrival-status');
+const invite = readInvite(location);
+const platform = browserChoice(navigator.userAgent, navigator.maxTouchPoints);
+const url = invite.code
+  ? inviteLink(location, invite.code, invite.meet)
+  : location.origin +
+    location.pathname +
+    (/^#(meet|convoy|night|practice|salon|stats|cars|clips)$/.test(location.hash)
+      ? location.hash
+      : new URLSearchParams(location.search).get('venue') === '1'
+        ? '#meet'
+        : '');
+const other = externalLink(url, platform);
+const show = (id) => (by(id).hidden = false);
+const slow = (msg) => {
+  if (shell.hidden) return;
+  show('arrival-tools');
+  show('arrival-retry');
+  show('arrival-lite');
+  if (msg) {
+    status.textContent = msg;
+    shell.classList.add('blocked');
+  }
+};
+const late = setTimeout(
+  () => slow('Загрузка идёт дольше обычного. Можно открыть игру в другом браузере.'),
+  9500
+);
+function fail(message) {
+  clearTimeout(late);
+  slow(message || 'Не все файлы игры загрузились. Попробуй открыть ссылку ещё раз.');
+}
+function progress(message) {
+  if (!shell.classList.contains('blocked')) status.textContent = message;
+}
+if (invite.code) {
+  by('arrival-title').textContent = invite.meet ? 'Встреча на льду' : 'Приглашение в заезд';
+  by('arrival-code').textContent = invite.code;
+  show('arrival-ticket');
+  show('arrival-tools');
+}
+if (platform.inside) show('arrival-tools');
+if (other) {
+  const open = by('arrival-open');
+  open.href = other;
+  open.textContent = 'Открыть в ' + platform.name;
+  show('arrival-open');
+}
+by('arrival-help').textContent =
+  platform.ios || platform.android
+    ? 'Если открыл в Telegram, нажми ⋯ и выбери «Открыть в браузере» или скопируй ссылку в ' +
+      platform.name +
+      '.'
+    : 'Скопируй ссылку и открой её в обычном браузере.';
+const copy = by('arrival-copy');
+const field = by('arrival-link');
+field.value = url;
+field.onclick = () => field.select();
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(url);
+    copy.textContent = 'Скопировано ✓';
+  } catch {
+    field.hidden = false;
+    field.focus();
+    field.select();
+    field.setSelectionRange(0, url.length);
+    copy.textContent = 'Выделено для копирования';
+  }
+};
+function restart(lite) {
+  const u = new URL(url);
+  u.searchParams.set('refresh', Date.now().toString(36));
+  if (lite) u.searchParams.set('lite', '1');
+  location.replace(u.href);
+}
+by('arrival-retry').onclick = () => restart(false);
+by('arrival-lite').onclick = () => restart(true);
+const error = (e) => {
+  const el = e.target;
+  if (el === window || el?.tagName === 'SCRIPT') fail();
+};
+// An app browser can delay all painting until a blocking stylesheet
+// arrives. Keep the isolated ticket usable while the main UI downloads.
+const sheet = (path, retry = false) =>
+  new Promise((resolve) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.media = 'print';
+    link.href = retry ? path + '?refresh=1' : path;
+    const timer = setTimeout(() => link.onerror?.(), retry ? 8000 : 5200);
+    link.onload = () => {
+      clearTimeout(timer);
+      link.onerror = link.onload = null;
+      link.media = 'all';
+      resolve(true);
+    };
+    link.onerror = () => {
+      clearTimeout(timer);
+      link.onerror = link.onload = null;
+      link.remove();
+      resolve(retry ? false : sheet(path, true));
+    };
+    document.head.appendChild(link);
+  });
+window.addEventListener('error', error, true);
+window.baltymArrival = {
+  fail,
+  progress,
+  styles(paths) {
+    this.ready = Promise.all(paths.map((path) => sheet(path))).then((results) => results.every(Boolean));
+  },
+  done() {
+    clearTimeout(late);
+    window.removeEventListener('error', error, true);
+    shell.hidden = true;
+    delete window.baltymArrival;
+  },
+};

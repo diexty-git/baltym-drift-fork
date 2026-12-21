@@ -32,8 +32,8 @@ function reflections(env, color, reflectivity, shine, props = {}) {
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <envmap_fragment>',
-      T.ShaderChunk.envmap_fragment.replaceAll(
-        'reflectivity',
+      T.ShaderChunk.envmap_fragment.replace(
+        /reflectivity/g,
         '(reflectivity+(1.0-reflectivity)*0.76*pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),4.0))'
       )
     );
