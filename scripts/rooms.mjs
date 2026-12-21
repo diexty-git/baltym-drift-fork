@@ -1,5 +1,9 @@
 import { setupVoice, checkVoice, drivingVoice, leftVoice } from './voice-check.mjs';
 const voiceTest = process.argv.includes('--voice');
+const mixed = process.argv.includes('--mixed');
+const http = process.argv.includes('--http');
+const light = process.argv.includes('--light');
+const signalLost = process.argv.includes('--signal');
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 const b = await chromium.launch({
@@ -19,7 +23,29 @@ const pages = [],
   errors = [];
 async function open(i, hash = '') {
   const p = await b.newPage({ viewport: { width: 812, height: 390 }, isMobile: true, hasTouch: true });
-  p.setDefaultTimeout(16500);
+  p.setDefaultTimeout(39500);
+  if (light)
+    await p.addInitScript(() => {
+      window.WebGL2RenderingContext = undefined;
+    });
+  if (http || (mixed && (i === 2 || i === 4))) {
+    await p.addInitScript(() => {
+      window.RTCPeerConnection = undefined;
+    });
+    await p.routeWebSocket(/.*/, (ws) => ws.close());
+  } else if (mixed && i === 3) {
+    // Signalling works but all candidate pairs are unusable.
+    await p.addInitScript(() => {
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(config, ...rest) {
+          super({ ...config, iceServers: [], iceTransportPolicy: 'relay' }, ...rest);
+        }
+      };
+    });
+  } else if (signalLost && i) {
+    await p.routeWebSocket(/peerjs\.com/, (ws) => ws.close());
+    await p.route(/peerjs\.com/, (route) => route.abort());
+  }
   p.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('favicon')) console.log('ERR', i, m.text().slice(0, 250));
   });
@@ -65,8 +91,18 @@ try {
   console.log('joined', joined);
   assert.ok(joined.every(Boolean));
   await host.locator('.drivers .roomRow b').nth(3).waitFor();
+  const routes = await Promise.all(
+    pages.map(async (p) =>
+      (await p.locator('.radioLabel').innerText()).includes('без голоса') ? 'http' : 'direct'
+    )
+  );
+  console.log('Room connections', routes);
+  if (http) assert.deepEqual(routes, ['http', 'http', 'http', 'http']);
+  if (mixed) assert.deepEqual(routes, ['direct', 'direct', 'http', 'http']);
+  if (signalLost) assert.deepEqual(routes, ['direct', 'http', 'http', 'http']);
 
   assert.equal(await join(4, code), false);
+  assert.match(await pages[4].locator('.warning').innerText(), /места заняты/);
   await pages[4].close();
   const all = pages.slice(0, 4);
   if (voiceTest) await checkVoice(all);

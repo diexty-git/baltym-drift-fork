@@ -120,10 +120,10 @@ export class RemoteDriver {
     };
     this.last = 0;
   }
-  push(a, time) {
+  push(a, time, received = time) {
     if (!validState(a) || (this.list.length && a[0] <= this.list[this.list.length - 1].a[0])) return;
     const previous = this.list[this.list.length - 1];
-    this.list.push({ a, time: Math.max(time, (previous?.time ?? -Infinity) + 0.1) });
+    this.list.push({ a, time: Math.max(time, (previous?.time ?? -Infinity) + 0.1), received });
     if (this.list.length > 8) this.list.shift();
     this.score = a[16];
     this.progress = a[17];
@@ -140,7 +140,8 @@ export class RemoteDriver {
       b = two.a;
     const ratio = clamp((target - one.time) / Math.max(1, two.time - one.time));
     const dt = clamp((now - this.last) * 0.001, 0, 0.1);
-    const further = this.done ? 0 : clamp((target - two.time) * 0.001, 0, live ? 0.26 : 0.12);
+    const horizon = !live ? 0.12 : this.viaServer ? 0.39 : 0.26;
+    const further = this.done ? 0 : clamp((target - two.time) * 0.001, 0, horizon);
     const value = (k, scale = 100) => mix(a[k], b[k], ratio) / scale;
     const s = this.pose;
     // Blend new samples into the previous prediction for small network
@@ -157,7 +158,12 @@ export class RemoteDriver {
     s.predictedTo = now;
     s.finished = this.done;
     s.parked = !!(this.meet && b[17]);
-    s.stale = now - latest.time > (s.parked ? 1900 : this.meet ? 650 : 350);
+    // A relay can receive a whole burst late. Never grant tandem points or
+    // apply contact to a stale prediction. Briefly keep a stopped silhouette
+    // so one lost update doesn't make a car disappear in a nearby drift.
+    const age = now - (this.viaServer ? latest.received : latest.time);
+    s.stale = age > (s.parked ? 1900 : this.meet ? 650 : this.viaServer ? 475 : 350);
+    s.holdVisible = !!(this.viaServer && s.stale && age <= 1150);
     if (!pending) {
       s.x = value(1) + value(4) * further;
       s.z = value(2) + value(5) * further;
@@ -166,13 +172,19 @@ export class RemoteDriver {
       s.vx = value(4);
       s.vz = value(5);
       s.speed = this.done ? 0 : Math.hypot(s.vx, s.vz);
-      if (smooth && (s.x - px) ** 2 + (s.z - pz) ** 2 < 1.44 && Math.abs(wrap(s.yaw - pyaw)) < 0.45) {
-        const catchUp = 1 - Math.exp(-dt * 32);
+      if (
+        smooth &&
+        !s.stale &&
+        (s.x - px) ** 2 + (s.z - pz) ** 2 < (this.viaServer ? 12.25 : 1.44) &&
+        Math.abs(wrap(s.yaw - pyaw)) < 0.45
+      ) {
+        const catchUp = 1 - Math.exp(-dt * (this.viaServer ? 15 : 32));
         s.x = mix(px, s.x, catchUp);
         s.z = mix(pz, s.z, catchUp);
         s.yaw = wrap(pyaw + wrap(s.yaw - pyaw) * catchUp);
       }
     }
+    if (s.holdVisible) s.vx = s.vz = s.speed = s.r = 0;
     s.steerL = s.steerR = value(7, 1000);
     if (!pending) s.beta = value(8, 1000);
     s.roll = value(9, 1000);

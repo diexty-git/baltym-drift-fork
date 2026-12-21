@@ -28,7 +28,7 @@ const slow = (msg) => {
     shell.classList.add('blocked');
   }
 };
-const late = setTimeout(
+let late = setTimeout(
   () => slow('Загрузка идёт дольше обычного. Можно открыть игру в другом браузере.'),
   9500
 );
@@ -81,7 +81,9 @@ function restart(lite) {
   location.replace(u.href);
 }
 by('arrival-retry').onclick = () => restart(false);
-by('arrival-lite').onclick = () => restart(true);
+const lite = by('arrival-lite');
+let chooseLite;
+lite.onclick = () => (chooseLite ? chooseLite() : restart(true));
 const error = (e) => {
   const el = e.target;
   if (el === window || el?.tagName === 'SCRIPT') fail();
@@ -113,6 +115,36 @@ window.addEventListener('error', error, true);
 window.baltymArrival = {
   fail,
   progress,
+  // Once the core game and styles are ready, choosing the overhead view
+  // needs no reload or second network request, even on the original invite.
+  async graphics(module) {
+    clearTimeout(late);
+    shell.classList.remove('blocked');
+    by('arrival-retry').hidden = true;
+    progress('Загружаем 3D…');
+    let limit;
+    const skip = new Promise((resolve) => {
+      chooseLite = () => resolve(null);
+      limit = setTimeout(chooseLite, 20000);
+    });
+    late = setTimeout(() => {
+      progress('Можно подождать 3D или сразу поехать с видом сверху.');
+      show('arrival-tools');
+      lite.textContent = 'Поехать с видом сверху';
+      show('arrival-lite');
+    }, 3200);
+    try {
+      return await Promise.race([module, skip]);
+    } finally {
+      clearTimeout(late);
+      clearTimeout(limit);
+      chooseLite = null;
+      lite.hidden = true;
+      lite.textContent = 'Лёгкий режим';
+      progress('Готовим лёд…');
+      late = setTimeout(() => slow('Запуск затянулся. Можно выбрать лёгкий режим.'), 9500);
+    }
+  },
   styles(paths) {
     this.ready = Promise.all(paths.map((path) => sheet(path))).then((results) => results.every(Boolean));
   },

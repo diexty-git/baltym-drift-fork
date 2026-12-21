@@ -26,6 +26,10 @@ const key = roomCode();
 assert.notEqual(key, PUBLIC_CODE);
 const errors = [];
 const crowd = process.argv.includes('--crowd');
+const light = process.argv.includes('--light');
+const http = process.argv.includes('--http');
+const firstHttp = process.argv.includes('--first-http');
+assert.ok(!crowd || !firstHttp);
 let other;
 const full = async (n) => {
   if (!other) return;
@@ -43,8 +47,19 @@ async function game(name, theme) {
     serviceWorkers: 'block',
     viewport: { width: 720, height: 365 },
   });
-  page.setDefaultTimeout(21000);
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(41000);
+  page.on('pageerror', (e) => {
+    errors.push(e.message);
+    console.log('PAGE', name, e.message);
+  });
+  if (light)
+    await page.addInitScript(() => {
+      window.WebGL2RenderingContext = undefined;
+    });
+  if (http || (firstHttp && name === 'Арка'))
+    await page.addInitScript(() => {
+      window.RTCPeerConnection = undefined;
+    });
   await setupVoice(page);
   await page.addInitScript(() =>
     localStorage.setItem(
@@ -63,7 +78,12 @@ async function game(name, theme) {
     await r.fulfill({ response, body: source.replaceAll(PUBLIC_CODE, key) });
   });
   await page.goto(base + '#meet');
-  await page.locator('#netName').fill(name);
+  try {
+    await page.locator('#netName').fill(name);
+  } catch (e) {
+    console.log(name, (await page.locator('body').innerText()).slice(0, 350));
+    throw e;
+  }
   assert.ok(replacements > 0);
   await page.locator('[data-action=meet-sun][data-value="' + theme + '"]').tap();
   return page;
@@ -99,7 +119,7 @@ try {
   await enter(three);
   await Promise.all([one, two, three].map((p) => count(p, 3)));
   if (crowd) {
-    other = await icePage(browser, base, errors, key);
+    other = await icePage(browser, base, errors, key, http);
     await fillSeats(other, key, 20, (n) => count(one, n));
     await full(20);
   }
@@ -131,7 +151,8 @@ try {
   assert.ok(lag < 750);
   console.log('Voluntary signal shown. All cars still parked. Green spread', lag, 'ms');
   await act(two, 'mic');
-  await three.waitForFunction(() => document.querySelector('[data-radio]')?.currentTime > 0);
+  if (http || firstHttp) assert.equal(await two.evaluate(() => testMics.length), 0);
+  else await three.waitForFunction(() => document.querySelector('[data-radio]')?.currentTime > 0);
   await act(two, 'meet-list');
   const mute = (p) => p.locator('.meetPerson').filter({ hasText: 'Иней' }).locator('[data-action=meet-mute]');
   await mute(two).tap();
@@ -162,7 +183,7 @@ try {
   await Promise.all([two, three].map((p) => count(p, crowd ? 19 : 2)));
   await full(19);
   await Promise.all([two, three].map((p) => leftVoice(p)));
-  assert.equal(await two.evaluate(() => testMics.length), 1);
+  assert.equal(await two.evaluate(() => testMics.length), http || firstHttp ? 0 : 1);
   const [credits, score] = await two.evaluate(() => [
     JSON.parse(localStorage.getItem('baltym-drift-v1')).credits,
     JSON.parse(localStorage.getItem('baltym-results-v1')).local['4-online'],

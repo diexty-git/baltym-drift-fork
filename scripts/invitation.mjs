@@ -17,6 +17,8 @@ const method = process.argv.includes('--server')
     ? 'http'
     : 'auto';
 const race = process.argv.includes('--race');
+const interrupt = process.argv.includes('--interrupt');
+let dropped = 0;
 const b = await (wk ? webkit : chromium).launch(
   wk
     ? {}
@@ -51,7 +53,21 @@ async function open(role, path, imitateApp = false, mask = '') {
     viewport: imitateApp ? { width: 390, height: 735 } : { width: 844, height: 390 },
     ...(imitateApp ? { userAgent: ua } : {}),
   });
-  p.setDefaultTimeout(23500);
+  p.setDefaultTimeout(45000);
+  if (role === 'host' && process.argv.includes('--away')) await p.clock.install({ time: new Date() });
+  // Storage denial also prevents reading the test-only opt-out setting.
+  // Never let a simulated visitor write to the real leaderboard.
+  await p.route('**/api/v1*', (r) => r.abort());
+  if (interrupt && role === 'guest') {
+    await p.route('**/api/radio', (r) => {
+      const data = r.request().postDataJSON();
+      if (data?.op === 'guest' && dropped === 0 && data.frames?.[2]?.some((m) => m.op === 'talk')) {
+        dropped++;
+        return r.abort();
+      }
+      return r.continue();
+    });
+  }
   if (mocked)
     await p.route(url + '**', async (route) => {
       const target = new URL(route.request().url().slice(url.length), base).href;
@@ -93,6 +109,18 @@ async function open(role, path, imitateApp = false, mask = '') {
         Object.defineProperty(Array.prototype, 'at', { value: undefined });
       }
       if (mask === 'canvas') Object.defineProperty(window, 'WebGL2RenderingContext', { value: undefined });
+      if (mask === 'context') {
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+          const gl = original.call(this, type, ...args);
+          if (this.id === 'lake' && type === 'webgl2' && gl) {
+            gl.getExtension = () => {
+              throw new Error('Broken mobile context');
+            };
+          }
+          return gl;
+        };
+      }
       if (block) {
         window.RTCPeerConnection = undefined;
         window.webkitRTCPeerConnection = undefined;
@@ -101,6 +129,12 @@ async function open(role, path, imitateApp = false, mask = '') {
     { block: method !== 'auto' && (role === 'guest' || down), mask, imitateApp }
   );
   if (mask === 'three') await p.route(/\/three-[^\/]*\.js/, (r) => r.abort());
+  if (mask === 'quick') await p.route(/\/three-[^\/]*\.js/, () => {});
+  if (mask === 'wait')
+    await p.route(/\/three-[^\/]*\.js/, async (r) => {
+      await new Promise((resolve) => setTimeout(resolve, 8100));
+      await r.fallback();
+    });
   if (mask === 'entry') await p.route(/\/index-[^\/]*\.js/, (r) => r.abort());
   if (mask === 'slow') await p.route(/lake\.webp/, () => {});
   if (mask === 'css') await p.route(/\.css(\?|$)/, () => {});
@@ -121,7 +155,7 @@ const ready = async (p) => {
 try {
   if (process.argv.includes('--boot')) {
     const link = url + '?room=RACER3&meet=1';
-    for (const scenario of ['entry', 'css', 'three', 'canvas', 'old', 'slow']) {
+    for (const scenario of ['entry', 'css', 'three', 'canvas', 'context', 'old', 'quick', 'wait', 'slow']) {
       const p = await open(
         'preview',
         scenario === 'old' ? url + '#room=RACER3&meet=1' : link,
@@ -140,24 +174,35 @@ try {
         if (scenario === 'entry') await p.locator('#arrival-retry').waitFor();
         await shot(p, scenario);
       } else {
+        if (scenario === 'quick' || scenario === 'wait') {
+          await p.locator('#arrival-lite').waitFor();
+          await shot(p, scenario + '-options');
+          if (scenario === 'quick') await p.locator('#arrival-lite').tap();
+        }
         await p.locator('#roomCode').waitFor();
+        if (scenario === 'quick') assert.equal(p.url(), link);
         assert.equal(await p.locator('#roomCode').inputValue(), 'RACER3');
         assert.equal(
           await p.locator('body.lightMode').count(),
-          ['three', 'canvas'].includes(scenario) ? 1 : 0
+          ['three', 'canvas', 'context', 'quick'].includes(scenario) ? 1 : 0
         );
         await press(p, 'copy-invite');
         assert.equal(await p.locator('.copyManually').inputValue(), link);
         await shot(p, scenario);
         await press(p, 'close');
-        assert.equal(new URL(p.url()).search, '');
+        assert.equal(new URL(p.url()).search, scenario === 'context' ? '?lite=1' : '');
         assert.equal(new URL(p.url()).hash, '');
       }
       console.log(scenario, 'OK');
       await p.close();
     }
   } else {
-    const host = await open('host', url + (race ? '' : '#meet'));
+    const host = await open(
+      'host',
+      url + (race ? '' : '#meet'),
+      false,
+      process.argv.includes('--away') || process.argv.includes('--light') ? 'canvas' : ''
+    );
     if (race) await press(host, 'online');
     await host.locator('#netName').fill('Лидер');
     await press(host, race ? 'host' : 'meet-private');
@@ -169,9 +214,33 @@ try {
     const share = await host.evaluate(() => window.invitation);
     assert.equal(share.url, url + '?room=' + code + (race ? '' : '&meet=1'));
     assert.ok(share.text.includes(code));
+    if (process.argv.includes('--away')) {
+      assert.ok(down && !wk && base.startsWith('http://127.0.0.1'));
+      // Simulate a phone suspending the host while its share sheet is up.
+      // Resume after the relay lease has expired. The old URL must still work.
+      await host.clock.pauseAt(new Date(await host.evaluate(() => Date.now() + 600)));
+      await new Promise((resolve) => setTimeout(resolve, 20300));
+      const reopened = host.waitForResponse(
+        (res) =>
+          res.url().endsWith('/api/radio') &&
+          res.request().postDataJSON()?.op === 'open' &&
+          res.status() === 200,
+        { timeout: 9000 }
+      );
+      await host.clock.resume();
+      await reopened;
+      assert.equal((await host.locator(race ? '.bigCode' : '.meetRoomCode').innerText()).trim(), code);
+      console.log('Kept original invite after 20 s suspension');
+    }
     if (!race) await press(host, 'continue-online');
     const guest = await open('guest', share.url, true, 'canvas');
     await guest.locator('#roomCode').waitFor();
+    if (url.startsWith('https:')) {
+      assert.match(
+        await guest.locator('.joinHandoff a').getAttribute('href'),
+        ios ? /^x-safari-https:/ : /^intent:/
+      );
+    }
     assert.equal(await guest.locator('#roomCode').inputValue(), code);
     assert.ok(await guest.locator('body.lightMode').count());
     await guest.locator('#netName').fill('Пилот');
@@ -183,6 +252,10 @@ try {
     const at = performance.now();
     await guest.locator('#roomForm [type=submit]').tap();
     await ready(guest);
+    if (method !== 'auto') {
+      if (race) await guest.locator('.radioLabel').filter({ hasText: 'без голоса' }).waitFor();
+      else await guest.locator('[data-action=mic]').first().waitFor();
+    }
     console.log('joined', race ? 'race' : 'arena', method, Math.round(performance.now() - at), 'ms');
     if (race) {
       await host.locator('.roomRow b').nth(1).waitFor();
@@ -196,6 +269,12 @@ try {
       await host.locator('#meetAlert').waitFor();
       await press(host, 'meet-chat');
       await host.locator('#chatLog').getByText('Всем привет!').waitFor();
+      if (interrupt) {
+        assert.equal(dropped, 1);
+        await host.waitForTimeout(850);
+        assert.equal(await host.locator('#chatLog').getByText('Всем привет!').count(), 1);
+        console.log('Recovered a missed chat packet exactly once');
+      }
       for (const p of [host, guest]) await press(p, 'continue-online');
     }
     await shot(guest, 'onice');

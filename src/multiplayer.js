@@ -12,6 +12,7 @@ import { RoomVoice } from './voice.js';
 import { Meeting } from './meeting.js';
 import { LOT_ID, PLAZA_SIZE, VOICES, PARKING } from './plaza.js';
 import { PUBLIC_CODE, MeetRelay, lotPacket, lotState, sanitizeTalk } from './meetnet.js';
+import { RadioRoom, radioEndpoint, viaRadio } from './radio.js';
 import {
   readInvite,
   inviteLink,
@@ -34,7 +35,8 @@ const failText = {
   meetFull: 'Все места на площадке заняты. Можно создать свою встречу.',
   full: 'Все четыре места заняты. Попроси друзей освободить место.',
   running: 'Заезд уже идёт. Войди, когда все финишируют.',
-  failed: 'Не удалось установить соединение. Попробуй другую сеть или отключи VPN.',
+  failed: 'Нет ответа от ведущего. Попроси его вернуться в игру и повтори вход.',
+  relay: 'Нет связи с комнатой. Открой приглашение в Safari или Chrome. Ведущий должен оставаться в игре.',
   'peer-unavailable': 'Комната не найдена. Проверь код и попроси ведущего оставить игру открытой.',
   'unavailable-id': 'Не получилось занять код. Создай комнату ещё раз.',
   'browser-incompatible': 'В этом браузере нет WebRTC. Открой игру в Chrome или Safari.',
@@ -71,6 +73,15 @@ export class Multiplayer {
     window.addEventListener('hashchange', () => {
       const c = inviteCode();
       if (c && !this.active && !this.h.isRacing()) this.open(c);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ready) return;
+      // Returning from a messenger may resume clocks before network events.
+      this.radio?.wake();
+      if (!document.hidden && !this.isHost) {
+        this.lastHost = performance.now();
+        this.ping();
+      }
     });
   }
   clearHash() {
@@ -258,7 +269,7 @@ export class Multiplayer {
       slot,
       name: this.p.name,
       cfg: cleanConfig(current(this.p)),
-      voicePeer: this.peer?.id || '',
+      voicePeer: this.peerID || this.peer?.id || '',
       talk: !!this.voice.stream,
     };
   }
@@ -300,7 +311,97 @@ export class Multiplayer {
       1100 + (order > 0 ? 750 + order * 175 : 0) + Math.random() * 160
     );
   }
-  async connect(isHost, code, meet = false, retried = false, carry = null) {
+  enterHost() {
+    if (this.ready) return;
+    this.roster = [this.assign(0)];
+    if (this.meet) this.bay = this.relay.reserve(0, this.roster[0].cfg);
+    this.enter();
+    for (const enter of this.awaitingHost?.values() || []) enter();
+    this.awaitingHost = null;
+  }
+  waitLabel(message) {
+    const node = document.getElementById('linkStep');
+    if (node) node.textContent = message;
+  }
+  // A direct host also accepts HTTPS visitors. They go through accept()
+  // and fromHost() just like an RTC guest, including capacity and kicks.
+  async attachRadio(epoch, only, carry = null) {
+    const { code, meet, isHost } = this;
+    const url = radioEndpoint();
+    if (!url || epoch !== this.epoch) return;
+    const radio = new RadioRoom({
+      url,
+      code,
+      arena: meet,
+      host: isHost,
+      accept: (conn) => {
+        if (this.epoch === epoch && this.radio === radio) this.accept(conn, epoch);
+      },
+      lost: (reason) => {
+        if (this.epoch !== epoch || this.radio !== radio) return;
+        // A dead tab can leave a public code registered for one final
+        // heartbeat window. If no one seated us, elect a host once it expires.
+        if (reason === 'closed' && !isHost && this.common && !this.ready && !carry?.elected) {
+          return this.connect(true, code, true, false, this.election(carry));
+        }
+        // A phone may suspend all JS in the share sheet. Restore the
+        // same private invitation if the host hasn't admitted anyone yet.
+        if (reason === 'closed' && only && isHost && this.ready && !this.connections.size && !this.common) {
+          this.radio = null;
+          radio.close();
+          this.attachRadio(epoch, true);
+          return;
+        }
+        if (only) return this.fail(reason);
+        this.radio = null;
+        radio.close();
+        // Do not tear down direct connections because a relay timed out.
+        this.renew = setTimeout(() => this.attachRadio(epoch, false), reason === 'closed' ? 120 : 2350);
+      },
+    });
+    this.radio = radio;
+    const failure = await radio.begin(isHost ? null : { op: 'hi', ...this.assign(-1) }, !only);
+    if (epoch !== this.epoch || radio !== this.radio) return;
+    if (failure) {
+      this.radio = null;
+      radio.close();
+      if (failure === 'unavailable-id' && isHost && this.common && !this.ready)
+        return this.connect(false, code, true, true, carry, true);
+      if (only) {
+        if (this.common && !isHost && failure === 'peer-unavailable' && !carry?.elected)
+          return this.connect(true, code, true, false, this.election(carry));
+        this.fail(failure === 'network' ? 'relay' : failure);
+      } else {
+        if (!this.ready) this.enterHost();
+        if (failure === 'network' && location.protocol === 'https:')
+          this.renew = setTimeout(() => this.attachRadio(epoch, false), 15000);
+      }
+      return;
+    }
+    if (only) this.peerID = radio.id;
+    if (isHost) {
+      if (!this.ready) this.enterHost();
+      else if (only) this.roster[0] = this.assign(0);
+    } else {
+      this.hostConn = radio.link;
+      this.waitLabel('Ждём ответ ведущего…');
+      radio.link.on('data', (msg) => {
+        if (epoch === this.epoch && this.radio === radio) this.fromHost(msg);
+      });
+    }
+    radio.start();
+  }
+  election(carry) {
+    return {
+      hops: this.hops,
+      daylight: this.rules.daylight,
+      listen: this.voice.listen,
+      quiet: [],
+      ...carry,
+      elected: true,
+    };
+  }
+  async connect(isHost, code, meet = false, retried = false, carry = null, only = false) {
     if (navigator.onLine === false) {
       if (meet) return this.meeting.open('Без сети можно выехать на лёд одному.');
       this.open(
@@ -331,19 +432,35 @@ export class Multiplayer {
     this.roster = [];
     this.live = false;
     const epoch = this.epoch;
+    const backup = !!radioEndpoint();
+    const rtc = typeof RTCPeerConnection === 'function' && typeof WebSocket === 'function';
+    this.radioOnly = only || (!rtc && backup);
     this.h.openDialog(
       'online',
       panel(
         isHost ? 'Открываем комнату' : 'Подключаемся',
-        '<div class="netWait"><i></i> Устанавливаем связь…</div>' +
+        '<div class="netWait"><i></i><span id="linkStep">' +
+          (this.radioOnly ? 'Подключаемся через сервер…' : 'Ищем прямое соединение…') +
+          '</span></div>' +
           action('close', 'Отмена', 'close', 'secondary'),
         'short'
       )
     );
+    if (this.radioOnly) {
+      this.timeout = setTimeout(
+        () => {
+          if (epoch === this.epoch && !this.ready) this.fail('relay');
+        },
+        this.common && !isHost ? 20900 : 15400
+      );
+      return this.attachRadio(epoch, true, carry);
+    }
     // The signalling socket can briefly be unavailable while the host and
     // every seated driver still have working peer-to-peer connections.
     const attemptFailed = (reason) => {
       if (epoch !== this.epoch) return;
+      if (!this.ready && backup && reason !== 'unavailable-id' && navigator.onLine !== false)
+        return this.connect(isHost, code, meet, true, carry, true);
       if (
         isHost ||
         this.ready ||
@@ -377,11 +494,15 @@ export class Multiplayer {
         1300 + Math.random() * 550
       );
     };
-    this.timeout = setTimeout(() => attemptFailed('failed'), isHost ? 18000 : retried ? 12000 : 8500);
+    this.timeout = setTimeout(() => attemptFailed('failed'), backup ? 6400 : isHost ? 15000 : 8500);
     try {
       const { Peer } = await import('peerjs');
       if (epoch !== this.epoch) return;
-      const peer = (this.peer = new Peer(isHost ? prefix + code : undefined, { debug: 0 }));
+      // Explicit guest IDs avoid an extra REST lookup which many WebViews block.
+      const peer = (this.peer = new Peer(
+        isHost ? prefix + code : 'pilot-' + roomCode() + roomCode() + roomCode(),
+        { debug: 0 }
+      ));
       this.voice.attach(peer);
       peer.on('error', (error) => {
         if (epoch !== this.epoch) return;
@@ -394,6 +515,7 @@ export class Multiplayer {
           return;
         }
         if (peer.destroyed) {
+          if (isHost && this.radio?.running) return;
           this.fail('network');
           return;
         }
@@ -418,10 +540,15 @@ export class Multiplayer {
         }
         if (this.hostConn) return;
         if (isHost) {
-          this.roster = [this.assign(0)];
-          if (this.meet) this.bay = this.relay.reserve(0, this.roster[0].cfg);
-          this.enter();
+          clearTimeout(this.timeout);
+          // A public plaza already hosted by a relay-only phone wins
+          // over a second visitor claiming a fresh PeerJS ID.
+          if (!this.common || !backup) this.enterHost();
+          if (backup && !this.radio) this.attachRadio(epoch, false, carry);
         } else {
+          this.waitLabel('Подключаемся к ведущему…');
+          clearTimeout(this.timeout);
+          this.timeout = setTimeout(() => attemptFailed('failed'), backup ? 5300 : 8500);
           const conn = (this.hostConn = peer.connect(prefix + code, {
             reliable: true,
             serialization: 'json',
@@ -459,6 +586,8 @@ export class Multiplayer {
     const close = () => {
       if (epoch !== this.epoch || closed) return;
       closed = true;
+      this.awaitingHost?.delete(conn);
+      clearTimeout(hold);
       if (admitted) {
         this.connections.delete(slot);
         this.relay?.drop(slot);
@@ -475,10 +604,18 @@ export class Multiplayer {
     const hold = setTimeout(() => {
       if (!admitted && epoch === this.epoch) conn.close();
     }, 10000);
-    conn.on('data', (msg) => {
+    const receive = (msg) => {
       if (epoch !== this.epoch || closed || typeof msg !== 'object' || !msg) return;
+      conn.lastPacket = performance.now();
       if (!admitted) {
         if (msg.op !== 'hi') return;
+        // Concurrent public visitors can complete a direct handshake while
+        // the host is checking whether a relay-only phone already owns the ice.
+        if (!this.ready) {
+          this.awaitingHost ??= new Map();
+          this.awaitingHost.set(conn, () => receive(msg));
+          return;
+        }
         if (this.meet && this.roster.some((p) => p.voicePeer === conn.peer)) {
           conn.close();
           return;
@@ -577,7 +714,8 @@ export class Multiplayer {
         this.finished.add(slot);
         this.checkLobby();
       }
-    });
+    };
+    conn.on('data', receive);
     conn.on('close', close);
     conn.on('error', close);
   }
@@ -597,15 +735,42 @@ export class Multiplayer {
       }
     } else this.h.openDialog('lobby', this.lobby());
     if (!this.isHost) {
+      this.lastHost = performance.now();
       this.ping();
-      this.interval = setInterval(() => this.ping(), 4500);
     }
+    this.interval = setInterval(() => this.heartbeat(), 4500);
+    if (this.radioOnly) this.h.toast('Связь через сервер · Без микрофона');
   }
   ping() {
     send(this.hostConn, { op: 'ping', stamp: Date.now() });
   }
+  heartbeat() {
+    if (!this.ready) return;
+    const now = performance.now();
+    // On a hard tab close some mobile RTC implementations never dispatch
+    // datachannel.close. Require sustained silence as well as the ICE state.
+    const disconnected = (conn, last) => {
+      const pc = conn?.peerConnection;
+      const state = pc?.connectionState || pc?.iceConnectionState;
+      return now - last > 8300 && ['failed', 'disconnected', 'closed'].includes(state);
+    };
+    if (this.isHost) {
+      if (!document.hidden)
+        for (const conn of this.connections.values())
+          if (!conn.radio && disconnected(conn, conn.lastPacket)) conn.close();
+      return;
+    }
+    if (
+      !this.radioOnly &&
+      !document.hidden &&
+      (disconnected(this.hostConn, this.lastHost) || now - this.lastHost > 17000)
+    )
+      return this.fail('closed');
+    this.ping();
+  }
   fromHost(msg) {
     if (!msg || typeof msg !== 'object') return;
+    this.lastHost = performance.now();
     if (msg.op === 'refuse') {
       this.fail(['meetFull', 'excluded', 'full'].includes(msg.reason) ? msg.reason : 'running');
       return;
@@ -743,8 +908,10 @@ export class Multiplayer {
   receiveState(slot, state, now, tick) {
     const driver = this.drivers.get(slot);
     if (!driver || !validState(state)) return;
-    const stamp = Number.isSafeInteger(tick) ? Math.min(now, Math.max(now - 260, this.runStart + tick)) : now;
-    driver.push(state, stamp);
+    const stamp = Number.isSafeInteger(tick)
+      ? Math.min(now, Math.max(now - (driver.viaServer ? 165 : 260), this.runStart + tick))
+      : now;
+    driver.push(state, stamp, now);
     if (driver.done) this.finals.set(slot, driver.score);
   }
   broadcast(msg, except = -1) {
@@ -878,6 +1045,7 @@ export class Multiplayer {
   addDriver(q) {
     const d = new RemoteDriver(q);
     d.meet = this.meet;
+    d.viaServer = this.radioOnly || viaRadio(q.voicePeer);
     this.drivers.set(q.slot, d);
     this.h.introduce(d.id, q.cfg);
   }
@@ -886,7 +1054,7 @@ export class Multiplayer {
     for (const driver of this.drivers.values()) {
       if (driver.done || this.finished.has(driver.slot)) continue;
       const s = driver.sample(now, true);
-      if (s && !s.stale) r.push(s);
+      if (s && (!s.stale || s.holdVisible)) r.push(s);
     }
     return r;
   }
@@ -1025,6 +1193,7 @@ export class Multiplayer {
   leave() {
     this.voice.close();
     this.meeting.reset();
+    this.awaitingHost = null;
     this.meet = false;
     this.regrouping = false;
     this.bay = undefined;
@@ -1032,6 +1201,7 @@ export class Multiplayer {
     this.wasParked = undefined;
     this.lastBundle = 0;
     this.epoch++;
+    clearTimeout(this.renew);
     clearTimeout(this.timeout);
     clearTimeout(this.retry);
     clearInterval(this.interval);
@@ -1039,6 +1209,9 @@ export class Multiplayer {
     else send(this.hostConn, { op: 'leave' });
     this.peer?.destroy();
     this.peer = null;
+    this.radio?.close();
+    this.radio = null;
+    this.radioOnly = false;
     this.peerID = '';
     this.hostConn = null;
     this.pendingCar = null;

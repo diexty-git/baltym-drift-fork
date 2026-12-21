@@ -65,10 +65,15 @@
   padding: 8px;
   border-radius: 8px;
   background: #061323;
+  color: #fff;
   font-size: 16px;
   -webkit-touch-callout: default;
   user-select: text;
   -webkit-user-select: text;
+}
+.window .copyManually::selection {
+  background: #2d679b;
+  color: #fff;
 }
 .online {
   width: min(436px, 100%);

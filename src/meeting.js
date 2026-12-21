@@ -194,7 +194,7 @@ export class Meeting {
      <div class="meetChoice">${action('meet-chat', 'Чат', 'chat', 'secondary')}
      <button class="secondary skew" data-action="meet-list">${icon('users')}<span id="meetSize">${n.roster.length} / ${PLAZA_SIZE}</span></button></div>
      ${n.voice.markup()}
-     <p class="helpText">Слышно всем на площадке. Микрофоны <b id="micCount">${n.roster.filter((q) => q.talk).length}</b> из ${VOICES}.</p>
+     <p class="helpText">${n.radioOnly ? 'Общайся в чате. Для голоса нужна прямая связь.' : `Голос слышен при прямой связи. Микрофоны <b id="micCount">${n.roster.filter((q) => q.talk).length}</b> из ${VOICES}.`}</p>
      <div class="meetChoice">${action('music', 'Музыка', 'music', 'secondary')}${action('meet-park', 'На стоянку', 'reset', 'secondary')}</div>
      <div class="meetChoice">${n.isHost ? action('meet-signal', 'Сигнал старта', 'flag', 'secondary') : ''}${action('continue-online', 'За руль', 'play')}</div>
      <button class="leaveBtn" data-action="leave">${n.isHost && !n.common ? 'Закрыть встречу' : 'Покинуть встречу'}</button>

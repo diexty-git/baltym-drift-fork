@@ -4,7 +4,7 @@ import { build } from 'vite';
 import { resolve } from 'node:path';
 import { setupVoice } from './voice-check.mjs';
 import { PUBLIC_CODE } from '../src/meetnet.js';
-export async function icePage(b, url, errors, sharedRoom = '') {
+export async function icePage(b, url, errors, sharedRoom = '', http = false) {
   const output = await build({
     configFile: false,
     publicDir: false,
@@ -21,19 +21,33 @@ export async function icePage(b, url, errors, sharedRoom = '') {
     .flatMap((x) => x.output)
     .find((x) => x.type === 'chunk' && x.isEntry).code;
   const thin = await b.newPage();
+  if (http)
+    await thin.addInitScript(() => {
+      window.RTCPeerConnection = undefined;
+    });
+  thin.on('response', (r) => {
+    if (r.url().endsWith('/api/radio') && !r.ok() && r.status() !== 410)
+      console.log('Backup', r.request().postDataJSON()?.op, r.status());
+  });
+  thin.on('requestfailed', (r) => {
+    if (r.url().endsWith('/api/radio'))
+      console.log('Request failed', r.postDataJSON()?.op, r.failure()?.errorText);
+  });
   thin.on('pageerror', (e) => {
     errors.push(e.message);
     console.log('CLIENT', e.message);
   });
   await setupVoice(thin);
-  await thin.route('**/test-ice.html', (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: '<!doctype html><html lang="ru"><body><button>Подключить тест</button></body></html>',
-    })
+  thin.on('console', (m) => {
+    if (m.type() === 'error' && m.text().includes('/api/radio'))
+      console.log('Radio client', m.text().slice(0, 300));
+  });
+  // Use a real response from the build so the browser knows the network
+  // address space. An intercepted initial document has no server address.
+  await thin.goto(new URL('credits.txt', url).href);
+  await thin.setContent(
+    '<!doctype html><html lang="ru"><body><button>Подключить тест</button></body></html>'
   );
-  await thin.goto(new URL('test-ice.html', url).href);
   await thin.locator('button').click();
   if (sharedRoom) {
     assert.ok(['127.0.0.1', 'localhost'].includes(new URL(url).hostname));

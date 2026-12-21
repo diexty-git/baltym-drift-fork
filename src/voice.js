@@ -1,4 +1,5 @@
 import { MeetingCall, audioPacket } from './meet-voice.js';
+import { viaRadio } from './radio.js';
 import { icon, iconButton as btn } from './icons.js';
 
 // Each open mic has one outgoing audio-only connection per seated listener.
@@ -145,6 +146,7 @@ export class RoomVoice {
     this.render();
   }
   dial(id, attempt = 0) {
+    if (viaRadio(id)) return;
     if (this.outgoing.has(id) || !this.stream || !this.member(id) || this.backoff.has(id)) return;
     let call;
     const retry = () => {
@@ -191,8 +193,16 @@ export class RoomVoice {
   }
   async toggle() {
     if (!this.net.ready) return;
+    if (this.net.radioOnly) {
+      this.net.h.toast('Для микрофона открой игру в браузере с прямой связью');
+      return;
+    }
     if (this.stream || this.pending) {
       this.off();
+      return;
+    }
+    if (this.noListeners) {
+      this.net.h.toast('Остальные подключены через сервер и не услышат голос');
       return;
     }
     if (this.net.meet && this.net.voiceBusy()) {
@@ -269,12 +279,21 @@ export class RoomVoice {
       return true;
     }
     if (id !== 'listen') return false;
+    if (this.net.radioOnly) {
+      this.net.h.toast('Голос доступен при прямом соединении');
+      return true;
+    }
     this.listen = this.blocked || !this.listen;
     this.play();
     this.render();
     return true;
   }
+  get noListeners() {
+    const n = this.net;
+    return n.roster.length > 1 && n.roster.every((p) => p.slot === n.slot || viaRadio(p.voicePeer));
+  }
   get label() {
+    if (this.net.radioOnly) return 'Микрофон недоступен через сервер';
     return this.pending
       ? 'Отменить запрос микрофона'
       : this.stream
@@ -284,9 +303,13 @@ export class RoomVoice {
   markup(compact = false) {
     const mic = btn(this.stream ? 'mic' : 'micOff', 'mic', this.label);
     if (compact) return mic;
+    if (this.net.radioOnly)
+      return `<div class="radioBar">${mic}<button data-action="mic" class="radioLabel">${this.caption()}</button></div>`;
     return `<div class="radioBar">${mic}<button data-action="mic" class="radioLabel">${this.caption()}</button>${btn(this.listen ? 'sound' : 'mute', 'listen', 'Голоса игроков')}</div>`;
   }
   caption() {
+    if (this.net.radioOnly) return 'Через сервер · без голоса';
+    if (this.noListeners && !this.pending && !this.stream) return 'У гостей нет голосовой связи';
     return this.pending ? 'Жду разрешения…' : this.stream ? 'Микрофон включён' : 'Микрофон выключен';
   }
   render() {

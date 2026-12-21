@@ -894,12 +894,26 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+function restartLight() {
+  // A failed renderer may already own the WebGL context. The browser
+  // won't grant a 2D context on that canvas. Keep the original invitation.
+  const url = new URL(location.href);
+  if (url.searchParams.get('lite') === '1') return false;
+  url.searchParams.set('lite', '1');
+  window.baltymArrival?.progress('Запускаем с видом сверху…');
+  location.replace(url.href);
+  return true;
+}
 async function boot() {
   const arrival = window.baltymArrival;
   arrival?.progress('Готовим лёд…');
+  const params = new URLSearchParams(location.search);
+  const graphics =
+    params.get('lite') !== '1' && window.WebGL2RenderingContext
+      ? import('./world.js').catch(() => null)
+      : null;
   if (arrival?.ready && !(await arrival.ready))
     return arrival.fail('Не удалось загрузить интерфейс. Попробуй ещё раз или открой ссылку в браузере.');
-  const params = new URLSearchParams(location.search);
   if (params.get('venue') === '1' && !inviteCode()) {
     params.delete('venue');
     const tail = params.toString();
@@ -907,21 +921,15 @@ async function boot() {
       history.replaceState(null, '', location.pathname + (tail ? '?' + tail : '') + '#meet');
     } catch {}
   }
-  const lite = params.get('lite') === '1';
-  if (!lite && window.WebGL2RenderingContext) {
-    let limit;
+  if (graphics) {
     try {
-      const { World } = await Promise.race([
-        import('./world.js'),
-        new Promise((_, reject) => {
-          limit = setTimeout(reject, 7500);
-        }),
-      ]);
-      world = new World(canvas, p.settings.quality, p.settings);
+      const module = await (arrival?.graphics ? arrival.graphics(graphics) : graphics);
+      if (module) world = new module.World(canvas, p.settings.quality, p.settings);
     } catch (error) {
-      if (!canvas.getContext('2d')) throw error;
-    } finally {
-      clearTimeout(limit);
+      if (!canvas.getContext('2d')) {
+        if (restartLight()) return;
+        throw error;
+      }
     }
   }
   if (!world) {
@@ -932,10 +940,16 @@ async function boot() {
     ...['66', 'БАЛТЫМ'].map((str) => document.fonts?.load?.('100px "Russo One"', str)),
     document.fonts?.load?.('650 18px "Golos Text Variable"', 'Первый лёд'),
   ]).catch(() => {});
-  await Promise.all([
-    world.init(),
-    Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1700))]),
-  ]);
+  try {
+    await Promise.all([
+      world.init(),
+      Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1700))]),
+    ]);
+    if (world.renderer?.getContext().isContextLost() && restartLight()) return;
+  } catch (error) {
+    if (!world.lite && restartLight()) return;
+    throw error;
+  }
   stats.flush();
   const code = inviteCode();
   arrival?.progress('Ставим машину на старт…');

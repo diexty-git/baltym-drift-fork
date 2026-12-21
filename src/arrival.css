@@ -115,6 +115,13 @@ body {
 #loading #arrival-open {
   background: #f95017;
 }
+#loading #arrival-lite {
+  background: #1d655f;
+}
+#arrival-link::selection {
+  background: #2d679b;
+  color: #fff;
+}
 #loading #arrival-link {
   font-size: 16px;
   padding: 8px;
