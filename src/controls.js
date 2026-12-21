@@ -1,7 +1,7 @@
 import { clamp } from './math.js';
 import { icon } from './icons.js';
 
-export const driveControlMarkup=()=>`
+export const driveControlMarkup = () => `
   <div id="steer-pad" class="pad">
     <button data-pad="left" aria-label="Влево">${icon('prev')}</button>
     <button data-pad="right" aria-label="Вправо">${icon('next')}</button>
@@ -13,80 +13,133 @@ export const driveControlMarkup=()=>`
     <button class="pedal gas" data-pad="gas" aria-label="Газ"><i></i><span>ГАЗ</span></button>
   </div>
 `;
-const driveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','ShiftLeft','ShiftRight'];
-const choices={KeyR:'recover',Escape:'escape',KeyC:'camera',KeyP:'pause',KeyM:'audio',KeyF:'fullscreen'};
-const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
-function contains(rect,x,y){return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom}
+const driveKeys = [
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowDown',
+  'ArrowRight',
+  'Space',
+  'ShiftLeft',
+  'ShiftRight',
+];
+const choices = {
+  KeyR: 'recover',
+  Escape: 'escape',
+  KeyC: 'camera',
+  KeyP: 'pause',
+  KeyM: 'audio',
+  KeyF: 'fullscreen',
+};
+const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+function contains(rect, x, y) {
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
 
 export class Controls {
-  constructor(el,settings,action,onTouch){
-    this.el=el;this.settings=settings;
-    this.active=false;this.keys=new Set();this.touches=new Map();
-    this.nodes={};this.value={steer:0,gas:0,brake:0,hand:0};
-    this.touchMode=touch;
-    el.innerHTML=driveControlMarkup();
-    this.left=el.querySelector('#steer-pad');
-    for(const node of el.querySelectorAll('[data-pad]'))this.nodes[node.dataset.pad]=node;
+  constructor(el, settings, action, onTouch) {
+    this.el = el;
+    this.settings = settings;
+    this.active = false;
+    this.keys = new Set();
+    this.touches = new Map();
+    this.nodes = {};
+    this.value = { steer: 0, gas: 0, brake: 0, hand: 0 };
+    this.touchMode = touch;
+    el.innerHTML = driveControlMarkup();
+    this.left = el.querySelector('#steer-pad');
+    for (const node of el.querySelectorAll('[data-pad]')) this.nodes[node.dataset.pad] = node;
     this.render();
-    el.addEventListener('contextmenu',e=>e.preventDefault());
-    el.addEventListener('pointerdown',e=>{
-      if(!this.active || e.button!==0)return;
-      const start=e.target.closest('[data-pad]')?.dataset.pad || (this.left.contains(e.target)?'turn':'');
-      if(!start)return;
-      e.preventDefault();onTouch();
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.active || e.button !== 0) return;
+      const start =
+        e.target.closest('[data-pad]')?.dataset.pad || (this.left.contains(e.target) ? 'turn' : '');
+      if (!start) return;
+      e.preventDefault();
+      onTouch();
       el.setPointerCapture(e.pointerId);
-      this.touches.set(e.pointerId,{start,x:e.clientX,y:e.clientY});
+      this.touches.set(e.pointerId, { start, x: e.clientX, y: e.clientY });
       this.read();
     });
-    el.addEventListener('pointermove',e=>{
-      const p=this.touches.get(e.pointerId);if(!p)return;
-      p.x=e.clientX;p.y=e.clientY;this.read();
+    el.addEventListener('pointermove', (e) => {
+      const p = this.touches.get(e.pointerId);
+      if (!p) return;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      this.read();
     });
-    for(const type of ['pointerup','pointercancel','lostpointercapture']){
-      el.addEventListener(type,e=>{if(this.touches.delete(e.pointerId))this.read()});
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      el.addEventListener(type, (e) => {
+        if (this.touches.delete(e.pointerId)) this.read();
+      });
     }
-    window.addEventListener('pointerdown',e=>{
-      if(e.pointerType==='touch'&&!this.touchMode){this.touchMode=true;this.render()}
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && !this.touchMode) {
+        this.touchMode = true;
+        this.render();
+      }
     });
-    window.addEventListener('keydown',e=>{
-      if(e.ctrlKey||e.metaKey||e.altKey)return;
-      if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)&&e.code!=='Escape')return;
-      if(!e.repeat && choices[e.code]){e.preventDefault();action(choices[e.code]);return}
-      if(!this.active||!driveKeys.includes(e.code))return;
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && e.code !== 'Escape') return;
+      if (!e.repeat && choices[e.code]) {
+        e.preventDefault();
+        action(choices[e.code]);
+        return;
+      }
+      if (!this.active || !driveKeys.includes(e.code)) return;
       e.preventDefault();
-      if(e.repeat)return;
-      this.keys.add(e.code);onTouch();this.read();
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      onTouch();
+      this.read();
     });
-    window.addEventListener('keyup',e=>{if(this.keys.delete(e.code))this.read()});
-    window.addEventListener('blur',()=>this.reset());
-    window.addEventListener('orientationchange',()=>this.reset());
+    window.addEventListener('keyup', (e) => {
+      if (this.keys.delete(e.code)) this.read();
+    });
+    window.addEventListener('blur', () => this.reset());
+    window.addEventListener('orientationchange', () => this.reset());
   }
-  render(){
-    document.body.classList.toggle('hasTouch',this.touchMode);
-    this.left.classList.toggle('analog',this.settings.controls==='slider');
+  render() {
+    document.body.classList.toggle('hasTouch', this.touchMode);
+    this.left.classList.toggle('analog', this.settings.controls === 'slider');
   }
-  enable(on){this.active=on;this.reset();this.render()}
-  reset(){this.keys.clear();this.touches.clear();this.read()}
-  read(){
-    const key=(...codes)=>codes.some(k=>this.keys.has(k))?1:0;
-    let steer=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA');
-    let gas=key('ArrowUp','KeyW'),brake=key('ArrowDown','KeyS'),hand=key('Space','ShiftLeft','ShiftRight');
-    for(const {start,x,y} of this.touches.values()){
-      if(['left','right','turn'].includes(start)){
-        const rect=this.left.getBoundingClientRect();
-        const t=clamp((x-rect.left-rect.width*.5)/(.38*rect.width),-1,1);
-        steer=this.settings.controls==='slider'?(Math.abs(t)<.07?0:t):Math.sign(t);
-      }else if(start==='gas'){
-        gas=1;
-        if(contains(this.nodes.hand.getBoundingClientRect(),x,y))hand=1;
-      }else if(start==='brake')brake=1;
-      else hand=1;
+  enable(on) {
+    this.active = on;
+    this.reset();
+    this.render();
+  }
+  reset() {
+    this.keys.clear();
+    this.touches.clear();
+    this.read();
+  }
+  read() {
+    const key = (...codes) => (codes.some((k) => this.keys.has(k)) ? 1 : 0);
+    let steer = key('ArrowRight', 'KeyD') - key('ArrowLeft', 'KeyA');
+    let gas = key('ArrowUp', 'KeyW'),
+      brake = key('ArrowDown', 'KeyS'),
+      hand = key('Space', 'ShiftLeft', 'ShiftRight');
+    for (const { start, x, y } of this.touches.values()) {
+      if (['left', 'right', 'turn'].includes(start)) {
+        const rect = this.left.getBoundingClientRect();
+        const t = clamp((x - rect.left - rect.width * 0.5) / (0.38 * rect.width), -1, 1);
+        steer = this.settings.controls === 'slider' ? (Math.abs(t) < 0.07 ? 0 : t) : Math.sign(t);
+      } else if (start === 'gas') {
+        gas = 1;
+        if (contains(this.nodes.hand.getBoundingClientRect(), x, y)) hand = 1;
+      } else if (start === 'brake') brake = 1;
+      else hand = 1;
     }
-    Object.assign(this.value,{steer,gas,brake,hand});
-    this.left.style.setProperty('--turn',steer);
-    for(const [key,node] of Object.entries(this.nodes)){
-      const pressed=key==='left'?steer<0:key==='right'?steer>0:this.value[key];
-      node.classList.toggle('pressed',!!pressed);
+    Object.assign(this.value, { steer, gas, brake, hand });
+    this.left.style.setProperty('--turn', steer);
+    for (const [key, node] of Object.entries(this.nodes)) {
+      const pressed = key === 'left' ? steer < 0 : key === 'right' ? steer > 0 : this.value[key];
+      node.classList.toggle('pressed', !!pressed);
     }
   }
 }

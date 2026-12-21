@@ -1,6 +1,6 @@
-import { defineConfig } from "vite";
+import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: "./",
-  build: { target: "es2020", chunkSizeWarningLimit: 840 },
+  base: './',
+  build: { target: 'es2020', chunkSizeWarningLimit: 840 },
 });

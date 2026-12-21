@@ -1,28 +1,30 @@
 import { icon, iconButton as btn, credits, stars } from './icons.js';
-import { mapSVG,distance } from './map.js';
-import { number,formatTime } from './math.js';
+import { mapSVG, distance } from './map.js';
+import { number, formatTime } from './math.js';
 import { current, stylePrice } from './profile.js';
-import { CARS,PARTS,STYLES,PAINT,vehicleSpec } from './specs.js';
+import { CARS, PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
 import { TRACKS } from './tracks.js';
 import { WEATHER } from './sky.js';
 
-const action=(id,text,ic='go',cls='primary')=>`<button class="${cls} skew" data-action="${id}"><span>${text}</span>${ic?icon(ic):''}</button>`;
-const sound=(p)=>btn(p.settings.sound?'sound':'mute','audio',p.settings.sound?'Выключить звук':'Включить звук');
-const full=()=>btn(document.fullscreenElement?'shrink':'fullscreen','fullscreen','На весь экран');
-const vehicleSelector=(p)=>{
-  const c=vehicleSpec(current(p));
-  return `<div class="modelPicker">${btn('prev','prev-car','Предыдущая машина')}
+const action = (id, text, ic = 'go', cls = 'primary') =>
+  `<button class="${cls} skew" data-action="${id}"><span>${text}</span>${ic ? icon(ic) : ''}</button>`;
+const sound = (p) =>
+  btn(p.settings.sound ? 'sound' : 'mute', 'audio', p.settings.sound ? 'Выключить звук' : 'Включить звук');
+const full = () => btn(document.fullscreenElement ? 'shrink' : 'fullscreen', 'fullscreen', 'На весь экран');
+const vehicleSelector = (p) => {
+  const c = vehicleSpec(current(p));
+  return `<div class="modelPicker">${btn('prev', 'prev-car', 'Предыдущая машина')}
     <button class="modelName" data-action="garage" aria-label="Открыть гараж">
       <strong>ВАЗ-${c.id}</strong><span>${c.motor} л <i></i> ${c.hp} л.с. <i></i> RWD</span>
-    </button>${btn('next','next-car','Следующая машина')}
+    </button>${btn('next', 'next-car', 'Следующая машина')}
   </div>`;
 };
-export function home(p){
-  const t=TRACKS[p.track];
+export function home(p) {
+  const t = TRACKS[p.track];
   return `<section class="home safe">
     <header class="mainTop">
       <button class="profile" data-action="profile">${icon('player')}<span>${p.name}</span>${icon('edit')}</button>
-      <div class="tools">${credits(p.credits)}${sound(p)}${btn('settings','settings','Настройки')}${full()}</div>
+      <div class="tools">${credits(p.credits)}${sound(p)}${btn('settings', 'settings', 'Настройки')}${full()}</div>
     </header>
     <div class="menuLeft">
       <div class="brand">
@@ -31,9 +33,9 @@ export function home(p){
       </div>
       <div class="homeButtons">
         <button class="selectRoute skew" data-action="tracks" aria-label="Выбрать трассу и режим">
-          ${mapSVG(t,128,100)}<span><b>${t.name}</b><small>${p.mode==='pair'?'В паре':'Соло'} · ${distance(t)}</small></span>${icon('next')}
+          ${mapSVG(t, 128, 100)}<span><b>${t.name}</b><small>${p.mode === 'pair' ? (p.lead ? 'Ведущий' : 'В паре') : 'Соло'} · ${distance(t)}</small></span>${icon('next')}
         </button>
-        ${action('start','На старт')}
+        ${action('start', 'На старт')}
         <div class="actions">
           <button class="secondary skew" data-action="garage">${icon('garage')}<span>Гараж</span></button>
           <button class="secondary skew" data-action="online">${icon('users')}<span>Онлайн</span></button>
@@ -44,83 +46,99 @@ export function home(p){
     <button data-action="how" class="how">${icon('help')}<span>Как играть</span></button>
   </section>`;
 }
-const panel=(title,content,cls='',close='close')=>`
+const panel = (title, content, cls = '', close = 'close') => `
   <div class="shade" data-backdrop="${close}"><section class="window ${cls}" role="dialog" aria-label="${title}" aria-modal="true">
-    <header><h2>${title}</h2>${close?btn('close',close,'Закрыть'):''}</header>${content}
+    <header><h2>${title}</h2>${close ? btn('close', close, 'Закрыть') : ''}</header>${content}
   </section></div>`;
-const tabs=(id,labels,sel)=>`<div class="tabs">${labels.map((s,i)=>`<button data-action="${id}" data-value="${i}" class="${i===sel?'active':''}" aria-pressed="${i===sel}">${s}</button>`).join('')}</div>`;
+const tabs = (id, labels, sel) =>
+  `<div class="tabs">${labels.map((s, i) => `<button data-action="${id}" data-value="${i}" class="${i === sel ? 'active' : ''}" aria-pressed="${i === sel}">${s}</button>`).join('')}</div>`;
 
-export function routes(p,network=false) {
-  return panel('Трассы',`
-    ${network?'':tabs('mode',[icon('player')+' Соло',icon('users')+' В паре'],p.mode==='pair'?1:0)}
-    <p class="helpText">${network?'Выбери трассу для комнаты.':p.mode==='pair'?'Следуй за напарником. За близкий синхронный занос очки удваиваются.':'Держи угол, проходи жёлтые зоны у края и собери три звезды.'}</p>
-    <div class="routeList">${TRACKS.map(t=>{
-      const rec=p.records[t.id];
-      return `<button data-action="route" class="routeItem ${p.track===t.id?'chosen':''}" data-value="${t.id}">${mapSVG(t)}
+export function routes(p, network = false) {
+  const chosen = TRACKS[p.track];
+  return panel(
+    'Трассы',
+    `
+    ${network ? '' : tabs('mode', [icon('player') + ' Соло', icon('users') + ' В паре'], p.mode === 'pair' ? 1 : 0)}
+    ${!network && p.mode === 'pair' ? '<div class="pairRoles">' + tabs('role', ['Я догоняю', 'Я веду'], p.lead ? 1 : 0) + '<span>Синхронный занос до ×2</span></div>' : '<p class="helpText">' + (network ? 'Выбери трассу для комнаты.' : chosen.tip) + '</p>'}
+    <div class="routeList">${TRACKS.map((t) => {
+      const rec = p.records[t.id];
+      return `<button data-action="route" class="routeItem ${p.track === t.id ? 'chosen' : ''}" data-value="${t.id}">${mapSVG(t)}
         <span class="routeInfo"><b>${t.name}</b><small>${distance(t)} · ${t.grade} · ${WEATHER[t.theme].name}</small></span>
-        <span class="best">${stars(rec?.stars||0)}<small>${rec?number(rec.score)+' очк.':'—'}</small></span>
-        ${icon(p.track===t.id?'tick':'next')}
-      </button>`
+        <span class="best">${stars(rec?.stars || 0)}<small>${rec ? number(rec.score) + ' очк.' : '—'}</small></span>
+        ${icon(p.track === t.id ? 'tick' : 'next')}
+      </button>`;
     }).join('')}</div>
+    <div class="goals" aria-label="Цели по очкам">${chosen.goals.map((goal, i) => '<span>' + stars(i + 1) + number(goal) + '</span>').join('')}</div>
     <div class="inlineEnd">
-      <span class="routeRecord">${icon('timer')} ${p.records[p.track]?formatTime(p.records[p.track].time):'Рекорд —'} </span>
-      ${network?action('online','В комнату'):action('start','На старт')}
+      <span class="routeRecord">${icon('timer')} ${p.records[p.track] ? formatTime(p.records[p.track].time) : 'Рекорд —'} </span>
+      ${network ? action('online', 'В комнату') : action('start', 'На старт')}
     </div>
-  `,'tracks');
+  `,
+    'tracks'
+  );
 }
-const stage=(n)=>'<span class="stage">'+[1,2,3].map(i=>'<i class="'+(n>=i?'full':'')+'"></i>').join('')+'</span>';
-const partValue=(p,index,c)=>p.key==='engine'?(CARS[c.model].hp+p.levels[index])+p.unit:p.levels[index]+(p.unit||'');
+const stage = (n) =>
+  '<span class="stage">' +
+  [1, 2, 3].map((i) => '<i class="' + (n >= i ? 'full' : '') + '"></i>').join('') +
+  '</span>';
+const partValue = (p, index, c) =>
+  p.key === 'engine' ? CARS[c.model].hp + p.levels[index] + p.unit : p.levels[index] + (p.unit || '');
 function mechanical(p) {
-  const cfg=current(p);
-  return PARTS.map(part=>{
-    const lv=cfg[part.key],cost=part.costs[lv];
+  const cfg = current(p);
+  return PARTS.map((part) => {
+    const lv = cfg[part.key],
+      cost = part.costs[lv];
     return `<div class="part">
       ${icon(part.icon)}
       <div class="desc"><b>${part.title} ${stage(lv)}</b>
-        <span>${partValue(part,lv,cfg)}${lv<3?' → '+partValue(part,lv+1,cfg):''}</span>
+        <span>${partValue(part, lv, cfg)}${lv < 3 ? ' → ' + partValue(part, lv + 1, cfg) : ''}</span>
         <small>${part.desc}</small></div>
-      <button data-action="upgrade" data-value="${part.key}" class="purchase ${cost>p.credits?'need':''}" ${lv===3?'disabled':''}>
-        ${cost===undefined?'МАКС.':credits(cost)}
+      <button data-action="upgrade" data-value="${part.key}" class="purchase ${cost > p.credits ? 'need' : ''}" ${lv === 3 ? 'disabled' : ''}>
+        ${cost === undefined ? 'МАКС.' : credits(cost)}
       </button></div>`;
   }).join('');
 }
-function visuals(p,preview) {
-  const cfg=current(p);
+function visuals(p, preview) {
+  const cfg = current(p);
   return `<div class="paints">
     <div class="paintLabel"><b>Кузов</b><span>${PAINT[cfg.paint][0]}</span>
       <label>№ <input id="number" type="text" inputmode="numeric" maxlength="2" value="${cfg.number}" aria-label="Номер машины"></label>
     </div>
-    <div class="swatches">${PAINT.map(([label,color],i)=>`<button data-action="paint" data-value="${i}" aria-label="${label}" aria-pressed="${cfg.paint===i}" style="--paint:#${color.toString(16).padStart(6,'0')}">${cfg.paint===i?icon('tick'):''}</button>`).join('')}</div>
+    <div class="swatches">${PAINT.map(([label, color], i) => `<button data-action="paint" data-value="${i}" aria-label="${label}" aria-pressed="${cfg.paint === i}" style="--paint:#${color.toString(16).padStart(6, '0')}">${cfg.paint === i ? icon('tick') : ''}</button>`).join('')}</div>
   </div>
-  ${STYLES.map(part=>{
-    const key=part.key,v=preview?.key===key?preview.value:cfg[key],price=stylePrice(p,key,v);
+  ${STYLES.map((part) => {
+    const key = part.key,
+      v = preview?.key === key ? preview.value : cfg[key],
+      price = stylePrice(p, key, v);
     return `<div class="styleLine">
        <b>${part.title}</b>
-       ${price?`<button data-action="apply-style" class="purchase">${credits(price)}</button>`:''}
+       ${price ? `<button data-action="apply-style" class="purchase">${credits(price)}</button>` : ''}
        <div class="selectPart">
         <button data-action="style-previous" data-value="${key}" aria-label="${part.title} назад">${icon('prev')}</button>
         <span>${part.levels[v]}</span>
         <button data-action="style-next" data-value="${key}" aria-label="${part.title} дальше">${icon('next')}</button>
        </div></div>`;
-   }).join('')}`;
+  }).join('')}`;
 }
-export function garage(p,style,preview) {
-  const c=vehicleSpec(current(p));
+export function garage(p, style, preview) {
+  const c = vehicleSpec(current(p));
   return `<section class="garage safe">
     <div class="garageTop"><button data-action="home" class="backBtn">${icon('back')} Меню</button>${credits(p.credits)}</div>
     <div class="garageCar">${vehicleSelector(p)}<span class="subtle">${icon('orbit')} Потяни, чтобы осмотреть</span></div>
     <div class="garagePanel">
       <div class="garageHeader"><h2>Гараж</h2><span>${c.mass} кг · ${c.lock}°</span></div>
-      ${tabs('category',['Улучшения','Внешний вид'],style?1:0)}
-      <div class="garageParts">${style?visuals(p,preview):mechanical(p)}</div>
-      <p class="garageFoot">${preview?'Примерка. Нажми на цену для покупки.':style?'Бесплатные детали ставятся сразу.':'Нажми на цену, чтобы установить деталь.'}</p>
-      ${action('start','На старт')}
+      ${tabs('category', ['Улучшения', 'Внешний вид'], style ? 1 : 0)}
+      <div class="garageParts">${style ? visuals(p, preview) : mechanical(p)}</div>
+      <p class="garageFoot">${preview ? 'Примерка. Нажми на цену для покупки.' : style ? 'Бесплатные детали ставятся сразу.' : 'Нажми на цену, чтобы установить деталь.'}</p>
+      ${action('start', 'На старт')}
     </div>
   </section>`;
 }
 
-export function help(){
-  return panel('Как играть',`
+export function help() {
+  return panel(
+    'Как играть',
+    `
   <div class="manual">
     <div>${icon('steer')}<p><b>Руль и педали</b>Разгонись до 40–55 км/ч. На входе зажми поворот и газ. Слишком широко? Сбрось газ до поворота и притормози.</p></div>
     <div>${icon('hand')}<p><b>Ручник и перекладка</b>Коротко дёрни ручник. Можно сдвинуть палец с газа на ручник и обратно. Контрруление по умолчанию помогает поймать занос.</p></div>
@@ -129,52 +147,72 @@ export function help(){
     <div>${icon('reset')}<p><b>Если застрял</b>Удерживай тормоз до включения заднего хода или нажми возврат. Возврат прибавляет 2 секунды.</p></div>
   </div>
   <p class="keysText">WASD или стрелки · Пробел — ручник · C — камера · R — возврат · Esc — пауза · F — полный экран</p>
-  ${action('close','Понятно','tick')}`,'help');
+  ${action('close', 'Понятно', 'tick')}`,
+    'help'
+  );
 }
-export function profile(p){
-  return panel('Пилот',`<form id="pilotForm" class="pilotForm">
+export function profile(p) {
+  return panel(
+    'Пилот',
+    `<form id="pilotForm" class="pilotForm">
     <label>Твой ник<input aria-label="Твой ник" id="nickname" type="text" maxlength="14" autocomplete="off" value="${p.name}"></label>
     <div class="line"><span>Кругов пройдено</span><b>${p.laps}</b></div>
     <p class="helpText">Прогресс хранится на этом устройстве. В сетевой комнате друзья увидят твой ник, машину и результат.</p>
     <button class="primary skew" type="submit"><span>Сохранить</span>${icon('tick')}</button>
-  </form>`,'short');
+  </form>`,
+    'short'
+  );
 }
-export function settings(p){
-  const s=p.settings;
-  return panel('Настройки',`
+export function settings(p) {
+  const s = p.settings;
+  return panel(
+    'Настройки',
+    `
     <div class="options">
-      <div><label>Управление</label>${tabs('steering',['Кнопки','Ползунок'],s.controls==='keys'?0:1)}</div>
-      <div><label>Контрруление</label>${tabs('assist',['Сам','Спорт','Помощь'],s.assist)}</div>
-      <p class="helpText">${['Руль полностью в твоих руках. Начни с коротких нажатий.','Помощник страхует на больших углах.','Держи поворот и газ, помощник подхватит занос.'][s.assist]}</p>
-      <div><label>Графика</label>${tabs('quality',['Авто','Низкая','Средняя','Высокая'],['auto','low','medium','high'].indexOf(s.quality))}</div>
+      <div><label>Управление</label>${tabs('steering', ['Кнопки', 'Ползунок'], s.controls === 'keys' ? 0 : 1)}</div>
+      <div><label>Контрруление</label>${tabs('assist', ['Сам', 'Спорт', 'Помощь'], s.assist)}</div>
+      <p class="helpText">${['Руль полностью в твоих руках. Начни с коротких нажатий.', 'Помощник страхует на больших углах.', 'Держи поворот и газ, помощник подхватит занос.'][s.assist]}</p>
+      <div><label>Графика</label>${tabs('quality', ['Авто', 'Низкая', 'Средняя', 'Высокая'], ['auto', 'low', 'medium', 'high'].indexOf(s.quality))}</div>
       <div class="line"><label for="volume">Громкость</label><input id="volume" type="range" min="0" max="100" value="${s.volume}">${sound(p)}</div>
-      ${navigator.vibrate?`<div class="line"><span>Вибрация</span><button data-action="vibration" class="textButton">${s.vibration?'Вкл.':'Выкл.'}</button></div>`:''}
+      ${navigator.vibrate ? `<div class="line"><span>Вибрация</span><button data-action="vibration" class="textButton">${s.vibration ? 'Вкл.' : 'Выкл.'}</button></div>` : ''}
     </div>
-    ${action('close','Готово','tick')}`,'settings');
+    ${action('close', 'Готово', 'tick')}`,
+    'settings'
+  );
 }
-export function paused(run){
-  return panel('Пауза',`<p class="helpText">${run.track.name} · ${formatTime(run.time)} · ${number(run.total)} очк.</p>
+export function paused(run) {
+  return panel(
+    'Пауза',
+    `<p class="helpText">${run.track.name} · ${formatTime(run.time)} · ${number(run.total)} очк.</p>
     <div class="buttonStack">
-    ${action('resume','Продолжить','play')}
-    ${action('restart','Заново','reset','secondary')}
-    ${action('settings','Настройки','settings','secondary')}
-    ${action('home','В меню','home','secondary')}</div>`,'short','resume');
+    ${action('resume', 'Продолжить', 'play')}
+    ${action('restart', 'Заново', 'reset', 'secondary')}
+    ${action('settings', 'Настройки', 'settings', 'secondary')}
+    ${action('home', 'В меню', 'home', 'secondary')}</div>`,
+    'short',
+    'resume'
+  );
 }
 
-export function results(run,p,gain,online=false){
-  return panel(run.newBest?'Новый рекорд':'Финиш',`
+export function results(run, p, gain, online = false) {
+  return panel(
+    run.newBest ? 'Новый рекорд' : 'Финиш',
+    `
     <div class="finishScore">${stars(run.stars)}
     <h3>${number(run.total)} <small>очк.</small></h3>
     <p>${run.track.name} · ${formatTime(run.time)}</p></div>
     <div class="stats">
       <div><small>Макс. угол</small><b>${Math.round(run.maxAngle)}°</b></div>
       <div><small>В заносе</small><b>${run.driftTime.toFixed(1)} с</b></div>
-      <div><small>${run.mode==='solo'?'Клиппинг':'В паре'}</small><b>${run.mode==='solo'?run.clips.size+' / '+run.track.clips.length:run.pairTime.toFixed(1)+' с'}</b></div>
+      <div><small>${run.mode === 'solo' ? 'Клиппинг' : 'В паре'}</small><b>${run.mode === 'solo' ? run.clips.size + ' / ' + run.track.clips.length : run.pairTime.toFixed(1) + ' с'}</b></div>
     </div>
-    ${run.stars<3?'<p class="helpText">До следующей звезды ещё '+number(run.track.goals[run.stars]-run.total)+' очк.</p>':''}
+    ${run.stars < 3 ? '<p class="helpText">До следующей звезды ещё ' + number(run.track.goals[run.stars] - run.total) + ' очк.</p>' : ''}
     <div class="line"><span>Награда</span><b>+ ${credits(gain)}</b></div>
-    <div class="buttonStack">${online?action('lobby','В комнату','users'):action('restart','Ещё круг','reset')}
-    <div class="actions">${online?'':action('garage','Гараж','garage','secondary')}${action('home','В меню','home','secondary')}</div>
-    </div>`,'result',online?'lobby':'home');
+    <div class="buttonStack">${online ? action('lobby', 'В комнату', 'users') : action('restart', 'Ещё круг', 'reset')}
+    <div class="actions">${online ? '' : action('garage', 'Гараж', 'garage', 'secondary')}${action('home', 'В меню', 'home', 'secondary')}</div>
+    </div>`,
+    'result',
+    online ? 'lobby' : 'home'
+  );
 }
-export {panel,action,tabs};
+export { panel, action, tabs };

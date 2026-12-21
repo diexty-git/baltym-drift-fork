@@ -1,168 +1,250 @@
 import { clamp, DEG, damp, mix, move, smooth, wrap } from './math.js';
 import { vehicleSpec } from './specs.js';
 
-export const STEP=1/120, WB=2.424, TRACK=1.44;
-const g=9.81, wheelRadius=.298;
-const ratios=[3.67,2.1,1.36,1,.82].map(v=>v*4.1);
-const sign=Math.sign, abs=Math.abs, sqrt=Math.sqrt;
+export const STEP = 1 / 120,
+  WB = 2.424,
+  TRACK = 1.44;
+const g = 9.81,
+  wheelRadius = 0.298;
+const ratios = [3.67, 2.1, 1.36, 1, 0.82].map((v) => v * 4.1);
+const sign = Math.sign,
+  abs = Math.abs,
+  sqrt = Math.sqrt;
 
 // Normalised brush response. Peak grip falls gently as the studs start to plough.
 function tire(s) {
-  return s/sqrt(1+s*s) * (.875+.125/(1+.155*s*s));
+  return (s / sqrt(1 + s * s)) * (0.875 + 0.125 / (1 + 0.155 * s * s));
 }
 
 // SI units. Local forward is -Z, right is +X. Positive yaw steers right.
 // No acceleration is applied by the steering aid. It only turns the front rack.
 export class Car {
-  constructor(config={}) {
-    this.spec=vehicleSpec(config);
-    this.a=WB*(1-this.spec.front);
-    this.b=WB-this.a;
-    this.reset({x:0,z:0,yaw:0});
+  constructor(config = {}) {
+    this.spec = vehicleSpec(config);
+    this.a = WB * (1 - this.spec.front);
+    this.b = WB - this.a;
+    this.reset({ x: 0, z: 0, yaw: 0 });
   }
-  reset(p,speed=0) {
-    Object.assign(this,{x:p.x,z:p.z,yaw:p.yaw,r:0,steer:0,turn:0,
-      vx:Math.sin(p.yaw)*speed,vz:-Math.cos(p.yaw)*speed,
-      u:speed,v:0,speed,beta:0,ax:0,ay:0,
-      wheel:speed,throttle:0,brake:0,hand:0,slip:0,spin:0,gear:1,rpm:950,shift:0,
-      roll:0,pitch:0,rollV:0,pitchV:0,off:0,impact:0,reverseDelay:0,
-      frontSpin:0,rearSpin:0,steerL:0,steerR:0});
+  reset(p, speed = 0) {
+    Object.assign(this, {
+      x: p.x,
+      z: p.z,
+      yaw: p.yaw,
+      r: 0,
+      steer: 0,
+      turn: 0,
+      vx: Math.sin(p.yaw) * speed,
+      vz: -Math.cos(p.yaw) * speed,
+      u: speed,
+      v: 0,
+      speed,
+      beta: 0,
+      ax: 0,
+      ay: 0,
+      wheel: speed,
+      throttle: 0,
+      brake: 0,
+      hand: 0,
+      slip: 0,
+      spin: 0,
+      gear: 1,
+      rpm: 950,
+      shift: 0,
+      roll: 0,
+      pitch: 0,
+      rollV: 0,
+      pitchV: 0,
+      off: 0,
+      impact: 0,
+      reverseDelay: 0,
+      frontSpin: 0,
+      rearSpin: 0,
+      steerL: 0,
+      steerR: 0,
+    });
   }
   // steer in [-1,1], gas/brake/hand in [0,1]. Assist 0 = manual, 1 = sport, 2 = drift.
-  step(input,dt=STEP,assist=2,snow=0) {
-    const c=this.spec, mass=c.mass, co=Math.cos(this.yaw), si=Math.sin(this.yaw);
-    let u=this.vx*si-this.vz*co, v=this.vx*co+this.vz*si;
-    const speed=Math.hypot(u,v), r=this.r, beta=Math.atan2(-v,Math.max(.5,abs(u)));
-    const turn=clamp(input.steer||0,-1,1), pedal=clamp(input.gas||0), stop=clamp(input.brake||0);
-    this.hand=move(this.hand,clamp(input.hand||0),dt*10);
-    this.turn=damp(this.turn,turn,abs(turn)>abs(this.turn)?6.3:8,dt);
-    this.off=smooth(.03,2.25,snow);
-    this.impact=move(this.impact,0,dt*2.5);
-    const hand=this.hand, off=this.off;
+  step(input, dt = STEP, assist = 2, snow = 0) {
+    const c = this.spec,
+      mass = c.mass,
+      co = Math.cos(this.yaw),
+      si = Math.sin(this.yaw);
+    let u = this.vx * si - this.vz * co,
+      v = this.vx * co + this.vz * si;
+    const speed = Math.hypot(u, v),
+      r = this.r,
+      beta = Math.atan2(-v, Math.max(0.5, abs(u)));
+    const turn = clamp(input.steer || 0, -1, 1),
+      pedal = clamp(input.gas || 0),
+      stop = clamp(input.brake || 0);
+    this.hand = move(this.hand, clamp(input.hand || 0), dt * 10);
+    this.turn = damp(this.turn, turn, abs(turn) > abs(this.turn) ? 6.3 : 8, dt);
+    this.off = smooth(0.03, 2.25, snow);
+    this.impact = move(this.impact, 0, dt * 2.5);
+    const hand = this.hand,
+      off = this.off;
     // Hold brake at walking speed to select reverse. A pedal change brakes first.
-    if(stop>.05 && pedal<.05 && speed<1.15) this.reverseDelay+=dt;
-    else if(!stop || pedal) this.reverseDelay=0;
-    if(this.reverseDelay>.24 && speed<1.15) this.gear=-1;
-    if(this.gear<0 && pedal>.01 && u>-.55) this.gear=1;
-    const rev=this.gear<0;
-    this.brake=move(this.brake,rev?pedal:stop,dt*7.8);
-    this.throttle=damp(this.throttle,rev?stop:pedal,10+c.hp/55,dt);
-    const t=this.throttle, brake=this.brake;
-    const steerInput=this.turn, control=assist>0 && !rev;
-    const mu=c.mu*mix(1,.68,off);
-    const weight=mass*g;
-    const frontShare=clamp(c.front-this.ax*c.height/(g*WB),.32,.72);
-    const cross=clamp(this.ay*c.height/(g*TRACK),-.28,.28);
-    const frontN=weight*frontShare, rearN=weight-frontN;
-    let fx=0,fy=0,moment=0,rearLat=0;
-    let wheelForce=0;
+    if (stop > 0.05 && pedal < 0.05 && speed < 1.15) this.reverseDelay += dt;
+    else if (!stop || pedal) this.reverseDelay = 0;
+    if (this.reverseDelay > 0.24 && speed < 1.15) this.gear = -1;
+    if (this.gear < 0 && pedal > 0.01 && u > -0.55) this.gear = 1;
+    const rev = this.gear < 0;
+    this.brake = move(this.brake, rev ? pedal : stop, dt * 7.8);
+    this.throttle = damp(this.throttle, rev ? stop : pedal, 10 + c.hp / 55, dt);
+    const t = this.throttle,
+      brake = this.brake;
+    const steerInput = this.turn,
+      control = assist > 0 && !rev;
+    const mu = c.mu * mix(1, 0.68, off);
+    const weight = mass * g;
+    const frontShare = clamp(c.front - (this.ax * c.height) / (g * WB), 0.32, 0.72);
+    const cross = clamp((this.ay * c.height) / (g * TRACK), -0.28, 0.28);
+    const frontN = weight * frontShare,
+      rearN = weight - frontN;
+    let fx = 0,
+      fy = 0,
+      moment = 0,
+      rearLat = 0;
+    let wheelForce = 0;
     // Both rear tyres share one angular velocity (welded differential).
-    const rv=v-this.b*r;
-    for(let side=-1;side<2;side+=2) {
-      const arm=side*TRACK*.5, ru=u-arm*r;
-      const normal=rearN*(.5-side*cross);
-      const scale=9.8/Math.max(4,abs(ru));
-      const sx=(this.wheel-ru)*scale,sy=-rv*scale;
-      const slip=sqrt(sx*sx+sy*sy)+1e-7;
-      const f=normal*mu*tire(slip)/slip;
-      const x=f*sx,y=f*sy;
-      fx+=x;fy+=y;rearLat+=y;
-      moment-=this.b*y+arm*x;
-      wheelForce+=x;
+    const rv = v - this.b * r;
+    for (let side = -1; side < 2; side += 2) {
+      const arm = side * TRACK * 0.5,
+        ru = u - arm * r;
+      const normal = rearN * (0.5 - side * cross);
+      const scale = 9.8 / Math.max(4, abs(ru));
+      const sx = (this.wheel - ru) * scale,
+        sy = -rv * scale;
+      const slip = sqrt(sx * sx + sy * sy) + 1e-7;
+      const f = (normal * mu * tire(slip)) / slip;
+      const x = f * sx,
+        y = f * sy;
+      fx += x;
+      fy += y;
+      rearLat += y;
+      moment -= this.b * y + arm * x;
+      wheelForce += x;
     }
-    const driveSpeed=abs(this.wheel), shift=this.shift=Math.max(0,this.shift-dt);
-    const rpmAt=gear=>driveSpeed*ratios[gear-1]*60/(wheelRadius*2*Math.PI);
-    if(!rev && !shift && hand<.2) {
-      if(this.gear<5 && rpmAt(this.gear)>6940 && driveSpeed<Math.max(14,speed*1.55)) {
-        this.gear++;this.shift=.13;
-      } else if(this.gear>1 && rpmAt(this.gear)<2760 && rpmAt(this.gear-1)<6520) {
-        this.gear--;this.shift=.09;
+    const driveSpeed = abs(this.wheel),
+      shift = (this.shift = Math.max(0, this.shift - dt));
+    const rpmAt = (gear) => (driveSpeed * ratios[gear - 1] * 60) / (wheelRadius * 2 * Math.PI);
+    if (!rev && !shift && hand < 0.2) {
+      if (this.gear < 5 && rpmAt(this.gear) > 6940 && driveSpeed < Math.max(14, speed * 1.55)) {
+        this.gear++;
+        this.shift = 0.13;
+      } else if (this.gear > 1 && rpmAt(this.gear) < 2760 && rpmAt(this.gear - 1) < 6520) {
+        this.gear--;
+        this.shift = 0.09;
       }
     }
-    const rpm=rpmAt(rev?1:this.gear);
-    this.rpm=damp(this.rpm,clamp(Math.max(940+1550*t,rpm,hand*t*5200),900,7440),15,dt);
-    const torque=c.hp*1.245*(1-.28*((this.rpm-4400)/3800)**2);
-    let drive=t*torque*ratios[rev?0:this.gear-1]*.9/wheelRadius*(this.shift?.18:1);
+    const rpm = rpmAt(rev ? 1 : this.gear);
+    this.rpm = damp(this.rpm, clamp(Math.max(940 + 1550 * t, rpm, hand * t * 5200), 900, 7440), 15, dt);
+    const torque = c.hp * 1.245 * (1 - 0.28 * ((this.rpm - 4400) / 3800) ** 2);
+    let drive =
+      ((t * torque * ratios[rev ? 0 : this.gear - 1] * 0.9) / wheelRadius) * (this.shift ? 0.18 : 1);
     // A progressive throttle map keeps a phone's digital pedal usable on ice.
     // Torque is cut above the target wheel speed, never added above engine output.
-    const slipAim=(.13+(.045+.04*t)*abs(steerInput))*Math.max(6,speed)+
-      abs(rv)*(.58+.27*abs(steerInput))+.45;
-    const spinLimit=Math.max(0,rev?-u:u)+slipAim*(control?(assist===2?1:1.12):1.45);
-    drive*=1-smooth(spinLimit*.93,spinLimit+.5,driveSpeed);
-    drive*=1-smooth(6950,7530,rpm);
-    if(rev)drive*=-.69*(1-smooth(6,10,-u));
-    const dragTorque=(1-t)*mix(110,270,driveSpeed/38);
-    const inertiaEq=44;
-    this.wheel+=dt*(drive*(1-hand)-wheelForce)/inertiaEq;
-    this.wheel=move(this.wheel,0,(dragTorque+brake*rearN*.73+hand*8500)*dt/inertiaEq);
-    this.slip=abs(this.wheel-u);
-    this.spin=clamp(this.slip/Math.max(speed,5));
+    const slipAim =
+      (0.13 + (0.045 + 0.04 * t) * abs(steerInput)) * Math.max(6, speed) +
+      abs(rv) * (0.58 + 0.27 * abs(steerInput)) +
+      0.45;
+    const spinLimit = Math.max(0, rev ? -u : u) + slipAim * (control ? (assist === 2 ? 1 : 1.12) : 1.45);
+    drive *= 1 - smooth(spinLimit * 0.93, spinLimit + 0.5, driveSpeed);
+    drive *= 1 - smooth(6950, 7530, rpm);
+    if (rev) drive *= -0.69 * (1 - smooth(6, 10, -u));
+    const dragTorque = (1 - t) * mix(110, 270, driveSpeed / 38);
+    const inertiaEq = 44;
+    this.wheel += (dt * (drive * (1 - hand) - wheelForce)) / inertiaEq;
+    this.wheel = move(this.wheel, 0, ((dragTorque + brake * rearN * 0.73 + hand * 8500) * dt) / inertiaEq);
+    this.slip = abs(this.wheel - u);
+    this.spin = clamp(this.slip / Math.max(speed, 5));
     // Driver assistance: predict the required front slip angle from rear forces,
     // requested attitude and yaw error. A limited rack can still run out of lock.
-    const fv=v+this.a*r, frontSpeed=Math.max(3.8,abs(u)), lock=c.lock*DEG;
-    let target=steerInput*lock/(1+speed*(assist===0?.055:.115));
-    if(control && u>1.5){
-      const response=smooth(2,8,speed);
-      const desiredSlip=steerInput*(6+t*(c.lock-10)+hand*20+4*brake)*DEG*response;
-      const cornerRate=mu*g/(Math.max(speed,5))*(.92-.16*t);
-      const yawRef=steerInput*cornerRate+(desiredSlip-beta)*(assist===2?2.3:1.66);
-      const momentAim=(yawRef-r)*c.inertia*(6.1+.34*c.trim);
-      const requested=clamp((momentAim-moment)/(this.a*frontN*mu),-.91,.91);
-      const slipAngle=requested/Math.sqrt(1-requested*requested)*.105;
-      const aid=Math.atan2(fv,frontSpeed)+slipAngle;
-      const engagement=smooth(1.5,5.5,u)*(assist===2?1:.84);
-      target=mix(target,aid,engagement);
+    const fv = v + this.a * r,
+      frontSpeed = Math.max(3.8, abs(u)),
+      lock = c.lock * DEG;
+    let target = (steerInput * lock) / (1 + speed * (assist === 0 ? 0.055 : 0.115));
+    if (control && u > 1.5) {
+      const response = smooth(2, 8, speed);
+      const desiredSlip = steerInput * (6 + t * (c.lock - 10) + hand * 20 + 4 * brake) * DEG * response;
+      const cornerRate = ((mu * g) / Math.max(speed, 5)) * (0.92 - 0.16 * t);
+      const yawRef = steerInput * cornerRate + (desiredSlip - beta) * (assist === 2 ? 2.3 : 1.66);
+      const momentAim = (yawRef - r) * c.inertia * (6.1 + 0.34 * c.trim);
+      const requested = clamp((momentAim - moment) / (this.a * frontN * mu), -0.91, 0.91);
+      const slipAngle = (requested / Math.sqrt(1 - requested * requested)) * 0.105;
+      const aid = Math.atan2(fv, frontSpeed) + slipAngle;
+      const engagement = smooth(1.5, 5.5, u) * (assist === 2 ? 1 : 0.84);
+      target = mix(target, aid, engagement);
     }
-    this.steer=move(this.steer,clamp(target,-lock,lock),c.rackRate*DEG*dt);
-    const leftRight=.14*TRACK/WB*Math.sin(this.steer)**2;
-    this.steerL=this.steer-leftRight;
-    this.steerR=this.steer+leftRight;
-    for(let side=-1;side<2;side+=2) {
-      const arm=side*TRACK*.5, fu=u-r*arm;
-      const a=side<0?this.steerL:this.steerR;
-      const s=Math.sin(a),q=Math.cos(a);
-      const long=fu*q+fv*s, lat=fv*q-fu*s;
-      const normal=frontN*(.5-side*cross), f=normal*mu*(1+.01*c.trim);
-      const longitudinal=-brake*.93*clamp(long*2,-1,1);
-      const lateral=-tire(10.2*lat/Math.max(3.8,abs(long)))*sqrt(1-longitudinal**2);
-      const x=f*(q*longitudinal-s*lateral), y=f*(q*lateral+s*longitudinal);
-      fx+=x;fy+=y;
-      moment+=this.a*y-arm*x;
+    this.steer = move(this.steer, clamp(target, -lock, lock), c.rackRate * DEG * dt);
+    const leftRight = ((0.14 * TRACK) / WB) * Math.sin(this.steer) ** 2;
+    this.steerL = this.steer - leftRight;
+    this.steerR = this.steer + leftRight;
+    for (let side = -1; side < 2; side += 2) {
+      const arm = side * TRACK * 0.5,
+        fu = u - r * arm;
+      const a = side < 0 ? this.steerL : this.steerR;
+      const s = Math.sin(a),
+        q = Math.cos(a);
+      const long = fu * q + fv * s,
+        lat = fv * q - fu * s;
+      const normal = frontN * (0.5 - side * cross),
+        f = normal * mu * (1 + 0.01 * c.trim);
+      const longitudinal = -brake * 0.93 * clamp(long * 2, -1, 1);
+      const lateral = -tire((10.2 * lat) / Math.max(3.8, abs(long))) * sqrt(1 - longitudinal ** 2);
+      const x = f * (q * longitudinal - s * lateral),
+        y = f * (q * lateral + s * longitudinal);
+      fx += x;
+      fy += y;
+      moment += this.a * y - arm * x;
     }
-    const loss=(.14+.00052*speed**2+off*(2.8+.026*speed*speed))/Math.max(1,speed);
-    const ax=fx/mass-u*loss, ay=fy/mass-v*loss;
-    this.ax=damp(this.ax,ax,c.stiffness*8,dt);
-    this.ay=damp(this.ay,ay,c.stiffness*8,dt);
-    this.vx+=(ax*si+ay*co)*dt;
-    this.vz+=(-ax*co+ay*si)*dt;
-    this.r=clamp(r+dt*(moment/c.inertia-(.35+off*1.6)*r),-3.4,3.4);
-    if(speed<.24 && t<.04 && driveSpeed<.24){
-      this.vx=move(this.vx,0,dt);this.vz=move(this.vz,0,dt);this.r=move(this.r,0,dt*1.5);
+    const loss = (0.14 + 0.00052 * speed ** 2 + off * (2.8 + 0.026 * speed * speed)) / Math.max(1, speed);
+    const ax = fx / mass - u * loss,
+      ay = fy / mass - v * loss;
+    this.ax = damp(this.ax, ax, c.stiffness * 8, dt);
+    this.ay = damp(this.ay, ay, c.stiffness * 8, dt);
+    this.vx += (ax * si + ay * co) * dt;
+    this.vz += (-ax * co + ay * si) * dt;
+    this.r = clamp(r + dt * (moment / c.inertia - (0.35 + off * 1.6) * r), -3.4, 3.4);
+    if (speed < 0.24 && t < 0.04 && driveSpeed < 0.24) {
+      this.vx = move(this.vx, 0, dt);
+      this.vz = move(this.vz, 0, dt);
+      this.r = move(this.r, 0, dt * 1.5);
     }
-    this.x+=this.vx*dt;this.z+=this.vz*dt;
-    this.yaw=wrap(this.yaw+this.r*dt);
-    this.u=u;this.v=v;this.beta=beta;this.speed=speed;
-    this.frontSpin=wrap(this.frontSpin-dt*(u*Math.cos(this.steer)+fv*Math.sin(this.steer))/wheelRadius);
-    this.rearSpin=wrap(this.rearSpin-dt*this.wheel/wheelRadius);
+    this.x += this.vx * dt;
+    this.z += this.vz * dt;
+    this.yaw = wrap(this.yaw + this.r * dt);
+    this.u = u;
+    this.v = v;
+    this.beta = beta;
+    this.speed = speed;
+    this.frontSpin = wrap(
+      this.frontSpin - (dt * (u * Math.cos(this.steer) + fv * Math.sin(this.steer))) / wheelRadius
+    );
+    this.rearSpin = wrap(this.rearSpin - (dt * this.wheel) / wheelRadius);
     // Sprung body response, separate from the unsprung wheels.
-    const k=c.stiffness;
-    this.rollV+=dt*(1.19*this.ay-157*k*this.roll-15*k*this.rollV);
-    this.pitchV+=dt*(.91*this.ax-165*k*this.pitch-16*k*this.pitchV);
-    this.roll+=this.rollV*dt; this.pitch+=this.pitchV*dt;
+    const k = c.stiffness;
+    this.rollV += dt * (1.19 * this.ay - 157 * k * this.roll - 15 * k * this.rollV);
+    this.pitchV += dt * (0.91 * this.ax - 165 * k * this.pitch - 16 * k * this.pitchV);
+    this.roll += this.rollV * dt;
+    this.pitch += this.pitchV * dt;
   }
-  bank(p,half,dt=STEP){
-    const depth=Math.abs(p.offset)+.79-half;
-    if(depth<=0) return 0;
-    const dir=sign(p.offset), vn=(this.vx*p.rx+this.vz*p.rz)*dir;
-    const kick=Math.max(0,depth*15+vn*4.9)*dt;
-    this.vx-=p.rx*dir*kick;this.vz-=p.rz*dir*kick;
-    if(vn>2.8 && depth>.19)this.impact=Math.max(this.impact,clamp(vn/9));
-    if(depth>2.1){
-      this.x-=p.rx*dir*(depth-2.1);
-      this.z-=p.rz*dir*(depth-2.1);
-      if(vn>0){
-        this.vx-=p.rx*dir*vn*1.12; this.vz-=p.rz*dir*vn*1.12;
-        this.r*=.71;
+  bank(p, half, dt = STEP) {
+    const depth = Math.abs(p.offset) + 0.79 - half;
+    if (depth <= 0) return 0;
+    const dir = sign(p.offset),
+      vn = (this.vx * p.rx + this.vz * p.rz) * dir;
+    const kick = Math.max(0, depth * 15 + vn * 4.9) * dt;
+    this.vx -= p.rx * dir * kick;
+    this.vz -= p.rz * dir * kick;
+    if (vn > 2.8 && depth > 0.19) this.impact = Math.max(this.impact, clamp(vn / 9));
+    if (depth > 2.1) {
+      this.x -= p.rx * dir * (depth - 2.1);
+      this.z -= p.rz * dir * (depth - 2.1);
+      if (vn > 0) {
+        this.vx -= p.rx * dir * vn * 1.12;
+        this.vz -= p.rz * dir * vn * 1.12;
+        this.r *= 0.71;
       }
     }
     return depth;

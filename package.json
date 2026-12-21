@@ -6,9 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5175",
-    "build": "vite build",
+    "build": "vite build && node scripts/release.mjs",
     "test": "node --test tests/*.test.js",
-    "preview": "vite preview --port 4175"
+    "test:browser": "node scripts/smoke.mjs",
+    "test:rooms": "node scripts/rooms.mjs",
+    "preview": "vite preview --port 4175",
+    "publish:pages": "npm test && npm run build && node scripts/pages.mjs"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "^5.3.1",

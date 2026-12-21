@@ -1,40 +1,188 @@
-.roomFields{display:grid;gap:15px}
-.roomFields input{width:100%}
-.roomJoin,.codeBar{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
-.roomJoin label{flex:1;min-width:0}
-.roomJoin .skew{width:38%;justify-content:space-between;padding:0 18px;height:45px;min-height:45px}
-#roomCode{letter-spacing:.19em;font-weight:650;text-transform:uppercase}
-#roomCode::placeholder{letter-spacing:0;text-transform:none}
-.online{width:min(436px,100%)}
-.roomRoute{padding:12px 8px;border-bottom:1px solid var(--hair)}
-.roomRoute .icon:first-child{color:var(--hot)}
-.roomRoute .icon:last-child{margin-left:auto;color:var(--gray)}
-.divider{display:flex;align-items:center;gap:12px;text-align:center;color:#a0b6cc;font-size:14px}
-.divider:before,.divider:after{content:"";flex:1;border-top:1px solid var(--hair)}
-.fine{font-size:12px}
-.codeBar{padding:11px 0;align-items:center}
-.bigCode{color:#ff8050;font:24px var(--display);letter-spacing:.055em;gap:9px}
-.bigCode svg{width:19px;height:19px}
-.codeBar .textButton{padding:8px 12px}
-.roomRow{display:flex;align-items:center;gap:14px;padding:12px 8px;border-block-start:1px solid var(--hair);color:var(--gray);font-size:14px}
-.roomRow b{margin-right:auto;color:white;max-width:54%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.roomRow i{height:17px;width:14px;transform:skew(-13deg);border:1px solid #fff4;display:inline-block}
-.leaveBtn{min-height:36px;font-size:15px;color:var(--gray)}
-.netWait{display:flex;align-items:center;gap:18px;padding:17px 0}
-.netWait i{display:block;border-radius:50%;width:26px;height:26px;border:3px solid #fff3;border-top-color:var(--accent);animation:rot .76s linear infinite}
-@keyframes rot{to{transform:rotate(360deg)}}
-.warning{color:#ffd4ad;line-height:1.45;font-size:14px}
-@media(max-height:530px) and (min-aspect-ratio:19/20){
-  .online{width:min(94%,632px);gap:9px}
-  .roomFields{grid-template-columns: .94fr 1.22fr;gap:8px 23px;align-items:end}
-  .roomFields input{padding:8px 10px}
-  .roomJoin .skew{height:37px;min-height:37px;padding-inline:12px}
-  .divider{display:none}
-  .lobby .drivers{display:grid;grid-template-columns:1fr 1fr;column-gap:25px}
-  .lobby .codeBar,.roomRow{padding:6px 0}
-  .lobby .leaveBtn{min-height:28px}
+.roomFields {
+  display: grid;
+  gap: 15px;
 }
-@media(max-width:385px){
-  .bigCode{font-size:20px}.codeBar .textButton{padding:7px 10px;font-size:12px}
-  .roomJoin .skew{padding:0 10px}.roomJoin{gap:9px}
+.roomFields input {
+  width: 100%;
+}
+.roomJoin,
+.codeBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+.roomJoin {
+  padding-right: 4px;
+}
+.roomJoin label {
+  flex: 1;
+  min-width: 0;
+}
+.roomJoin .skew {
+  width: 38%;
+  justify-content: space-between;
+  padding: 0 18px;
+  height: 45px;
+  min-height: 45px;
+}
+#roomCode {
+  letter-spacing: 0.19em;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+#roomCode::placeholder {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.online {
+  width: min(436px, 100%);
+}
+.roomRoute {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.roomRoute .icon:first-child {
+  color: var(--hot);
+}
+.roomRoute .icon:last-child {
+  margin-left: auto;
+  color: var(--gray);
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: #a0b6cc;
+  font-size: 14px;
+}
+.divider:before,
+.divider:after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--hair);
+}
+.fine {
+  font-size: 12px;
+}
+.codeBar {
+  padding: 11px 0;
+  align-items: center;
+}
+.bigCode {
+  color: #ff8050;
+  font: 24px var(--display);
+  letter-spacing: 0.055em;
+  gap: 9px;
+}
+.bigCode svg {
+  width: 19px;
+  height: 19px;
+}
+.codeBar .textButton {
+  padding: 8px 12px;
+}
+.roomRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 8px;
+  border-block-start: 1px solid var(--hair);
+  color: var(--gray);
+  font-size: 14px;
+}
+.roomRow b {
+  margin-right: auto;
+  color: white;
+  max-width: 54%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roomRow i {
+  height: 17px;
+  width: 14px;
+  transform: skew(-13deg);
+  border: 1px solid #fff4;
+  display: inline-block;
+}
+.leaveBtn {
+  min-height: 36px;
+  font-size: 15px;
+  color: var(--gray);
+}
+.netWait {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 17px 0;
+}
+.netWait i {
+  display: block;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #fff3;
+  border-top-color: var(--accent);
+  animation: rot 0.76s linear infinite;
+}
+@keyframes rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.warning {
+  color: #ffd4ad;
+  line-height: 1.45;
+  font-size: 14px;
+}
+@media (max-height: 530px) and (min-aspect-ratio: 19/20) {
+  .online {
+    width: min(94%, 632px);
+    gap: 9px;
+  }
+  .roomFields {
+    grid-template-columns: 0.94fr 1.22fr;
+    gap: 8px 23px;
+    align-items: end;
+  }
+  .roomFields input {
+    padding: 8px 10px;
+  }
+  .roomJoin .skew {
+    height: 37px;
+    min-height: 37px;
+    padding-inline: 12px;
+  }
+  .divider {
+    display: none;
+  }
+  .lobby .drivers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 25px;
+  }
+  .lobby .codeBar,
+  .roomRow {
+    padding: 6px 0;
+  }
+  .lobby .leaveBtn {
+    min-height: 28px;
+  }
+}
+@media (max-width: 385px) {
+  .bigCode {
+    font-size: 20px;
+  }
+  .codeBar .textButton {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .roomJoin .skew {
+    padding: 0 10px;
+  }
+  .roomJoin {
+    gap: 9px;
+  }
 }

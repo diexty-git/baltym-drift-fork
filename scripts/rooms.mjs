@@ -1,0 +1,106 @@
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+const b = await chromium.launch({
+  channel: process.env.BALTYM_CHROME,
+  headless: true,
+  args: [
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+  ],
+});
+const url = process.argv[2] || 'http://127.0.0.1:4175/';
+const pages = [],
+  errors = [];
+async function open(i, hash = '') {
+  const p = await b.newPage({ viewport: { width: 812, height: 390 }, isMobile: true, hasTouch: true });
+  p.setDefaultTimeout(16500);
+  p.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('favicon')) console.log('ERR', i, m.text().slice(0, 250));
+  });
+  p.on('pageerror', (e) => {
+    errors.push(e);
+    console.log('PAGE', e.stack?.slice(0, 450));
+  });
+  await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
+  await p.locator('.home').waitFor();
+  if (!hash) await p.locator('[data-action=online]').click();
+  await p.locator('#netName').fill('Пилот ' + (i + 1));
+  pages[i] = p;
+  return p;
+}
+async function join(i, code) {
+  const p = await open(i, i === 1 ? '#room=' + code : '');
+  if (i !== 1) await p.locator('#roomCode').fill(code);
+  else assert.equal(await p.locator('#roomCode').inputValue(), code);
+  await p.locator('#roomForm [type="submit"]').click();
+  await p.locator('.lobby,.warning').first().waitFor({ timeout: 22000 });
+  if (await p.locator('.warning').count()) {
+    console.log('warning', i, await p.locator('.warning').textContent());
+    return false;
+  }
+  return true;
+}
+try {
+  const host = await open(0);
+  await host.locator('[data-action=host]').click();
+  await host.locator('.lobby,.warning').first().waitFor({ timeout: 21000 });
+  if (await host.locator('.warning').count()) throw new Error(await host.locator('.warning').textContent());
+  const code = (await host.locator('.bigCode').innerText()).trim();
+  console.log('Host created', code.length);
+  const joined = await Promise.all([join(1, code), join(2, code), join(3, code)]);
+  console.log('joined', joined);
+  assert.ok(joined.every(Boolean));
+  await host.locator('.drivers .roomRow b').nth(3).waitFor();
+
+  assert.equal(await join(4, code), false);
+  await pages[4].close();
+  const all = pages.slice(0, 4);
+  await host.locator('[data-action=launch]').click();
+  await Promise.all(all.map((p) => p.locator('#countdown').waitFor({ state: 'attached' })));
+  await host.waitForTimeout(1450);
+
+  await Promise.all(all.map((p) => p.keyboard.down('w')));
+  await host.waitForTimeout(4950);
+
+  console.log(
+    'clients',
+    await Promise.all(
+      all.map((p) =>
+        p.evaluate(() => [
+          document.querySelector('#kmh')?.textContent,
+          document.querySelector('#timer')?.textContent,
+          document.querySelectorAll('#rank div').length,
+          document.querySelectorAll('#labels span').length,
+        ])
+      )
+    )
+  );
+  for (const p of all) {
+    assert.equal(await p.locator('#rank div').count(), 4);
+    assert.ok(Number(await p.locator('#kmh').textContent()) > 2);
+  }
+  await Promise.all(all.map((p) => p.keyboard.up('w')));
+  for (const p of all) {
+    await p.locator('[data-action=exit]').click();
+    await p.locator('[data-action=lobby]').click();
+    await p.locator('.lobby').waitFor();
+  }
+  await host.waitForFunction(() => !document.querySelector('[data-action=launch]')?.disabled);
+  await pages[3].locator('.leaveBtn').click();
+  await host.waitForFunction(() => document.querySelectorAll('.drivers b').length === 3);
+  console.log('rejoin lobby, remove player OK');
+  await host.locator('.leaveBtn').click();
+  await pages[1].locator('.warning').waitFor();
+  console.log('host left', await pages[1].locator('.warning').innerText());
+  assert.equal(errors.length, 0);
+} catch (e) {
+  console.error(e);
+  for (const [i, p] of pages.entries())
+    if (p && !p.isClosed()) {
+      console.log(i, (await p.locator('body').innerText()).slice(0, 350));
+    }
+  process.exitCode = 1;
+} finally {
+  await b.close();
+}

@@ -1,50 +1,78 @@
 import * as T from 'three';
 import { Batch, canvasMap } from './geometry.js';
-import { random,TAU } from './math.js';
+import { random, TAU } from './math.js';
 import { WEATHER } from './sky.js';
 
 // R = worn surface, G = scratches, B = compacted tyre marks.
-export function iceMap(){
-  return canvasMap(1024,1024,(g,w,h)=>{
-    const rand=random(432);
-    g.fillStyle='#7f0000';g.fillRect(0,0,w,h);
-    for(let i=0;i<14000;i++){
-      const x=rand()*w,y=rand()*h, r=rand()**4*10+.7;
-      const val=rand()<.54?255:0;
-      g.fillStyle='rgba('+val+',0,0,'+(.03+rand()*.22)+')';
-      g.fillRect(x,y,r*.5,r*.6);
-    }
-    for(let i=0;i<1100;i++){
-      let x=rand()*w,y=rand()*h, len=rand()**3*154+6,a=rand()*TAU;
-      g.beginPath();g.moveTo(x,y);
-      for(let j=0;j<6;j++) {
-        x+=Math.sin(a)*len/6;y+=Math.cos(a)*len/6;
-        g.lineTo(x,y);
-        a+=(rand()-.5)*.21;
+export function iceMap() {
+  return canvasMap(
+    1024,
+    1024,
+    (g, w, h) => {
+      const rand = random(432);
+      g.fillStyle = '#7f0000';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 14000; i++) {
+        const x = rand() * w,
+          y = rand() * h,
+          r = rand() ** 4 * 10 + 0.7;
+        const val = rand() < 0.54 ? 255 : 0;
+        g.fillStyle = 'rgba(' + val + ',0,0,' + (0.03 + rand() * 0.22) + ')';
+        g.fillRect(x, y, r * 0.5, r * 0.6);
       }
-      g.lineWidth=.6+rand()*1.2;g.strokeStyle='rgba(169,255,0,'+(.13+rand()*.59)+')';g.stroke();
-    }
-    for(let i=0;i<28;i++){
-      let x=rand()*w,y=rand()*h, a=rand()*TAU;
-      for(let k=0;k<42;k++){
-        a+=(rand()-.5)*.49;
-        const len=rand()*16;
-        g.beginPath();g.moveTo(x,y);x+=Math.sin(a)*len;y+=Math.cos(a)*len;g.lineTo(x,y);
-        g.lineWidth=.9+rand()*.7;g.strokeStyle='rgba(230,255,0,'+(.28*(1-k/42))+')';g.stroke();
+      for (let i = 0; i < 1100; i++) {
+        let x = rand() * w,
+          y = rand() * h,
+          len = rand() ** 3 * 154 + 6,
+          a = rand() * TAU;
+        g.beginPath();
+        g.moveTo(x, y);
+        for (let j = 0; j < 6; j++) {
+          x += (Math.sin(a) * len) / 6;
+          y += (Math.cos(a) * len) / 6;
+          g.lineTo(x, y);
+          a += (rand() - 0.5) * 0.21;
+        }
+        g.lineWidth = 0.6 + rand() * 1.2;
+        g.strokeStyle = 'rgba(169,255,0,' + (0.13 + rand() * 0.59) + ')';
+        g.stroke();
       }
-    }
-    for(let j=0;j<18;j++) {
-      let radius=380+rand()*1700, a=rand()*TAU;
-      const x=rand()*w+Math.cos(a)*radius,y=rand()*h+Math.sin(a)*radius;
-      for(let i=0;i<6;i++){
-        g.beginPath();g.arc(x,y,radius+i*2.5,0,TAU);
-        g.strokeStyle='rgba(90,0,255,'+(.047+rand()*.15)+')';g.lineWidth=1+rand()*4;g.stroke();
+      for (let i = 0; i < 28; i++) {
+        let x = rand() * w,
+          y = rand() * h,
+          a = rand() * TAU;
+        for (let k = 0; k < 42; k++) {
+          a += (rand() - 0.5) * 0.49;
+          const len = rand() * 16;
+          g.beginPath();
+          g.moveTo(x, y);
+          x += Math.sin(a) * len;
+          y += Math.cos(a) * len;
+          g.lineTo(x, y);
+          g.lineWidth = 0.9 + rand() * 0.7;
+          g.strokeStyle = 'rgba(230,255,0,' + 0.28 * (1 - k / 42) + ')';
+          g.stroke();
+        }
       }
-    }
-  },{srgb:false,repeat:true});
+      for (let j = 0; j < 18; j++) {
+        let radius = 380 + rand() * 1700,
+          a = rand() * TAU;
+        const x = rand() * w + Math.cos(a) * radius,
+          y = rand() * h + Math.sin(a) * radius;
+        for (let i = 0; i < 6; i++) {
+          g.beginPath();
+          g.arc(x, y, radius + i * 2.5, 0, TAU);
+          g.strokeStyle = 'rgba(90,0,255,' + (0.047 + rand() * 0.15) + ')';
+          g.lineWidth = 1 + rand() * 4;
+          g.stroke();
+        }
+      }
+    },
+    { srgb: false, repeat: true }
+  );
 }
 
-const vert=`
+const vert = `
   uniform mat4 uMatrix;
   varying vec2 vUv;
   varying vec3 p;
@@ -55,7 +83,7 @@ const vert=`
     refl=uMatrix*vec4(p,1.);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }`;
-const frag=`
+const frag = `
   varying vec2 vUv;
   varying vec3 p;
   varying vec4 refl;
@@ -64,6 +92,7 @@ const frag=`
   uniform float surface,mirrorPower,haze,dusk;
   uniform vec4 carLight;
   uniform vec2 beam;
+  uniform vec3 poles;
   void main(){
     vec3 cam=cameraPosition-p;
     float dist=length(cam);
@@ -104,10 +133,24 @@ const frag=`
     ice+=vec3(.43,.54,.57)*highlights;
     ice*=1.-.27*grain.b-.083*micro.b;
     if(surface>.5 && surface<1.5) {
-      float furrow=.5+.5*cos((vUv.x+sin(vUv.y*1.6)*.019)*84.);
-      ice*=.99-.051*pow(furrow,7.)-.19*worn;
+      float path=vUv.x+.058*sin(vUv.y*1.74)+.038*sin(vUv.y*.77+1.);
+      float furrow=.5+.5*cos(path*86.);
+      float rut=1.-smoothstep(.004,.023,abs(abs(path-.51)-.034));
+      ice*=.99-.057*pow(furrow,9.)-.20*worn-.08*rut*(.6+grain.r);
     }
     vec3 finalColor=mix(ice,diffuse,powder);
+    if(surface>.5 && surface<1.5){
+      // Pole positions are periodic along the centreline. Their soft spill and
+      // long, broken highlights need no per-pole lighting or extra render pass.
+      float s=vUv.y*24.+6.;
+      float ds=mod(s+poles.x*.5,poles.x)-poles.x*.5;
+      float dx=(1.-edge)*poles.y;
+      float pool=1.-smoothstep(1.,13.2,length(vec2(ds,(dx-2.)*1.06)));
+      float glint=exp(-abs(ds)*.12)*exp(-abs(dx-2.+n.x*3.1)*.82)*(.32+grain.r+.33*grain.g);
+      finalColor+=vec3(1.,.69,.37)*poles.z*(pool*.49+glint);
+      float lip=1.-smoothstep(.0,2.13,dx-1.6+tiny.x*.55);
+      finalColor*=1.-.29*lip;
+    }
     vec2 delta=q-carLight.xy;
     float f=dot(delta,carLight.zw);
     float dx=abs(dot(delta,vec2(-carLight.w,carLight.z)));
@@ -121,48 +164,84 @@ const frag=`
     #include <colorspace_fragment>
   }`;
 
-export function makeIce(maps,lighting,mirror,scene){
-  maps.scratches=iceMap();maps.scratches.userData.shared=true;
-  const uniforms={
-    scratches:{value:maps.scratches}, snowNormal:{value:maps.normal},heightTex:{value:maps.disp},
-    mirrorTex:{value:mirror.rt.texture},uMatrix:{value:mirror.matrix},sun:{value:lighting.sun},
-    surface:{value:0},snowColor:{value:new T.Color()},fogColor:{value:new T.Color()},
-    sunTint:{value:new T.Color()},haze:{value:.003},dusk:{value:0},
-    carLight:{value:new T.Vector4()},beam:{value:new T.Vector2()},mirrorPower:{value:1}
+export function makeIce(maps, lighting, mirror, scene) {
+  maps.scratches = iceMap();
+  maps.scratches.userData.shared = true;
+  const uniforms = {
+    scratches: { value: maps.scratches },
+    snowNormal: { value: maps.normal },
+    heightTex: { value: maps.disp },
+    mirrorTex: { value: mirror.rt.texture },
+    uMatrix: { value: mirror.matrix },
+    sun: { value: lighting.sun },
+    surface: { value: 0 },
+    snowColor: { value: new T.Color() },
+    fogColor: { value: new T.Color() },
+    sunTint: { value: new T.Color() },
+    haze: { value: 0.003 },
+    dusk: { value: 0 },
+    poles: { value: new T.Vector3() },
+    carLight: { value: new T.Vector4() },
+    beam: { value: new T.Vector2() },
+    mirrorPower: { value: 1 },
   };
-  const groundMat=new T.ShaderMaterial({uniforms,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide});
-  const roadMat=new T.ShaderMaterial({uniforms:{...uniforms,surface:{value:1}},vertexShader:vert,fragmentShader:frag,side:T.DoubleSide});
-  const ground=new T.Mesh(new T.PlaneGeometry(1700,1700),groundMat);
-  ground.rotation.x=-Math.PI/2;
+  maps.ice = uniforms;
+  const groundMat = new T.ShaderMaterial({
+    uniforms,
+    vertexShader: vert,
+    fragmentShader: frag,
+    side: T.DoubleSide,
+  });
+  const roadMat = new T.ShaderMaterial({
+    uniforms: { ...uniforms, surface: { value: 1 } },
+    vertexShader: vert,
+    fragmentShader: frag,
+    side: T.DoubleSide,
+  });
+  const ground = new T.Mesh(new T.PlaneGeometry(1700, 1700), groundMat);
+  ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
-  const road=new T.Mesh(new T.BufferGeometry(),roadMat);
+  const road = new T.Mesh(new T.BufferGeometry(), roadMat);
   scene.add(road);
-  function set(track,theme,showroom){
-    const wx=WEATHER[theme];
-    uniforms.surface.value=showroom?2:0;
-    ground.position.set(showroom?0:track.cx,showroom?0:-.064,showroom?0:track.cz);
+  function set(track, theme, showroom) {
+    const wx = WEATHER[theme];
+    uniforms.surface.value = showroom ? 2 : 0;
+    ground.position.set(showroom ? 0 : track.cx, showroom ? 0 : -0.064, showroom ? 0 : track.cz);
     uniforms.snowColor.value.set(wx.snow);
     uniforms.fogColor.value.set(wx.fog);
-    uniforms.haze.value=scene.fog.density;
-    uniforms.sunTint.value.set(wx.sun);uniforms.dusk.value=theme===3?1:0;
-    road.visible=!showroom;
-    if(!showroom){
-      const ribbon=new Batch(roadMat);
-      const p=(i,side)=>{
-        const a=track.at(i*track.ds,(track.half+1.72)*side);
-        return [a.x,0,a.z];
+    uniforms.haze.value = scene.fog.density;
+    uniforms.sunTint.value.set(wx.sun);
+    uniforms.dusk.value = theme === 3 ? 1 : 0;
+    uniforms.poles.value.set(
+      track.spacing * (theme === 3 ? 1 : 2),
+      track.half + 1.72,
+      theme === 3 ? 0.43 : theme === 2 ? 0.115 : 0.024
+    );
+    road.visible = !showroom;
+    if (!showroom) {
+      const ribbon = new Batch(roadMat);
+      const p = (i, side) => {
+        const a = track.at(i * track.ds, (track.half + 1.72) * side);
+        return [a.x, 0, a.z];
       };
-      for(let i=0;i<track.n;i++){
-        const a=i*track.ds/24,b=(i+1)*track.ds/24;
-        ribbon.quad(p(i,-1),p(i,1),p(i+1,1),p(i+1,-1),0xffffff,[[0,a],[1,a],[1,b],[0,b]]);
+      for (let i = 0; i < track.n; i++) {
+        const a = (i * track.ds) / 24,
+          b = ((i + 1) * track.ds) / 24;
+        ribbon.quad(p(i, -1), p(i, 1), p(i + 1, 1), p(i + 1, -1), 0xffffff, [
+          [0, a],
+          [1, a],
+          [1, b],
+          [0, b],
+        ]);
       }
-      road.geometry.dispose();road.geometry=ribbon.make();
+      road.geometry.dispose();
+      road.geometry = ribbon.make();
     }
   }
-  function light(car,cfg){
-    uniforms.carLight.value.set(car.x,car.z,Math.sin(car.yaw),-Math.cos(car.yaw));
-    uniforms.beam.value.set(cfg.lights===1?1:0,Math.max(car.brake,car.hand));
-    uniforms.mirrorPower.value=mirror.enabled?1:0;
+  function light(car, cfg) {
+    uniforms.carLight.value.set(car.x, car.z, Math.sin(car.yaw), -Math.cos(car.yaw));
+    uniforms.beam.value.set(cfg.lights === 1 ? 1 : 0, Math.max(car.brake, car.hand));
+    uniforms.mirrorPower.value = mirror.enabled ? 1 : 0;
   }
-  return {road,ground,set,light,uniforms};
+  return { road, ground, set, light, uniforms };
 }
