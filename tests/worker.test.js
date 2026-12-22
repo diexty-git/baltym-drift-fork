@@ -148,3 +148,56 @@ test('without a cached copy a slow navigation can finish normally', async () => 
   assert.equal(await state.result, response);
   assert.equal(state.delay, undefined);
 });
+
+test('workshop is opt-in and only a full matching binary is cached for offline reopening', async () => {
+  const file = 'assets/service-bay-H4_q-1.bin';
+  const installed = install(['index.html', file], () => new Response('<html></html>'));
+  await installed.result;
+  assert.equal(installed.ready, true);
+  assert.deepEqual(installed.attempts, [scope + 'index.html']);
+  const listeners = {},
+    saved = new Map();
+  const content = Uint8Array.of(31, 139, 8, 0, 1, 2, 3);
+  const replies = [
+    new Response('failed', { status: 503 }),
+    new Response('<html/>'),
+    new Response(content.slice(0, 3)),
+    new Response(content),
+  ];
+  let calls = 0;
+  runInNewContext(
+    worker.replace("['ASSETS']", JSON.stringify([file])).replace("'KIT_BYTES'", String(content.length)),
+    {
+      self: { registration: { scope }, addEventListener: (name, fn) => (listeners[name] = fn) },
+      URL,
+      caches: {
+        open: async () => ({
+          match: async (name) => saved.get(name)?.clone(),
+          put: async (name, r) => saved.set(name, r),
+        }),
+      },
+      fetch: async () => replies[calls++],
+    }
+  );
+  function visit(path) {
+    let pending;
+    listeners.fetch({
+      request: { url: scope + path, method: 'GET', mode: 'cors' },
+      respondWith: (p) => (pending = p),
+    });
+    return pending;
+  }
+  assert.equal(visit('assets/service-bay-unknown.bin'), undefined);
+  for (let i = 0; i < 3; i++) {
+    const response = await visit(file);
+    await response.arrayBuffer();
+    assert.equal(saved.size, 0);
+  }
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(
+      new Uint8Array(await (await visit(i === 0 ? file + '?retry=1' : file)).arrayBuffer()),
+      content
+    );
+  assert.equal(calls, 4);
+  assert.equal(saved.size, 1);
+});

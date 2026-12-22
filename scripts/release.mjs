@@ -65,27 +65,51 @@ const assets = (await readdir(output, { recursive: true, withFileTypes: true }))
 // hashed scene URL for a single retry without bundling a second copy of it.
 const scenes = assets.filter((name) => /^assets\/world-[\w-]+\.js$/.test(name));
 if (scenes.length !== 1) throw new Error('Missing scene chunk');
+const workshop = assets.filter((name) => /^assets\/service-[\w-]+\.js$/.test(name));
+if (workshop.length !== 1) throw new Error('Missing workshop chunk');
 const index = join(output, 'index.html');
 const html = await readFile(index, 'utf8');
 if (!html.includes('<head>')) throw new Error('Missing document head');
 await writeFile(
   index,
   html
-    .replace(/\s*<meta name="baltym-scene"[^>]*>/g, '')
-    .replace('<head>', '<head>\n    <meta name="baltym-scene" content="' + scenes[0] + '" />')
+    .replace(/\s*<meta name="baltym-(?:scene|workshop)"[^>]*>/g, '')
+    .replace(
+      '<head>',
+      '<head>\n    <meta name="baltym-scene" content="' +
+        scenes[0] +
+        '" />\n    <meta name="baltym-workshop" content="' +
+        workshop[0] +
+        '" />'
+    )
 );
 const hash = createHash('sha256').update(template);
-let bytes = 0;
+let bytes = 0,
+  kitBytes = 0,
+  panelBytes = 0;
 for (const name of assets) {
   const file = await readFile(join(output, name));
   hash.update(name).update(file);
-  bytes += file.length;
+  if (/^assets\/coachwork-[\w-]+\.bin$/.test(name)) panelBytes = file.length;
+  if (/^assets\/service-bay-[\w-]+\.bin$/.test(name)) kitBytes = file.length;
+  else bytes += file.length;
 }
 const id = hash.digest('hex').slice(0, 14);
+if (!kitBytes || !panelBytes) throw new Error('Missing workshop library');
 const worker = template
+  .replace("'KIT_BYTES'", String(kitBytes))
+  .replace("'PANEL_BYTES'", String(panelBytes))
   .replace("'BUILD_ID'", JSON.stringify(id))
   .replace("['ASSETS']", JSON.stringify(assets));
 await writeFile(join(output, 'sw.js'), worker);
 console.log(
-  'Baltym offline build ' + id + ' · ' + assets.length + ' files · ' + (bytes / 1048576).toFixed(2) + ' MiB'
+  'Baltym offline build ' +
+    id +
+    ' · ' +
+    assets.length +
+    ' files · ' +
+    (bytes / 1048576).toFixed(2) +
+    ' MiB · workshop on demand ' +
+    kitBytes +
+    ' bytes'
 );

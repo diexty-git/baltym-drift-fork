@@ -5,6 +5,10 @@ const version = prefix + 'BUILD_ID';
 const files = ['ASSETS'];
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 const index = new URL('index.html', self.registration.scope).href;
+// Detailed under-bonnet geometry is requested only by the showroom.
+const kitBytes = Number('KIT_BYTES');
+const panelBytes = Number('PANEL_BYTES');
+const onDemand = (url) => /\/assets\/service-bay-[\w-]+\.bin$/.test(url);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -38,7 +42,7 @@ self.addEventListener('install', (event) => {
         }
       };
       try {
-        await Promise.all([...urls].map(store));
+        await Promise.all([...urls].filter((url) => !onDemand(url)).map(store));
       } catch (error) {
         await caches.delete(version);
         throw error;
@@ -105,7 +109,35 @@ self.addEventListener('fetch', (event) => {
         .open(version)
         .then((cache) => cache.match(path.href))
         .catch(() => null)
-        .then((asset) => asset || fetch(request))
+        .then(async (asset) => {
+          // A manually repeated inspection can repair a bad base download
+          // without invalidating any other cached part of the game.
+          const retry = path.href.endsWith('.bin') && new URL(request.url).searchParams.has('retry');
+          if (asset && !retry) return asset;
+          const response = await fetch(request).catch((error) => {
+            if (asset) return asset;
+            throw error;
+          });
+          if ((onDemand(path.href) || retry) && response.ok && response.status === 200) {
+            // Do not pin a captive portal or a truncated 200 response
+            // as the workshop kit. A subsequent opening can retry.
+            try {
+              const body = await response.clone().arrayBuffer();
+              const bytes = new Uint8Array(body);
+              if (
+                bytes.length === (onDemand(path.href) ? kitBytes : panelBytes) &&
+                bytes[0] === 31 &&
+                bytes[1] === 139
+              ) {
+                const cache = await caches.open(version);
+                await cache.put(path.href, response.clone());
+              }
+            } catch {
+              /* No cache space or the browser cancelled the download. */
+            }
+          }
+          return response;
+        })
     );
   }
 });

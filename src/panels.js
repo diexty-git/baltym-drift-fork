@@ -1,12 +1,17 @@
 // A grid represents a single pressing. Its vertices are shared across the
 // surface, except at folds, panel gaps and junctions with another pressing.
-export function skin(batch, rows, { tint = null, uv = null } = {}) {
+export function skin(batch, rows, { tint = null, uv = null, columns = null } = {}) {
   const base = batch.p.length / 3,
     n = rows.length,
     count = rows[0].length;
   const dz = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  let previous;
   for (let j = 0; j < n; j++) {
-    for (let i = 0; i < count; i++) {
+    const selection = columns?.(j);
+    const current = [];
+    for (let c = 0; c < (selection?.length ?? count); c++) {
+      const i = selection ? selection[c] : c;
+      if (columns) current.push([i, batch.p.length / 3]);
       const p = rows[j][i];
       const a = dz(rows[j][Math.min(i + 1, count - 1)], rows[j][Math.max(0, i - 1)]);
       const b = dz(rows[Math.min(j + 1, n - 1)][i], rows[Math.max(0, j - 1)][i]);
@@ -19,7 +24,7 @@ export function skin(batch, rows, { tint = null, uv = null } = {}) {
       batch.n.push(x / length, y / length, z / length);
       batch.col.push(k, k, k);
       batch.uv.push(...(uv ? uv(p, i, j) : [i / (count - 1), j / (n - 1)]));
-      if (i && j) {
+      if (i && j && !columns) {
         const d = base + j * count + i,
           c = d - 1,
           a = c - count,
@@ -27,6 +32,20 @@ export function skin(batch, rows, { tint = null, uv = null } = {}) {
         batch.idx.push(a, b, c, b, d, c);
       }
     }
+    if (columns && previous) {
+      // Stitch unequal rows by walking monotonically along both sets of
+      // stations. Equal cells share the same diagonal as a regular grid.
+      let a = 0,
+        b = 0;
+      while (a + 1 < previous.length || b + 1 < current.length) {
+        const x = previous[a][1],
+          y = current[b][1];
+        if (b + 1 === current.length || (a + 1 < previous.length && previous[a + 1][0] <= current[b + 1][0]))
+          batch.idx.push(x, previous[++a][1], y);
+        else batch.idx.push(x, current[++b][1], y);
+      }
+    }
+    previous = current;
   }
 }
 export const white = 0xffffff,

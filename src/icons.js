@@ -1,4 +1,8 @@
 const paths = {
+  layers: '<path d="m2.5 7 9.5-4 9.5 4-9.5 4zM2.5 12l9.5 4 9.5-4M2.5 17l9.5 4 9.5-4"/>',
+  bonnet:
+    '<path d="m3 8 9-5m-9 9h7l4-4h4l3 5v4h-2M3 17H2v-5m6 5h6"/><circle cx="5.5" cy="17" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/>',
+  doors: '<path d="M3 12 8 4h12v16H3zM5 12h15m-5 3h2"/>',
   wiper:
     '<path d="M1.5 6.5Q12-.7 22.5 6.5L18 16Q12 12.4 6 16Z"/><path d="M12 21 5.8 9m6.2 12 5.4-12"/><circle cx="12" cy="20.5" r="1" fill="currentColor"/>',
   gamepad:

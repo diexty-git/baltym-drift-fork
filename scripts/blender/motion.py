@@ -4,7 +4,9 @@ integrated twice: the same chassis offset and sprung pose drive all views.
 from math import pi,cos,sin
 from mathutils import Matrix, Vector
 import bpy
-from studio import collect, camera
+import json
+from pathlib import Path
+from studio import assemble, collect, camera, triples, bind_pilot
 
 
 def empty(col,name,parent=None):
@@ -40,6 +42,28 @@ def attach(scene,take):
     shell=empty(col,'Suspension',chassis)
     shell.rotation_mode='QUATERNION'
     wheels=[]
+    if scene.get('hinges'):
+        scene.timeline_markers.clear()
+        scene.frame_set(1)
+        # Lock the workshop hinges for the driving take. Leave the source
+        # library untouched, as this scene is written to a separate file.
+        for part in [ob for ob in scene.objects if 'assembly_travel' in ob]:
+            part.animation_data_clear()
+            part.delta_location=(0,0,0)
+        for pivot in [ob for ob in scene.objects if 'open_angle' in ob]:
+            pivot.animation_data_clear()
+            pivot.rotation_euler=(0,0,0)
+            pivot.parent=shell
+        for obj in meshes:
+            if obj.name.startswith('Steering wheel ·'):
+                obj.hide_render=True
+        path=Path(__file__).resolve().parents[2]/'qa'/'coachwork'/'pilot.json'
+        g=json.loads(path.read_text(encoding='utf8'))
+        pts=triples(g['p'])
+        pilot=assemble('Pilot · 66',pts,triples(g['idx']),None,triples(g['col']),
+                       bpy.data.materials['2105 · trim'],col)
+        bind_pilot(pilot,g,pts,'2105')
+        meshes.append(pilot)
     for obj in meshes:
         if 'axle' not in obj:
             obj.parent=shell
@@ -51,6 +75,11 @@ def attach(scene,take):
         obj.location=(0,0,0)
         obj.rotation_euler=(0,0,pi if obj['side']<0 else 0)
         obj.parent=spin
+        for part in list(obj.children):
+            if part.get('mount')=='Caliper':
+                relative=obj.matrix_basis @ part.matrix_basis
+                part.parent=steer
+                part.matrix_basis=relative
         wheels.append((steer,spin,obj['axle'],obj['side']))
     if len(wheels)!=4:
         raise RuntimeError('Missing wheel')

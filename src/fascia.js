@@ -13,6 +13,7 @@ import {
   red,
   satin,
 } from './panels.js';
+import { piece } from './coach-doors.js';
 import { portion } from './livery.js';
 
 // Give the trim, lens, reflector and plate the same rake as the steel panel.
@@ -348,17 +349,24 @@ export function lamps(b) {
     // The crest is part of the player's own texture sheet. The rally lamps
     // and tow eye also depend on the build, and stay separate from the die.
     const [, y, z] = b.size.lamp;
-    stamp(b.decals, panel(0, y, z, -1, 0.055), 0.049, 0.077, portion(482, 903, 78, 116), 0.041);
-    if (b.cfg.lights === 2) for (const s of [-1, 1]) fog(b, 0.269 * s);
+    stamp(
+      piece(b, 0, 'Grille crest').decals,
+      panel(0, y, z, -1, 0.055),
+      0.049,
+      0.077,
+      portion(482, 903, 78, 116),
+      0.041
+    );
+    if (b.cfg.lights === 2) for (const s of [-1, 1]) fog(piece(b, 0, 'Rally lights'), 0.269 * s);
     if (b.cfg.vinyl !== 2) {
       const tip = b.size.nose;
       b.trim.pipe([0.442, 0.29, -1.577], [0.442, 0.281, tip + 0.014], 0.012, red);
       b.metal.ring([0.442, 0.248, tip + 0.018], [0, 0, 1], 0.036, 0.008, 0xde321c, 14, 5);
     }
   } else nose(b);
-  tail(b);
+  tail(piece(b, 0, 'Rear trim'));
   for (const front of [true, false]) {
     if (!b.coachbuilt) bumper(b, front);
-    plate(b, front);
+    plate(piece(b, 0, front ? 'Front plate' : 'Rear plate'), front);
   }
 }

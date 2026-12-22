@@ -1,10 +1,11 @@
+import { glazedSide, piece } from './coach-doors.js';
 import { mix, clamp } from './math.js';
 import { SCREEN, SIDE_GLASS, mirrorMount } from './dimensions.js';
 import { skin, bead, inset, frame, white, black, rubber, chrome } from './panels.js';
 import { portion } from './livery.js';
 import { racer } from './racer.js';
 
-function roofPanel({ paint, trim, metal, wagon, classic, size: d, low }) {
+function roofPanel({ paint, trim, metal, wagon, classic, size: d, low, coachbuilt }) {
   const rear = d.roof;
   const xs = [
     -0.674, -0.663, -0.647, -0.61, -0.545, -0.423, -0.286, -0.143, 0, 0.143, 0.286, 0.423, 0.545, 0.61, 0.647,
@@ -46,7 +47,7 @@ function roofPanel({ paint, trim, metal, wagon, classic, size: d, low }) {
   }
   for (const s of [-1, 1]) {
     const gutter = zs.map((z) => point(0.674 * s, z));
-    skin(paint, [gutter, gutter.map(([x, y, z]) => [x + s * 0.004, 1.286, z])]);
+    skin(paint, [gutter, gutter.map(([x, y, z]) => [x + s * 0.004, coachbuilt && !low ? 1.299 : 1.286, z])]);
     const edge = gutter
       .slice(1, -1)
       .map(([x, , z]) => [x + 0.008 * s, 1.315 - 0.011 * ((z - 0.44) / 1.5) ** 2, z]);
@@ -99,8 +100,19 @@ function postEdge(d, back, wagon) {
 const flank = (s, y, z, extra = 0) => [s * (0.762 - (y - 0.89) * 0.213 + extra), y, z];
 
 function windshields(b) {
-  const { paint, trim, metal, decals, glass, wagon, classic, low, cfg, size: d } = b;
   for (const back of [false, true]) {
+    const {
+      paint,
+      trim,
+      metal,
+      decals,
+      glass,
+      wagon,
+      classic,
+      low,
+      cfg,
+      size: d,
+    } = piece(b, 0, back ? 'Rear screen' : 'Windscreen');
     const sign = back ? 1 : -1,
       foot = back ? d.rearFoot : SCREEN.z,
       header = back ? d.roof : SCREEN.z + SCREEN.run;
@@ -361,7 +373,7 @@ function sides(b, s) {
     decals.face(
       s < 0 ? number : [number[1], number[0], number[3], number[2]],
       white,
-      portion(25, 903, 246, 117)
+      portion(16, 903, 236, 117)
     );
   }
   if (b.coachbuilt) return;
@@ -385,10 +397,12 @@ function sides(b, s) {
 
 export function cabin(b) {
   const { driver, trim, wagon, low, cfg } = b;
-  roofPanel(b);
-  windshields(b);
+  roofPanel(piece(b, 0, 'Roof'));
+  windshields(piece(b, 0, 'Windshields'));
   for (const side of [-1, 1]) {
-    sides(b, side);
+    if (b.coachbuilt && !low) glazedSide(b, side);
+    else sides(b, side);
+    if (b.workshop) continue;
     const cage = cfg.vinyl === 2 ? 0x393e46 : 0xa7acb3;
     trim.pipe([side * 0.559, 0.45, 0.305], [side * 0.554, 1.285, 0.307], 0.023, cage);
     trim.pipe([side * 0.554, 1.285, 0.307], [-side * 0.482, 0.707, wagon ? 1.79 : 1.117], 0.026, cage);
@@ -398,6 +412,7 @@ export function cabin(b) {
     for (const off of [-0.087, 0.087])
       driver.box(side * 0.345 + off, 0.915, 0.117, 0.042, 0.284, 0.018, 0xda3020, [0.204, 0, off * 0.76]);
   }
+  if (b.workshop) return;
   driver.box(0, 0.832, -0.437, 1.421, 0.081, 0.4, black);
   trim.box(0, 0.831, 1.259, 1.457, 0.076, 0.698, black);
   driver.box(0, 1.238, -0.192, 0.22, 0.064, 0.026, rubber);

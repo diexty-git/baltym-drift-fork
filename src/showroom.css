@@ -153,6 +153,152 @@ body[data-screen='inspect'] #vignette {
     font-size: 11px;
   }
 }
+
+.openParts {
+  position: absolute;
+  top: 50%;
+  left: var(--l);
+  transform: translateY(-50%);
+  display: grid;
+  gap: 7px;
+  pointer-events: none;
+}
+.openParts button {
+  background: var(--panel-bg);
+  border: 1px solid var(--hair);
+  color: #f6f9ff;
+  border-radius: 12px;
+  display: flex;
+  gap: 8px;
+  padding: 0 13px;
+  min-height: var(--tap);
+  font-size: clamp(13px, 1.8vh, 16px);
+  font-weight: 680;
+  justify-content: start;
+}
+.openParts button .icon {
+  color: #c0d8ed;
+  width: 21px;
+  height: 21px;
+}
+.openParts button[aria-pressed='true'] {
+  border-color: #ffa261;
+  color: #ffdab1;
+  background: #5d260ff2;
+}
+.openParts button[aria-pressed='true'] .icon {
+  color: #ffaf69;
+}
+.openParts output:not(:empty) {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  background: #091929ed;
+  color: white;
+  padding: 8px 12px;
+  width: max-content;
+  max-width: min(64vw, 248px);
+  font-size: 13px;
+  border-radius: 8px;
+}
+@media (max-height: 490px) {
+  .openParts {
+    left: var(--l);
+  }
+  .openParts button {
+    font-size: 11px;
+    min-height: 49px;
+    flex-direction: column;
+    gap: 0;
+    justify-content: center;
+    padding: 3px 7px;
+  }
+}
+@media (max-aspect-ratio: 8/5) and (min-width: 521px) {
+  .openParts {
+    top: calc(var(--t) + var(--tap) + 11px);
+    transform: none;
+    display: flex;
+  }
+  .openParts button {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .inspection p {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .openParts {
+    left: var(--l);
+    display: flex;
+    top: auto;
+    transform: none;
+    bottom: calc(var(--b) + var(--tap) + 74px + 1.8vh);
+  }
+  .openParts button {
+    font-size: 13px;
+    min-height: var(--tap);
+    padding: 0 10px;
+    gap: 5px;
+    flex-direction: row;
+  }
+  .openParts button .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .inspection .inspectZoom {
+    right: var(--r);
+    transform: none;
+  }
+  .openParts output:not(:empty) {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+}
+@media (max-width: 520px) and (max-height: 640px) {
+  .openParts {
+    bottom: calc(var(--b) + var(--tap) + 51px + 1.8vh);
+  }
+  .openParts button {
+    min-height: 37px;
+  }
+}
+@media (max-width: 350px) {
+  .openParts button {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .openParts button .icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 418px) {
+  .openParts {
+    gap: 4px;
+  }
+  .openParts button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .openParts button .icon {
+    display: none;
+  }
+  .inspection .inspectZoom button {
+    width: 36px;
+  }
+}
+@media (max-height: 370px) and (min-width: 521px) {
+  .openParts button {
+    min-height: 42px;
+    font-size: 10px;
+  }
+  .openParts {
+    gap: 4px;
+  }
+}
+
 @media (max-width: 660px) {
   .inspection {
     --gap: 5px;

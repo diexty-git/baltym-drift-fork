@@ -8,9 +8,9 @@ const linear = Float32Array.from(
   { length: 256 },
   (_, i) => new Color().setRGB(i / 255, 0, 0).convertSRGBToLinear().r
 );
-export function readPanels(bytes) {
+export function readPanels(bytes, service = false) {
   const v = new DataView(bytes);
-  if (v.getUint32(0) !== 0x424c5431) throw new Error('Unknown panel library');
+  if (v.getUint32(0) !== (service ? 0x42415931 : 0x424c5432)) throw new Error('Unknown panel library');
   const cars = [[], [], []];
   let p = 6;
   for (let n = v.getUint16(4, true); n > 0; n--) {
@@ -19,7 +19,8 @@ export function readPanels(bytes) {
       flags = v.getUint8(p + 2);
     const count = v.getUint16(p + 3, true),
       length = v.getUint16(p + 5, true);
-    p += 7;
+    const section = v.getUint8(p + 7);
+    p += 8;
     const start = p,
       indices = p + 14 * count;
     p = indices + length * 2;
@@ -29,29 +30,51 @@ export function readPanels(bytes) {
       !length ||
       length % 3 ||
       !surfaces[kind] ||
+      (service ? section < 40 || section > 66 : !section || section > 33) ||
       mask < 1 ||
       mask > 7 ||
-      flags > 3
+      flags >> 2 > (service ? 1 : 5) ||
+      (service && kind > 2)
     )
       throw new Error('Broken panel');
     for (let i = start + 6; i < indices; i += 14)
       if (!(v.getUint8(i) | v.getUint8(i + 1) | v.getUint8(i + 2))) throw new Error('Missing normal');
-    const part = { v, kind: surfaces[kind], flags, count, length, start, indices };
+    const part = {
+      v,
+      kind: surfaces[kind],
+      section,
+      joint: flags >> 2,
+      flags: flags & 3,
+      count,
+      length,
+      start,
+      indices,
+    };
     for (let i = 0; i < length; i++)
       if (v.getUint16(indices + 2 * i, true) >= count) throw new Error('Broken index');
     for (let i = 0; i < 3; i++) if (mask & (1 << i)) cars[i].push(part);
   }
-  if (p !== v.byteLength || cars.some((car) => surfaces.some((k) => !car.some((part) => part.kind === k))))
+  const required = service ? surfaces.slice(0, 3) : surfaces;
+  const joints = service ? [0, 1] : [0, 1, 2, 3, 4, 5];
+  if (
+    p !== v.byteLength ||
+    cars.some(
+      (car) =>
+        required.some((k) => !car.some((part) => part.kind === k)) ||
+        joints.some((id) => !car.some((part) => part.joint === id))
+    )
+  )
     throw new Error('Incomplete panel library');
   return cars;
 }
 
 export function fitPanels(b, parts) {
   const bulb = new Color(b.cfg.lights === 1 ? 0xd2eeff : 0xffdfa0);
-  for (const { v, kind, flags, count, length, start, indices } of parts) {
+  for (const { v, kind, section, joint, flags, count, length, start, indices } of parts) {
     if ((flags & 1 && b.low) || (flags & 2 && b.cfg.vinyl === 2)) continue;
     const isLamp = kind === 'beam';
-    const dst = isLamp ? b.emissive : b[kind];
+    const group = b.piece?.(joint, section) ?? b;
+    const dst = isLamp ? group.emissive : group[kind];
     const base = dst.p.length / 3;
     let p = start;
     for (let i = 0; i < count; i++, p += 14) {
@@ -71,15 +94,19 @@ export function fitPanels(b, parts) {
 
 // Never delay an invitation or fail startup over a cosmetic resource. Old
 // WebViews, an offline cache miss or a truncated update retain the JS panels.
-export async function loadCoachwork() {
+export async function loadCoachwork(service = false, retry = false) {
   if (typeof DecompressionStream !== 'function') return null;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 7500);
   try {
-    const res = await fetch(new URL('./coachwork.bin', import.meta.url), { signal: abort.signal });
+    const url = service
+      ? new URL('./service-bay.bin', import.meta.url)
+      : new URL('./coachwork.bin', import.meta.url);
+    if (retry) url.searchParams.set('retry', '1');
+    const res = await fetch(url, { signal: abort.signal, cache: retry ? 'reload' : 'default' });
     if (!res.ok || !res.body) return null;
     const stream = res.body.pipeThrough(new DecompressionStream('gzip'));
-    return readPanels(await new Response(stream).arrayBuffer());
+    return readPanels(await new Response(stream).arrayBuffer(), service);
   } catch {
     return null;
   } finally {

@@ -155,8 +155,9 @@ export function decalAtlas(config, reduced = false) {
     lettering(g, 'URAL', 1001, 972, 102, white, 338, true);
     lettering(g, 'ICE', 1334, 972, 102, '#ff5b34', 235, true);
     lettering(g, 'SERIES', 1720, 972, 102, white, 493, true);
-    lettering(g, num, 147, 982, 117, '#fff2a8', 203, true);
-    // Typography and enamel badge beside the side-window number.
+    lettering(g, num, 135, 982, 117, '#fff2a8', 203, true);
+    // Leave a gutter for minified window numbers. The neighbouring boot badge
+    // must not bleed into the glass when the mip level changes.
     g.fillStyle = '#14181f';
     g.fillRect(262, 901, 208, 48);
     lettering(g, ['ЖИГУЛИ  2105', 'LADA  1600', 'ЛАДА  2104'][config.model], 365, 927, 32, '#d6d6ce', 194);

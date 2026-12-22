@@ -11,6 +11,8 @@ import { AXLES, TRACK, dimensions, mirrorMount, SCREEN } from '../../src/dimensi
 import { shell, pressing } from '../../src/body.js';
 import { cabin } from '../../src/windows.js';
 import { lamps } from '../../src/fascia.js';
+import { furnish } from '../../src/service.js';
+import { axleTravel, hinges, travel } from '../../src/hinges.js';
 import { wheelGeo } from '../../src/wheels.js';
 
 const dir = resolve('qa/coachwork');
@@ -26,32 +28,92 @@ for (const [model, car] of CARS.entries()) {
     wing: [0, 1, 1][model],
   });
   const size = dimensions(model);
-  const b = { cfg, size, low: false, classic: model === 1, wagon: model === 2, coachbuilt: true };
+  const b = {
+    cfg,
+    size,
+    low: false,
+    classic: model === 1,
+    wagon: model === 2,
+    coachbuilt: true,
+    workshop: true,
+    printOnSteel: true,
+  };
   const { height, sideAt } = pressing(b);
   const groups = [];
+  const pieces = new Map();
+  const batch = () => Object.fromEntries(batches.map((key) => [key, new Batch()]));
+  let zone;
+  b.piece = (hinge, name) => {
+    const id = zone + ' / ' + name;
+    if (!pieces.has(id))
+      pieces.set(id, { label: zone, hinge, name, draw: Object.assign(Object.create(b), batch()) });
+    return pieces.get(id).draw;
+  };
   for (const [label, fn] of [
     ['Chassis', shell],
     ['Cabin', cabin],
     ['Fittings', lamps],
+    ['Interior', furnish],
   ]) {
-    for (const key of batches) b[key] = new Batch();
-    fn(b);
+    zone = label;
+    fn(b.piece(0, label));
+  }
+  for (const { label, hinge, name, draw } of pieces.values()) {
     for (const key of batches) {
-      const { p, n, col, uv, idx, joints } = b[key];
-      if (idx.length) groups.push({ label, key, p, n, col, uv, idx, joints });
+      const { p, n, col, uv, idx, joints } = draw[key];
+      if (!idx.length) continue;
+      const add = (key, indices, coords = uv) => {
+        if (indices.length)
+          groups.push({
+            label: label === 'Interior' ? 'Cabin' : label,
+            interior: label === 'Interior',
+            key,
+            name,
+            hinge,
+            travel: travel(name),
+            p,
+            n,
+            col,
+            uv: coords,
+            idx: indices,
+            joints,
+          });
+      };
+      if (key === 'paint' && uv.some((u) => u > 1.99)) {
+        const wrapped = [],
+          base = [];
+        for (let i = 0; i < idx.length; i += 3)
+          (uv[2 * idx[i]] > 1.99 ? wrapped : base).push(idx[i], idx[i + 1], idx[i + 2]);
+        add(
+          'wrap',
+          wrapped,
+          uv.map((u) => (u > 1.99 ? u - 2 : u))
+        );
+        add('paint', base);
+      } else add(key, idx);
     }
   }
-  const wheel = wheelGeo(cfg.wheels, null, false, model);
+  const wheel = wheelGeo(cfg.wheels, null, false, model, true);
   const attr = (name) => Array.from(wheel.getAttribute(name).array);
-  groups.push({
-    label: 'Wheel',
-    key: 'wheel',
-    p: attr('position'),
-    n: attr('normal'),
-    col: attr('color'),
-    uv: attr('uv'),
-    idx: Array.from(wheel.index.array),
-  });
+  for (const { name, start, end } of wheel.userData.sections) {
+    const indices = Array.from(wheel.index.array.slice(start, end));
+    const verts = [...new Set(indices)];
+    const remap = new Map(verts.map((v, i) => [v, i]));
+    const take = (key, n) => {
+      const all = attr(key);
+      return verts.flatMap((i) => all.slice(i * n, (i + 1) * n));
+    };
+    groups.push({
+      label: 'Wheel',
+      key: 'wheel',
+      name,
+      p: take('position', 3),
+      n: take('normal', 3),
+      col: take('color', 3),
+      uv: take('uv', 2),
+      idx: indices.map((v) => remap.get(v)),
+    });
+  }
   const stations = (outer, inner) =>
     [
       0, 0.012, 0.026, 0.048, 0.082, 0.128, 0.2, 0.31, 0.46, 0.61, 0.73, 0.8, 0.847, 0.88, 0.907, 0.925, 0.94,
@@ -78,6 +140,9 @@ for (const [model, car] of CARS.entries()) {
     sockets,
     axles: AXLES,
     track: TRACK,
+    hinges: hinges(size),
+    layout: Array.from({ length: 67 }, (_, i) => travel(i)),
+    axleTravel,
     groups,
     bonnet: stations(size.front, SCREEN.z + 0.025),
     boot: stations(size.rear, size.rearFoot - 0.043),

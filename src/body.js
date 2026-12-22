@@ -1,3 +1,5 @@
+import { Color } from 'three';
+import { stampedSide, piece } from './coach-doors.js';
 import { mix, clamp, smooth } from './math.js';
 import { AXLES, SCREEN } from './dimensions.js';
 import { sideUV } from './livery.js';
@@ -49,7 +51,11 @@ export function pressing({ classic, wagon, size: d }) {
 // Sample the lip of the arch as stamped steel. The rear door follows the
 // flatter top of the back wheel opening. Drift clearance is kept inboard.
 function arch(b, form, sign, rear) {
-  const { paint, trim, metal, classic, low, cfg } = b;
+  const { paint, trim, metal, classic, low, cfg } = piece(
+    b,
+    0,
+    (rear ? 'Rear' : 'Front') + ' arch · ' + (sign > 0 ? 'R' : 'L')
+  );
   const { sideAt } = form,
     zc = AXLES[+rear],
     top = rear ? 0.658 : 0.694;
@@ -86,11 +92,67 @@ function arch(b, form, sign, rear) {
   skin(trim, [lip, inside, inside.map(([, y, z]) => [sign * 0.526, y + smooth(0.32, 0.45, y) * 0.09, z])], {
     tint: (_p, _i, j) => [0.009, 0.004, 0.002][j],
   });
-  if (!low && classic) bead(metal, c, 0.004, chrome, 4);
+  if (!low && classic) {
+    if (b.coachbuilt)
+      skin(metal, [edge(0.84, 0.021), edge(0.982, 0.024), edge(1.08, 0.021)], {
+        tint: (_p, _i, j) => [0.39, 0.94, 0.49][j],
+      });
+    else bead(metal, c, 0.004, chrome, 4);
+  }
   const flap = cfg.vinyl === 0 ? 0x9f251c : 0x141921;
   const at = zc + 0.38;
-  trim.box(sign * 0.706, 0.18, at, 0.205, 0.207, 0.013, flap, [0.11, 0, 0]);
-  if (!low) {
+  if (low) trim.box(sign * 0.706, 0.18, at, 0.205, 0.207, 0.013, flap, [0.11, 0, 0]);
+  else {
+    // Short return at the steel clamp, radiused lower corners and a
+    // rearward set in the rubber, with a subtle rolled edge at the foot.
+    const rows = [
+      [0.279, 0.088],
+      [0.245, 0.101],
+      [0.188, 0.103],
+      [0.111, 0.103],
+      [0.09, 0.101],
+      [0.081, 0.095],
+      [0.078, 0.084],
+    ];
+    const dot = (u, y, depth = 0) => [
+      sign * (0.706 + u),
+      y,
+      at + 0.11 * (y - 0.18) + 0.034 * smooth(0.207, 0.078, y) + depth - 0.006 * (u / 0.102) ** 2,
+    ];
+    const face = (depth) => rows.map(([y, w]) => [-w, -0.049, 0, 0.049, w].map((u) => dot(u, y, depth)));
+    const front = face(-0.005),
+      back = face(0.005);
+    const tint = new Color(flap);
+    const first = trim.col.length;
+    for (const grid of [front, back])
+      skin(trim, grid, {
+        tint: (_p, i, j) => [0.37, 0.54, 0.94, 1, 0.91, 0.81, 0.61][j] * (i === 0 || i === 4 ? 0.8 : 1),
+      });
+    const edge = (face) => [
+      ...face[0],
+      ...face.slice(1).map((row) => row[4]),
+      ...face.at(-1).slice(0, 4).reverse(),
+      ...face
+        .slice(0, -1)
+        .reverse()
+        .map((row) => row[0]),
+    ];
+    skin(trim, [edge(front), edge(back)], { tint: () => 0.44 });
+    for (let p = first; p < trim.col.length; p += 3) {
+      trim.col[p] *= tint.r;
+      trim.col[p + 1] *= tint.g;
+      trim.col[p + 2] *= tint.b;
+    }
+    for (const u of [-0.052, 0, 0.052])
+      skin(
+        trim,
+        [
+          [0.203, 0.003],
+          [0.142, 0.004],
+          [0.098, 0.002],
+        ].map(([y, w]) => [dot(u - w, y, 0.004), dot(u, y, 0.009), dot(u + w, y, 0.004)]),
+        { tint: () => (cfg.vinyl === 0 ? 0.032 : 0.008) }
+      );
     trim.box(sign * 0.706, 0.245, at + 0.008, 0.201, 0.026, 0.012, rubber);
     for (const u of [0.639, 0.771])
       metal.pipe([sign * u, 0.242, at + 0.01], [sign * u, 0.242, at + 0.018], 0.006, satin, 6);
@@ -115,6 +177,7 @@ function flanks(b, form, sign) {
     [d.rear - 0.027, 0.261],
     [d.rear, 0.285],
   ];
+  if (b.coachbuilt && !low) return stampedSide(b, form, sign, points);
   const rows = (
     low
       ? [0, 0.123, 0.203, 0.349, 0.69, 1]
@@ -429,30 +492,60 @@ function valance(b, edge, front, top) {
       return l.map((v, k) => mix(v, r[k], (x - l[0]) / (r[0] - l[0] || 1)));
     });
   }
+  if (front && b.coachbuilt && !b.low) {
+    // Tuck the apron behind the rolling nose of the forward-hinged bonnet.
+    const edge = rows.at(-1);
+    for (const p of edge) {
+      const fit = smooth(0.72, 0.697, Math.abs(p[0]));
+      p[1] -= 0.022 * fit;
+      p[2] += 0.021 * fit;
+    }
+    skin(b.trim, [edge, edge.map(([x, y, z]) => [x, y + 0.006, z + 0.016])], { tint: () => 0.004 });
+  }
   skin(paint, rows, { tint: ([x, y]) => 0.69 + 0.31 * smooth(0.24, 0.53, y) });
   skin(paint, [rows[0], rows[0].map(([x, y, z]) => [x * 0.91, y + 0.003, z + (front ? 0.1 : -0.15)])], {
     tint: () => 0.34,
   });
 }
 
-function runningGear({ trim, metal, low, size: d }) {
+function runningGear({ trim, metal, low, size: d, workshop }) {
   // An open footwell, dark inner arches and visible axle/muffler in low views.
-  trim.box(0, 0.237, 0.221, 1.127, 0.121, 3.55, black);
-  trim.box(0, 0.46, -1.118, 1.196, 0.539, 0.965, black);
+  if (workshop) {
+    trim.box(0, 0.243, 0.283, 0.903, 0.088, 1.912, black);
+    for (const side of [-1, 1]) trim.box(side * 0.367, 0.285, -1.074, 0.086, 0.094, 0.971, 0x1d232b);
+  } else trim.box(0, 0.237, 0.221, 1.127, 0.121, 3.55, black);
+  if (!workshop) trim.box(0, 0.46, -1.118, 1.196, 0.539, 0.965, black);
   trim.box(0, 0.485, 1.696, 1.187, 0.48, 0.857, black);
-  trim.box(0, 0.408, 0.074, 0.271, 0.223, 1.982, black);
-  trim.box(0, 0.308, 0.298, 1.474, 0.141, 2.028, black);
-  trim.box(0, 0.658, 1.209, 1.361, 0.296, 0.556, 0x14181b);
+  trim.box(
+    0,
+    workshop ? 0.34 : 0.408,
+    workshop ? 0.21 : 0.074,
+    workshop ? 0.158 : 0.271,
+    workshop ? 0.15 : 0.223,
+    workshop ? 1.57 : 1.982,
+    black
+  );
+  trim.box(
+    0,
+    workshop ? 0.271 : 0.308,
+    0.298,
+    workshop ? 1.332 : 1.474,
+    workshop ? 0.115 : 0.141,
+    2.028,
+    black
+  );
+  trim.box(0, 0.658, workshop ? 1.271 : 1.209, 1.361, 0.296, workshop ? 0.456 : 0.556, 0x14181b);
   trim.box(0, 0.393, 1.894, 1.505, 0.297, 0.321, black);
-  for (const z of AXLES) {
-    trim.pipe([-0.694, 0.297, z], [0.694, 0.297, z], 0.038, 0x303741, 9);
-    trim.box(0, 0.265, z, 0.275, 0.201, 0.169, black, null, low ? 0 : 0.042);
-    if (!low)
-      for (const s of [-1, 1]) {
-        trim.pipe([s * 0.365, 0.195, z + 0.036], [s * 0.683, 0.192, z], 0.024, rubber, 7);
-        metal.pipe([s * 0.544, 0.226, z], [s * 0.57, 0.563, z], 0.024, satin, 7);
-      }
-  }
+  if (!workshop)
+    for (const z of AXLES) {
+      trim.pipe([-0.694, 0.297, z], [0.694, 0.297, z], 0.038, 0x303741, 9);
+      trim.box(0, 0.265, z, 0.275, 0.201, 0.169, black, null, low ? 0 : 0.042);
+      if (!low)
+        for (const s of [-1, 1]) {
+          trim.pipe([s * 0.365, 0.195, z + 0.036], [s * 0.683, 0.192, z], 0.024, rubber, 7);
+          metal.pipe([s * 0.544, 0.226, z], [s * 0.57, 0.563, z], 0.024, satin, 7);
+        }
+    }
   const { pipe: x, tail: z } = d;
   trim.pipe([x, 0.235, 1.681], [x, 0.231, z - 0.258], 0.081, 0x485058, 14);
   metal.pipe([x, 0.229, z - 0.319], [x, 0.211, z - 0.019], 0.034, 0x79828a, 16, 0.036, true);
@@ -505,8 +598,8 @@ export function shell(b) {
   const form = pressing(b);
   flanks(b, form, -1);
   const right = flanks(b, form, 1);
-  valance(b, right, true, deck(b, form, true));
-  valance(b, right, false, b.wagon ? null : deck(b, form, false));
-  runningGear(b);
-  spoilers(b, form);
+  valance(piece(b, 0, 'Front apron'), right, true, deck(b, form, true));
+  valance(piece(b, 0, 'Rear apron'), right, false, b.wagon ? null : deck(b, form, false));
+  runningGear(piece(b, 0, 'Running gear'));
+  spoilers(piece(b, 0, 'Rear spoiler'), form);
 }

@@ -4,6 +4,7 @@ The only image map is the game's own numbers and vinyl. It is packed.
 import math
 import bpy
 import hardware
+import assembly
 from mathutils import Matrix, Vector
 from press import assemble, rgb, zup
 
@@ -128,6 +129,23 @@ def collect(name, scene):
     return col
 
 
+def bind_pilot(obj,g,p,tag):
+    # assemble() welds shared corners. Recover the nearest surviving
+    # index so that even seam vertices share the same hand influence.
+    from mathutils.kdtree import KDTree
+    lookup=KDTree(len(obj.data.vertices))
+    for v in obj.data.vertices:
+        lookup.insert(v.co,v.index)
+    lookup.balance()
+    names=['Helmet','Steering','Gloves']
+    groups=[obj.vertex_groups.new(name=n) for n in names]
+    for i,rig,weight in g['joints']:
+        _,index,distance=lookup.find(zup(p[i]))
+        if distance>.00005:
+            raise ValueError('Unmapped joint in '+tag)
+        groups[rig-1].add([index],weight,'REPLACE')
+
+
 def chassis(data,scene,mats):
     """Assemble the chassis without coplanar duplicate decals. Geometry with
     moving centres (wheels and steering) remains independent and linked."""
@@ -135,60 +153,54 @@ def chassis(data,scene,mats):
     cols={k:collect(lbl,scene) for k,lbl in [
         ('Chassis','02  Structure · '+tag),('Cabin','03  Greenhouse · '+tag),
         ('Fittings','04  Fittings · '+tag),('Wheel','05  Wheels · '+tag)]}
-    wrapped=set()
-    for g in data['groups']:
-        if g['key']=='decals' and g['label']=='Chassis':
-            pts=triples(g['p'])
-            wrapped={tuple(sorted(pts[i] for i in tri)) for tri in triples(g['idx'])}
     built=[]
+    wheel_parts={}
     for g in data['groups']:
         label,key=g['label'],g['key']
         p,faces=triples(g['p']),triples(g['idx'])
-        if label=='Chassis':
-            if key=='paint' and wrapped:
-                faces=[tri for tri in faces if tuple(sorted(p[i] for i in tri)) not in wrapped]
-            if key=='decals':
-                key='wrap'
         uv=triples(g['uv'],2) if key in ['wrap','decals'] else None
         # Compact original indices before welding seams for editing.
         keep=sorted({i for tri in faces for i in tri})
         remap={a:i for i,a in enumerate(keep)}
         faces=[tuple(remap[i] for i in f) for f in faces]
         tint=triples(g['col'])
-        obj=assemble(label+' · '+key,[p[i] for i in keep],faces,
+        obj=assemble(g.get('name',label)+' · '+key,[p[i] for i in keep],faces,
                      [uv[i] for i in keep] if uv else None,[tint[i] for i in keep],
                      mats[key],cols[label])
+        obj['hinge']=g.get('hinge',0)
+        obj['interior']=g.get('interior',False)
+        if g.get('travel'):
+            obj['travel']=g['travel']
         if g.get('joints'):
-            # assemble() welds shared corners. Recover the nearest surviving
-            # index so that even seam vertices share the same hand influence.
-            from mathutils.kdtree import KDTree
-            lookup=KDTree(len(obj.data.vertices))
-            for v in obj.data.vertices:
-                lookup.insert(v.co,v.index)
-            lookup.balance()
-            names=['Helmet','Steering','Gloves']
-            groups=[obj.vertex_groups.new(name=n) for n in names]
-            for i,rig,weight in g['joints']:
-                _,index,distance=lookup.find(zup(p[i]))
-                if distance>.00005:
-                    raise ValueError('Unmapped joint in '+tag)
-                groups[rig-1].add([index],weight,'REPLACE')
+            bind_pilot(obj,g,p,tag)
         if key!='wheel':
             built.append(obj)
             continue
+        wheel_parts[g['name']]=obj
+    for label,obj in wheel_parts.items():
         for i,axle in enumerate(data['axles']):
             for side in [-1,1]:
                 w=obj if not i and side<0 else obj.copy()
                 if w!=obj:
                     cols['Wheel'].objects.link(w)
-                w.name=('Front' if not i else 'Rear')+(' · L' if side<0 else ' · R')
+                corner=('Front' if not i else 'Rear')+(' · L' if side<0 else ' · R')
+                w.name=label+' · '+corner
+                w['mount']=label
+                w['corner']=corner
+                built.append(w)
+                if label!='Rim':
+                    w.rotation_euler.x=math.pi if label=='Caliper' and (side<0)!=bool(i) else 0
+                    continue
                 w.location=(data['track'][i]*side,-axle,.299)
                 w.rotation_euler=(Matrix.Rotation(-(.014 if i else .066)*side,3,'Y') @
                                   Matrix.Rotation(math.pi if side<0 else 0,3,'Z')).to_euler()
                 w['axle']=i
                 w['side']=side
                 w['radius']=.298
-                built.append(w)
+    anchors={ob['corner']:ob for ob in built if 'axle' in ob}
+    for ob in built:
+        if 'corner' in ob and 'axle' not in ob:
+            ob.parent=anchors[ob['corner']]
     built+=hardware.tread([o for o in built if 'axle' in o],mats)
     built.append(hardware.wipers(mats,cols['Cabin']))
     bpy.context.view_layer.update()
@@ -223,7 +235,7 @@ def unwrap(objects):
         assert 'FINISHED' in bpy.ops.object.mode_set(mode='EDIT')
         try:
             assert 'FINISHED' in bpy.ops.mesh.select_all(action='SELECT')
-            assert 'FINISHED' in bpy.ops.uv.smart_project(angle_limit=math.radians(67),island_margin=.001)
+            assert 'FINISHED' in bpy.ops.uv.smart_project(angle_limit=math.radians(49),island_margin=.00165)
         finally:
             assert 'FINISHED' in bpy.ops.object.mode_set(mode='OBJECT')
     # Repair vanishing slivers in the UV projection of thin stamped edges.
@@ -327,6 +339,10 @@ def studio_light(scene):
     primary=camera(col,'A  Front 3/4',(-5.79,4.99,2.24),(0,-.115,.685),53)
     camera(col,'B  Rear 3/4',(-5.66,-5.55,1.86),(0,-.348,.695),52)
     camera(col,'C  Optics',(-1.67,3.58,1.005),(-.272,1.589,.644),53)
+    camera(col,'D  Assembly',(-5.84,5.63,3.27),(0,-.038,.756),53)
+    camera(col,'E  Bay',(-1.212,.456,2.54),(0,1.142,.764),45)
+    camera(col,'F  Doors',(-3.62,-1.228,1.45),(-.58,-.14,.786),51)
+    camera(col,'G  Exploded',(-7.95,5.95,5.077),(0,-.114,.805),47)
     scene.camera=primary
     return col
 
@@ -365,6 +381,9 @@ def finish(data,scene,mats,objects,lib,tmp,args):
     scene['source']='Baltym Drift · Blender / Three.js'
     setup(scene,'--final' in args)
     studio_light(scene)
+    assembly.rig(scene,data,objects)
+    assembly.spread(scene,data)
+    assembly.camera_cuts(scene)
     bpy.context.view_layer.update()
     frame_view(scene,objects)
     lib.mkdir(exist_ok=True)
@@ -373,7 +392,17 @@ def finish(data,scene,mats,objects,lib,tmp,args):
     result=bpy.ops.wm.save_as_mainfile(filepath=str(path),compress=True,relative_remap=False)
     assert 'FINISHED' in result
     if '--render' in args:
+        # The individual stills use all seven cameras, independent of cuts.
+        for marker in scene.timeline_markers:
+            marker.camera=None
         use_gpu(scene)
-        for index in (['A','B','C'] if '--angles' in args else ['A']):
+        angles=['A','B','C'] if '--angles' in args else ['A']
+        if '--open' in args:
+            angles=angles+['D','E','F'] if '--angles' in args else ['D','E','F']
+        if '--parts' in args:
+            angles=angles+['G'] if '--angles' in args or '--open' in args else ['G']
+        scene.render.use_persistent_data=True
+        for index in angles:
+            scene.frame_set(194 if index=='G' else 84 if index in 'DF' else 37 if index=='E' else 1)
             scene.camera=next(o for o in scene.objects if o.type=='CAMERA' and o.name[0]==index)
             render(scene,tmp/(data['id']+'-'+index+'.png'))

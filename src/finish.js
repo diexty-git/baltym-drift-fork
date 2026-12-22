@@ -5,6 +5,7 @@ import { clamp, damp } from './math.js';
 // increases near the sills, at the edges of the rear screen and above arches.
 export function winterCoat(b, maps) {
   const coverage = { value: 0.12 };
+  const garage = { value: 0 };
   maps.poles ??= { value: [new T.Vector3(0, 120, 0), new T.Vector3(0, 120, 0)] };
   for (const kind of ['paint', 'glass', 'metal']) {
     const surface = b[kind].mat;
@@ -33,6 +34,7 @@ export function winterCoat(b, maps) {
       }
       Object.assign(shader.uniforms, {
         salt: coverage,
+        inGarage: garage,
         iceGrain: { value: maps.disp },
         poles: maps.poles,
         winterSun: maps.ice.sun,
@@ -49,7 +51,7 @@ export function winterCoat(b, maps) {
         );
       shader.fragmentShader =
         `
-       uniform float salt;
+       uniform float salt,inGarage;
        uniform vec3 poles[2];
        uniform vec3 winterSun,winterTint;
        uniform sampler2D iceGrain;
@@ -134,11 +136,15 @@ export function winterCoat(b, maps) {
            : kind === 'glass'
              ? `
           float rim=1.-smoothstep(.002,.102,min(y,1.-y));
-          outgoingLight*=.565+.29*rimLight;
+          outgoingLight*=.515+.32*rimLight;
           outgoingLight+=daylight*vec3(.106,.154,.22)*(.54*rimLight+.19*max(0.,reflected.y));
           outgoingLight*=1.-.31*rim;
           outgoingLight+=daylight*winterTint*silhouette*.17;
-          diffuseColor.a=clamp(diffuseColor.a+.24*rimLight+.13*rim,0.,1.);
+          // The lock-side reflection brightens towards the edge. Preserve
+          // visibility through both panes into the seats at normal angles.
+          float sliver=1.-smoothstep(.0,.065,abs(reflected.y-.21));
+          outgoingLight+=daylight*sliver*vec3(.047,.059,.072);
+          diffuseColor.a=clamp(diffuseColor.a+.24*rimLight+.13*rim-.14*inGarage,0.,1.);
         `
              : `
           // Curved lacquer over a deeper base coat. Reflected sky reads as
@@ -185,7 +191,19 @@ export function winterCoat(b, maps) {
            : kind === 'paint'
              ? `
           vec3 excess=max(outgoingLight-pigment-.068-.15*rimLight,vec3(0.));
-          outgoingLight-=excess*excess/(excess+.09+.17*rimLight);`
+          outgoingLight-=excess*excess/(excess+.09+.17*rimLight);
+          // Long breaks in the tree line leave strips of bright ice and
+          // skylight in the clear coat. Use the reflected direction, so
+          // they slide around a wheel arch and bend over the rolled seams.
+          float strip=reflected.y-.08*reflected.x*reflected.z;
+          float iceBand=1.-smoothstep(.01,.116,abs(strip+.127));
+          float skyBand=smoothstep(.09,.197,strip)*(1.-smoothstep(.19,.39,strip));
+          float breakUp=.56+.44*reflected.x*reflected.x;
+          float gleam=daylight*(.41+.59*breakUp)*(.3+1.31*rimLight+.27*inGarage);
+          float wet=(1.-.89*snow)*(.44+.56*smoothstep(.2,.59,p.y));
+          outgoingLight*=1.-(.105+.12*rimLight)*skyline;
+          outgoingLight+=wet*gleam*(vec3(.11,.137,.174)*iceBand+vec3(.143,.172,.22)*skyBand);
+          outgoingLight+=winterTint*daylight*wet*silhouette*silhouette*.21;`
              : ''
        }
        #include <opaque_fragment>
@@ -194,6 +212,7 @@ export function winterCoat(b, maps) {
     };
   }
   return (s, dt, show) => {
+    garage.value = show ? 1 : 0;
     if (show) {
       coverage.value = 0.08;
       return;

@@ -58,8 +58,11 @@ try {
         p !== 'models/shot.jpg' &&
         p !== 'models/teaser.mp4' &&
         p !== 'models/physics.mp4' &&
-        !/^models\/210[456]-(?:show|back|close|game|before|face|old)\.jpg$/.test(p) &&
-        !/^assets\/coachwork-[\w-]+\.bin$/.test(p) &&
+        p !== 'models/assembly.mp4' &&
+        !/^models\/210[456]-(?:show|back|close|parts|engine|inside|open|game|before|face|old)\.jpg$/.test(
+          p
+        ) &&
+        !/^assets\/(?:coachwork|service-bay)-[\w-]+\.bin$/.test(p) &&
         !/^compare\/(?:lake|pair|cabin|dawn|beams)-(?:before|after)\.jpg$/.test(p) &&
         !/^(?:assets\/[\w.-]+\.(?:woff2?|css|js)|[\w.-]+\.(?:js|html|svg|png|webp|txt|webmanifest)|\.nojekyll)$/.test(
           p

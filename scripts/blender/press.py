@@ -98,9 +98,11 @@ def rounded(w,h,r,n):
 
 class Part:
     """One editable component, with separate inserts for each surface."""
-    def __init__(self, jig, name, kind, *, mirror=False, fine=False, race=False):
+    def __init__(self, jig, name, kind, *, mirror=False, fine=False, race=False, joint=0):
         self.jig, self.name, self.kind = jig, name, kind
         self.mirror, self.flags = mirror, int(fine) | int(race)*2
+        self.joint = joint
+        self.service = jig.service if jig else False
         self.verts, self.faces, self.tint, self.uv = [], [], [], []
 
     def vertex(self, v, color, uv=(0.,0.)):
@@ -171,14 +173,18 @@ class Part:
             self.face(rows[0],color)
             self.face(rows[-1],color)
 
-    def finish(self):
+    def finish(self, side=0):
         material=self.jig.materials[self.kind]
-        name=self.name+' · '+self.kind
-        obj=assemble(name,self.verts,self.faces,self.uv if self.kind in KINDS[3:] else None,
+        name=self.name+(' · L' if side<0 else ' · R' if side>0 else '')+' · '+self.kind
+        verts=self.verts if side>=0 else [(-x,y,z) for x,y,z in self.verts]
+        faces=self.faces if side>=0 else [list(reversed(f)) for f in self.faces]
+        obj=assemble(name,verts,faces,self.uv if self.kind in KINDS[3:] else None,
                      self.tint,material,self.jig.collection)
         obj['surface']=self.kind
         obj['detail']=self.flags
-        if self.mirror:
+        obj['hinge']=self.joint+int(side>0)
+        obj['service']=self.service
+        if self.mirror and not side:
             m=obj.modifiers.new('L ↔ R   ·   X', 'MIRROR')
             m.use_mirror_merge=True
             m.merge_threshold=.000008
@@ -194,6 +200,7 @@ class Jig:
         self.six=car['id']=='2106'
         self.estate=car['id']=='2104'
         self.parts=[]
+        self.service=False
 
     def part(self,*args,**kwargs):
         p=Part(self,*args,**kwargs)
@@ -201,10 +208,11 @@ class Jig:
         return p
 
     def finish(self):
-        return [p.finish() for p in self.parts if p.faces]
+        return [p.finish(s) for p in self.parts if p.faces
+                for s in ((-1,1) if p.joint in (2,4) and p.mirror else (0,))]
 
 
-def pack(objects, groups, model):
+def pack(objects, groups, model, ambient=None):
     """Bake evaluated Blender modifiers. Share identical 04/05 parts by bitmask.
     Vertices are 14 bytes, positions in 0.1 mm. UV and split normals follow
     the actual triangle corners, including sharp chrome edges and mirrors.
@@ -226,23 +234,65 @@ def pack(objects, groups, model):
                     normal=game(m.corner_normals[j].vector)
                     tex=uv.uv[j].vector if uv else (0,0)
                     color=tint.data[j].color
+                    shade=ambient(m.vertices[m.loops[j].vertex_index].co) if ambient and not ob['hinge'] else 1.
                     record=struct.pack('<3h3b5B',*[round(c*10000) for c in pos],
                                        *[round(c*127) for c in normal],
-                                       *[srgb(c) for c in color[:3]],
+                                       *[srgb(c*shade) for c in color[:3]],
                                        *[round(c*255) for c in tex])
                     idx.append(verts.setdefault(record,len(verts)))
-            ident=struct.pack('<BBHH',KINDS.index(ob['surface']),ob['detail'],len(verts),len(idx))
+            ident=struct.pack('<BBHHB',KINDS.index(ob['surface']),ob['detail'] | (ob['hinge']<<2),
+                              len(verts),len(idx),int(ob.name[:2]))
             block=ident+b''.join(verts)+struct.pack(f'<{len(idx)}H',*idx)
             groups[block]=groups.get(block,0)|(1<<model)
         finally:
             evaluated.to_mesh_clear()
 
 
-def save_panels(groups, path):
-    raw=bytearray(struct.pack('<4sH',b'BLT1',len(groups)))
+def save_panels(groups, path, magic=b'BLT2'):
+    raw=bytearray(struct.pack('<4sH',magic,len(groups)))
     for block,mask in groups.items():
         raw.append(mask)
         raw.extend(block)
     data=gzip.compress(bytes(raw),compresslevel=9,mtime=0)
     Path(path).write_bytes(data)
     print(f'Panel library: {len(groups)} sections, {len(raw)} bytes, {len(data)} on disk')
+
+def service_shading(objects):
+    """Bake short-range sky occlusion into the service kit's vertex tints.
+    Always sample the bay with the lid off. No shadow-map pass or texture
+    at runtime. Different vehicles share the same mechanical drawing.
+    """
+    from mathutils.bvhtree import BVHTree
+    dg=bpy.context.evaluated_depsgraph_get()
+    points,faces=[],[]
+    for ob in objects:
+        if ob.get('hinge'):
+            continue
+        obj=ob.evaluated_get(dg)
+        m=obj.to_mesh()
+        try:
+            offset=len(points)
+            points.extend(v.co.copy() for v in m.vertices)
+            faces.extend(tuple(i+offset for i in t.vertices) for t in m.loop_triangles)
+        finally:
+            obj.to_mesh_clear()
+    tree=BVHTree.FromPolygons(points,faces,all_triangles=True)
+    directions=[]
+    count=16
+    for k in range(count):
+        a=k*math.pi*(3-5**.5)
+        t=(k+.5)/count
+        w=math.sqrt(1-t*t)
+        directions.append(Vector((w*math.cos(a),w*math.sin(a),t)))
+    cache={}
+    def visibility(point):
+        key=tuple(round(x,4) for x in point)
+        if key not in cache:
+            shade=0
+            for direction in directions:
+                distance=tree.ray_cast(point+direction*.0016,direction,.265)[3]
+                if distance is not None:
+                    shade+=1.0-ramp(.015,.265,distance)
+            cache[key]=1.0-.707*shade/count
+        return cache[key]
+    return visibility

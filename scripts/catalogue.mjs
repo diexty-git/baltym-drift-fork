@@ -96,6 +96,23 @@ try {
       );
       await waitImg();
     }
+    await page.locator('[data-mode=parts]').tap();
+    assert.equal(new URL(page.url()).hash, '#parts-' + id);
+    for (const [i, view] of ['parts', 'open', 'engine', 'inside'].entries()) {
+      if (i) await page.locator('#next').tap();
+      await page.waitForFunction(
+        (suffix) => document.getElementById('photo').src.endsWith(suffix),
+        id + '-' + view + '.jpg'
+      );
+      await waitImg();
+      assert.equal(await page.locator('#photo').evaluate((p) => p.naturalWidth), 1920);
+      assert.ok(
+        (await page.locator('#jump').getAttribute('href')).endsWith(
+          '#' + ['assembly', 'parts', 'engine', 'doors'][i] + '-' + id
+        )
+      );
+      if (i === 0 && id === '2105') await screen('assembly');
+    }
     await page.locator('[data-mode=game]').tap();
     await page.locator('#split').waitFor();
     for (const name of ['before', 'old']) {
@@ -111,6 +128,14 @@ try {
     await waitImg();
   }
   await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto(root + 'models/#parts-2105');
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-parts.jpg'));
+  await waitImg();
+  await screen('landscape-assembly');
+  await page.locator('[data-car="2104"]').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2104-parts.jpg'));
+  await page.locator('[data-mode=studio]').tap();
+  await waitImg();
   await screen('landscape');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('[data-mode=game]').tap();

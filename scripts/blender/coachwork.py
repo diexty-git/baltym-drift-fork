@@ -18,7 +18,8 @@ def decks(jig, front=True):
         return
     six=jig.six
     tag='01  Bonnet' if front else '02  Boot'
-    sheet=jig.part(tag+' · pressed sheet','paint', mirror=True, fine=True)
+    joint=1 if front else 0
+    sheet=jig.part(tag+' · pressed sheet','paint', mirror=True, fine=True,joint=joint)
     lip=jig.part(tag+' · folded seam','trim',mirror=True, fine=True)
     points=jig.data['bonnet' if front else 'boot']
     tip=1 if front else -1
@@ -54,32 +55,57 @@ def decks(jig, front=True):
     rows=[[sample(t,u) for u in cols] for t in ts]
     # Close the return behind the wing and the slight difference between
     # the anchor interpolation and the valance's sampling.
+    # Split the moving lid from the two fixed wing rails. Both folded
+    # edges descend into the shut line with the rubber strip in the gap.
+    if front:
+        rail=jig.part('01  Wings · rain channel','paint',mirror=True,fine=True)
+        idx=cols.index(.938)
+        rails=[r[idx+1:] for r in rows]
+        rail.grid(rails,WHITE)
+        rail.grid([[r[0] for r in rails],[(r[0][0],r[0][1]-.014,r[0][2]) for r in rails]],0xc3c5cc)
+        outside=[r[-1] for r in rails]
+        rail.grid([outside,[(x+.001,y+.01,z) for x,y,z in outside]],WHITE)
+        # The vents rise with the lid. Wipers sit on a separate fixed cowl.
+        inner=cols[:idx+1]
+        lip.grid([[sample(t,u,.001) for t in ts] for u in [.942,.944,.946]],0x181a1d)
+        cowl=jig.part('03  Cowl · fixed deck','paint',mirror=True,fine=True)
+        cowl_rows=[[sample(t,u) for u in inner] for t in [.94,.964,.982,1.]]
+        cowl.grid(cowl_rows,WHITE)
+        cowl.grid([cowl_rows[0],[(x,y-.015,z) for x,y,z in cowl_rows[0]]],0x9a9da5)
+        lip.grid([[sample(t,u,-.003) for u in inner] for t in [.935,.941]],0x11181c)
+        rows=[[sample(t,u) for u in inner] for t in ts if t<=.925]
+        rows.append([sample(.934,u) for u in inner])
     sheet.grid(rows,WHITE)
     sheet.grid([rows[0],[(x,y-.012,z+tip*.0018) for x,y,z in rows[0]]],0xd1d5db)
     edge=[r[-1] for r in rows]
-    sheet.grid([edge,[(x+.001,y+.01,z) for x,y,z in edge]],WHITE)
-    lip.grid([[sample(t,u,.0016) for t in ts] for u in [.939,.944,.95]],0x291c21)
-    if not front or six:
-        gap=.94 if front else .88
+    if front:
+        sheet.grid([edge,[(x-.001,y-.009,z) for x,y,z in edge]],0xacb2bd)
+        sheet.grid([rows[-1],[(x,y-.012,z-.0018) for x,y,z in rows[-1]]],0xb8c2c8)
+    else:
+        sheet.grid([edge,[(x+.001,y+.01,z) for x,y,z in edge]],WHITE)
+        lip.grid([[sample(t,u,.0016) for t in ts] for u in [.939,.944,.95]],0x291c21)
+    if not front:
+        gap=.88
         lip.grid([[sample(t,u,.0016) for u in cols if u<=.938] for t in [gap-.003,gap+.003]],BLACK)
     if not front:
         return
     # Tapered intake slots, pressed cover and two washer jets.
-    louvre=jig.part('03  Cowl · slots','trim',mirror=True,fine=True)
+    louvre=jig.part('03  Cowl · slots','trim',mirror=True,fine=True,joint=1)
     for j in range(19 if six else 16):
         u=.19+j*.0178
         louvre.grid([[sample(t,u+a,.0024) for a in [0,.0097]] for t in [.848,.882,.916]],BLACK)
-    highlight=jig.part('03  Cowl · rolled edges','paint',mirror=True,fine=True)
+    highlight=jig.part('03  Cowl · rolled edges','paint',mirror=True,fine=True,joint=1)
     for j in range(19 if six else 16):
         u=.19+j*.0178
         highlight.grid([[sample(t,u+a,h) for a,h in [(.0097,.0024),(.012,.0044),(.017,.001)]]
                         for t in [.848,.883,.916]],0xd2d6da)
-    nozzle=sample(.928,.353)
-    louvre.bezel(lambda u,v,d:(nozzle[0]+u,nozzle[1]+d,nozzle[2]+v),
-                  .024,.016,.005, [(.0,-.001),(.002,.006),(.005,.01)],RUBBER,1,True)
+    nozzle=sample(.951,.399 if six else .353)
+    jet=jig.part('03  Cowl · washer jet','trim',mirror=True,fine=True)
+    jet.bezel(lambda u,v,d:(nozzle[0]+u,nozzle[1]+d,nozzle[2]+v),
+                  .024,.015,.005, [(.0,-.001),(.002,.006),(.005,.01)],RUBBER,1,True)
     # Flush competition fasteners fit only a racing build.
-    pins=jig.part('04  Quarter turn · stud','metal',mirror=True,fine=True,race=True)
-    clips=jig.part('04  Quarter turn · spring','trim',mirror=True,fine=True,race=True)
+    pins=jig.part('04  Quarter turn · stud','metal',mirror=True,fine=True,race=True,joint=1)
+    clips=jig.part('04  Quarter turn · spring','trim',mirror=True,fine=True,race=True,joint=1)
     x,y,z=sample(.169,.851)
     def pin(a,b,d):
         return x+a,y+d+.105*b-.069*a,z+b
@@ -100,9 +126,10 @@ def sides(jig):
             k=next(i for i,p in enumerate(points[1:]) if p[1]>y-.00001)
             (x0,y0,_),(x1,y1,_)=points[k:k+2]
             return blend(x0,x1,(y-y0)/(y1-y0))+t,y,z+u
-        handle=jig.part('05  '+name+' door · seal','trim',mirror=True)
-        lever=jig.part('05  '+name+' door · lever','metal',mirror=True)
-        handle.bezel(bowl,.175,.067,.012,[(0,-.004),(.001,.005),(.006,.011),(.014,.006)],
+        joint=2 if name=='Front' else 4
+        handle=jig.part('05  '+name+' door · seal','trim',mirror=True,joint=joint)
+        lever=jig.part('05  '+name+' door · lever','metal',mirror=True,joint=joint)
+        handle.bezel(bowl,.175,.067,.012,[(0,-.004),(.001,.005),(.006,.011),(.014,-.002)],
                      BLACK,2,True)
         if c:
             lever.bezel(bowl,.173,.064,.01,[(0,.005),(.003,.013),(.006,.013),(.009,.008)],BRIGHT,2)
@@ -114,8 +141,8 @@ def sides(jig):
         for k in (0,-1):
             lever.face([row[k] for row in rows],SATIN)
         handle.grid([[bowl(u,v,.0205+rise) for u,rise in h] for v in [-.006,-.002]],0x29333a)
-    rim=jig.part('06  Lock · barrel','metal',mirror=True)
-    key=jig.part('06  Lock · keyway','trim',mirror=True)
+    rim=jig.part('06  Lock · barrel','metal',mirror=True,joint=2)
+    key=jig.part('06  Lock · keyway','trim',mirror=True,joint=2)
     x,y,z=sockets['0.268'][3]
     def lock(u,v,t):
         return x+t,y+v,z+u
@@ -146,9 +173,9 @@ def sides(jig):
     a=m['angle']
     def loc(u,v,d):
         return x+u*cos(a)+d*sin(a),y+v-.029*d,z-u*sin(a)+d*cos(a)
-    mirror=jig.part('08  Mirror · housing','metal' if c else 'trim',mirror=True)
-    rubber=jig.part('08  Mirror · joint','trim',mirror=True)
-    silver=jig.part('08  Mirror · silver','metal',mirror=True)
+    mirror=jig.part('08  Mirror · housing','metal' if c else 'trim',mirror=True,joint=2)
+    rubber=jig.part('08  Mirror · joint','trim',mirror=True,joint=2)
+    silver=jig.part('08  Mirror · silver','metal',mirror=True,joint=2)
     stem=mirror if c else rubber
     stem.pipe([(.741,.907,z+.02),(.797,.928,z+.007),loc(-.049,-.031,-.004)],.015,
               SATIN if c else RUBBER,7)

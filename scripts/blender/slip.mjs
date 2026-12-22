@@ -6,6 +6,8 @@ import { AXLES, sprungPose } from '../../src/dimensions.js';
 import { vehicleSpec } from '../../src/specs.js';
 import { STEP } from '../../src/physics.js';
 import { wrap } from '../../src/math.js';
+import { Batch } from '../../src/geometry.js';
+import { racer } from '../../src/racer.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const fps = 30,
@@ -55,6 +57,14 @@ for (const s of records) {
   s.rear -= snap.rear;
 }
 await mkdir('qa/coachwork', { recursive: true });
+// In the service view the seats are empty. Attach the game's articulated
+// pilot just for the run, including the steering wheel held in his hands.
+const pilot = new Batch();
+racer(pilot, false);
+await writeFile(
+  'qa/coachwork/pilot.json',
+  JSON.stringify(pilot, (_, v) => (typeof v === 'number' ? +v.toFixed(7) : v))
+);
 await writeFile(
   'qa/coachwork/slide.json',
   JSON.stringify({ fps, frames, offset, records }, (_, v) => (typeof v === 'number' ? +v.toFixed(7) : v))

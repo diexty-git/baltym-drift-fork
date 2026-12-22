@@ -65,11 +65,12 @@ export function contactTexture() {
 // One continuous ambient contact patch for the floor pan, four tyres and
 // the displaced soft shadow. All distances are in chassis metres, so the
 // front contact patches turn with the wheels even in a slow-motion replay.
-function underbody(chassis, size) {
+function underbody(chassis, size, workshop) {
   const material = new T.ShaderMaterial({
     uniforms: {
       sunShift: { value: new T.Vector3() },
       steering: { value: new T.Vector4(1, 0, 1, 0) },
+      shift: { value: new T.Vector3() },
     },
     transparent: true,
     depthWrite: false,
@@ -83,6 +84,7 @@ function underbody(chassis, size) {
       varying vec2 q;
       uniform vec3 sunShift;
       uniform vec4 steering;
+      uniform vec3 shift;
       float contact(vec2 p,vec2 halfSize,float blur){
         vec2 d=max(vec2(0.),abs(p)-halfSize);
         return 1.-smoothstep(.0,blur*blur,dot(d,d));
@@ -93,8 +95,9 @@ function underbody(chassis, size) {
         float ao=contact(floorPt,vec2(.382,1.485),.782);
         float front=q.y-${'(' + AXLES[0] + ')'};
         float rear=q.y-${AXLES[1]};
+        front-=shift.y;rear-=shift.z;
         bool turn=abs(front)<abs(rear);
-        vec2 w=vec2(q.x-sign(q.x)*(turn?${TRACK[0]}:${TRACK[1]}),turn?front:rear);
+        vec2 w=vec2(q.x-sign(q.x)*(shift.x+ (turn?${TRACK[0]}:${TRACK[1]})),turn?front:rear);
         if(turn){
           vec2 sc=q.x<0.?steering.xy:steering.zw;
           w=vec2(dot(sc,w),dot(vec2(-sc.y,sc.x),w));
@@ -107,7 +110,7 @@ function underbody(chassis, size) {
         #include <colorspace_fragment>
       }`,
   });
-  const geo = new T.PlaneGeometry(3.92, 5.98);
+  const geo = new T.PlaneGeometry(workshop ? 5.2 : 3.92, 5.98);
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0.018, size.center);
   const shadow = new T.Mesh(geo, material);
@@ -116,7 +119,7 @@ function underbody(chassis, size) {
   return shadow;
 }
 
-export function createVehicle(scene, config, maps, low = false, crowd = false) {
+export function createVehicle(scene, config, maps, low = false, crowd = false, workshop = null) {
   const group = new T.Group(),
     chassis = new T.Group(),
     body = new T.Group();
@@ -127,8 +130,17 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const size = dimensions(cfg.model);
   const panels = maps.coachwork?.[cfg.model];
   const b = {
-    paint: new Batch(reflections(env, color, 0.054, 125, { specular: 0x3c4a5b })),
-    trim: new Batch(matte()),
+    paint: new Batch(reflections(env, color, 0.078, 125, { specular: 0x3c4a5b })),
+    trim: new Batch(
+      workshop
+        ? new T.MeshPhongMaterial({
+            vertexColors: true,
+            side: T.DoubleSide,
+            specular: 0x414952,
+            shininess: 36,
+          })
+        : matte()
+    ),
     driver: new Batch(matte()),
     metal: new Batch(reflections(env, 0xffffff, 0.69, 117, { specular: 0x98a4ac })),
     size,
@@ -156,6 +168,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     classic: cfg.model === 1,
     wagon: cfg.model === 2,
     coachbuilt: !!panels,
+    workshop: !!(workshop && panels && !low),
     low,
     cfg,
   };
@@ -173,7 +186,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const detailed = new T.Group();
   body.add(detailed);
   const distant = outline(body, b, crowd ? maps.ice : null, true);
-  let pilot, wheelState, poseDriver;
+  let pilot, wheelState, poseDriver, swing;
   const buildClose = () => {
     if (crowd) {
       const map = b.decals.mat.map;
@@ -181,14 +194,20 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
       if (b.printOnSteel) b.printOnSteel.value = b.decals.mat.map;
       map.dispose();
     }
+    const mount = b.workshop ? workshop.movingPanels(b) : null;
     shell(b);
     cabin(b);
     lamps(b);
     if (panels) fitPanels(b, panels);
+    if (mount) {
+      workshop.furnish(b);
+      fitPanels(b, workshop.parts[cfg.model]);
+      swing = mount(detailed);
+    }
     for (const batch of Object.values(b)) {
       if (!(batch instanceof Batch)) continue;
-      const mesh = batch.finish(detailed);
-      if (batch === b.driver) {
+      const mesh = mount ? null : batch.finish(detailed);
+      if (mesh && batch === b.driver) {
         pilot = mesh;
         poseDriver = poseRacer(mesh, batch.joints);
         batch.joints = null;
@@ -202,7 +221,8 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
       cfg,
       low ? receiveLamps(matte(), maps.ice) : winterWheel(maps, cfg.wheels === 4),
       low,
-      b.metal.mat
+      b.metal.mat,
+      b.workshop
     );
   };
   if (crowd) {
@@ -211,12 +231,13 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   } else buildClose();
   let cockpit = null;
   const windscreen = low ? null : makeWindscreen(body, maps);
-  const shadow = underbody(chassis, size);
+  const shadow = underbody(chassis, size, b.workshop);
   group.name = 'ВАЗ-' + spec.id;
   const between = new T.Vector3();
   const car = {
     group,
     coachbuilt: b.coachbuilt,
+    swing,
     body,
     cfg,
     shadow,
@@ -258,7 +279,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
           distant(!near);
         }
       }
-      wheelState?.(s, detailed.visible && !inside);
+      wheelState?.(s, detailed.visible && !inside, swing?.axles);
       if (detailed.visible && !inside) poseDriver?.(s);
       const c = Math.cos(s.yaw),
         a = Math.sin(s.yaw);
@@ -266,12 +287,13 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
       b.brakes.mat.color.set(braking > 0.19 ? 0xff4931 : 0xdc160d);
       b.reversing.mat.color.set(s.gear < 0 ? 0xfff9db : 0x8b9a9f);
       const twilight = maps.ice.dusk.value;
-      beams.visible = !inside && distance < 115 ** 2;
+      beams.visible = !inside && distance < 115 ** 2 && !swing?.separation;
       const haze = beams.material.uniforms;
       haze.brake.value = braking;
       haze.cones.value = +((!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2));
       shadow.visible = distance < 95 ** 2 && !inside;
       const dark = shadow.material.uniforms;
+      if (swing) dark.shift.value.fromArray(swing.axles);
       dark.sunShift.value.set(
         0.47 * (sun.x * c + sun.z * a),
         0.47 * (-sun.x * a + sun.z * c),

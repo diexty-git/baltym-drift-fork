@@ -161,7 +161,7 @@ export class World {
     this.cam.aspect = w / h;
     this.cam.clearViewOffset();
     this.mirror.resize(w, h, tier === 2);
-    if (this.mirror.enabled !== (tier > 0)) this.mirror.dirty = true;
+    if (this.mirror.enabled !== tier > 0) this.mirror.dirty = true;
     this.mirror.enabled = tier > 0;
     this.px = h * dpr;
     this.mirrorSkip = 0;
@@ -211,12 +211,48 @@ export class World {
     if (this.driver) this.driver.group.visible = true;
     this.mirrorSkip = 0;
   }
+  async prepareWorkshop() {
+    if (this.workshop) return true;
+    if (!this.workshopLoading) {
+      const library = this.panelsReady.then(() => this.maps.coachwork || loadCoachwork(false, true));
+      const kit =
+        this.kitTools ||
+        import('./service.js').catch(() => {
+          // Some WebViews remember a failed module import for the entire tab.
+          const file = document.querySelector('meta[name="baltym-workshop"]')?.content;
+          if (!/^assets\/service-[\w-]+\.js$/.test(file)) return null;
+          const source = new URL(file, location.href);
+          source.searchParams.set('retry', String(Date.now()));
+          return import(/* @vite-ignore */ source.href);
+        });
+      this.workshopLoading = Promise.all([
+        library,
+        this.kitParts || loadCoachwork(true, !!this.kitFailed),
+        kit,
+      ])
+        .then(([panels, parts, tools]) => {
+          if (panels) this.maps.coachwork = panels;
+          if (parts) this.kitParts = parts;
+          if (tools) this.kitTools = tools;
+          if (!panels || !parts || !tools) return false;
+          this.workshop = { parts, furnish: tools.furnish, movingPanels: tools.movingPanels };
+          return true;
+        })
+        .catch(() => false)
+        .finally(() => {
+          this.kitFailed = !this.workshop;
+          this.workshopLoading = null;
+        });
+    }
+    return this.workshopLoading;
+  }
   setCar(config) {
-    const key = JSON.stringify(config);
+    const kit = this.inspection && this.workshop;
+    const key = JSON.stringify(config) + (kit ? '/inspection' : '');
     if (key === this.config && (!this.maps.coachwork || this.driver?.coachbuilt)) return;
     this.config = key;
     this.driver?.dispose();
-    this.driver = createVehicle(this.scene, config, this.maps);
+    this.driver = createVehicle(this.scene, config, this.maps, false, false, kit);
     this.mirrorSkip = 0;
   }
   prepareCabin(car, view) {

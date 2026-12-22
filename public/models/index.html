@@ -514,8 +514,12 @@
           width: 100%;
           flex: auto;
         }
+        .mode {
+          gap: 3px;
+        }
         .mode button {
-          padding: 8px 7px;
+          padding: 8px 5px;
+          font-size: clamp(12px, 3.55vw, 14px);
         }
         .modebar {
           gap: 10px;
@@ -525,6 +529,12 @@
         }
       }
       @media (max-width: 359px) {
+        .mode button {
+          padding-inline: 4px;
+        }
+        .mode button svg {
+          display: none;
+        }
         .logo {
           font-size: 13px;
           white-space: nowrap;
@@ -599,8 +609,9 @@
         .mode button {
           min-height: 36px;
           flex: 1;
-          padding: 7px;
-          font-size: 13px;
+          padding: 7px 3px;
+          flex: 1 0 45%;
+          font-size: 12px;
         }
         .stage {
           grid-column: 1;
@@ -692,6 +703,7 @@
       <div class="row modebar">
         <div class="mode" role="group" aria-label="Материал">
           <button data-mode="studio" aria-pressed="true">Студия</button>
+          <button data-mode="parts" aria-pressed="false">Сборка</button>
           <button data-mode="game" aria-pressed="false">До и после</button>
           <button id="film" data-mode="film" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v20l16-10Z" /></svg>Заезд
@@ -778,7 +790,37 @@
           'Длинная крыша с рёбрами жёсткости, отдельное боковое окно, задний дворник и вертикальные фонари.',
         ],
       };
-      const modes = { studio: ['show', 'back', 'close'], game: ['game', 'face'] };
+      const modes = {
+        studio: ['show', 'back', 'close'],
+        parts: ['parts', 'open', 'engine', 'inside'],
+        game: ['game', 'face'],
+      };
+      const sections = [
+        [
+          'Кузов по частям',
+          'Крылья, двери, оптика и колёса сняты со своих креплений. В игре машину можно собрать обратно и рассмотреть с любой стороны.',
+          'assembly',
+          'Собрать машину в 3D',
+        ],
+        [
+          'Двери и капот',
+          'Капот откидывается вперёд. На каждой двери вместе с рамкой движутся стекло, обшивка, ручка и молдинг.',
+          'parts',
+          'Открыть машину в 3D',
+        ],
+        [
+          'Под капотом',
+          'У круглого воздушного фильтра видны свечные провода, привод вентилятора, аккумулятор и бачки.',
+          'engine',
+          'Рассмотреть двигатель в 3D',
+        ],
+        [
+          'Салон',
+          'Поверни машину, чтобы рассмотреть обивки, приборы и руль. В осмотре можно переключаться между классическим и дрифтовым салонами.',
+          'doors',
+          'Заглянуть в салон в 3D',
+        ],
+      ];
       const films = {
         blender: {
           src: 'physics.mp4',
@@ -801,11 +843,13 @@
         rev = 0;
       const pick = () => {
         const key = location.hash.slice(1);
-        car = owns(cars, key) ? key : '2105';
+        const parts = /^parts-(210[456])$/.exec(key);
+        car = parts ? parts[1] : owns(cars, key) ? key : '2105';
         if (owns(films, key)) {
           clip = key;
           mode = 'film';
-        } else if (mode === 'film') mode = 'studio';
+        } else if (parts) mode = 'parts';
+        else if (mode !== 'game') mode = 'studio';
         index = 0;
         draw();
       };
@@ -885,6 +929,13 @@
         $('copy').textContent = compare
           ? 'Сдвинь разделитель, чтобы сравнить кузова с одного ракурса. Стрелки переключают общий и крупный планы.'
           : data[4];
+        if (mode === 'parts') {
+          const [title, description, view, action] = sections[index];
+          $('caption').textContent = 'ВАЗ-' + car + ' · ' + title;
+          $('copy').textContent = description;
+          $('jump').textContent = action + ' →';
+          $('drive').href = $('jump').href = '../#' + view + '-' + car;
+        }
         $('count').textContent = index + 1 + ' / ' + modes[mode].length;
         $('badge').textContent = compare ? 'До' : 'Blender · ' + $('count').textContent;
         $('zoom').href = photo;
@@ -897,7 +948,11 @@
             'ВАЗ-' +
             car +
             ' · ' +
-            (compare ? 'после обновления' : ['вид спереди', 'вид сзади', 'оптика'][index]);
+            (compare
+              ? 'после обновления'
+              : mode === 'parts'
+                ? sections[index][0]
+                : ['вид спереди', 'вид сзади', 'оптика'][index]);
           $('photo').src = photo;
           $('photo').hidden = false;
           if (compare) $('old').src = previous;
@@ -911,15 +966,17 @@
       }
       for (const btn of document.querySelectorAll('[data-car]'))
         btn.onclick = () => {
-          location.hash = btn.dataset.car;
+          location.hash = (mode === 'parts' ? 'parts-' : '') + btn.dataset.car;
         };
       for (const btn of document.querySelectorAll('[data-mode]'))
         btn.onclick = () => {
-          const leaving = mode === 'film';
           mode = btn.dataset.mode;
           index = 0;
-          if (mode === 'film' || leaving)
-            history.replaceState(null, '', '#' + (mode === 'film' ? clip : car));
+          history.replaceState(
+            null,
+            '',
+            '#' + (mode === 'film' ? clip : (mode === 'parts' ? 'parts-' : '') + car)
+          );
           draw(mode === 'film');
         };
       for (const btn of document.querySelectorAll('[data-clip]'))
