@@ -268,7 +268,7 @@ function preview66() {
   openDialog('', '');
   ui.replaceChildren();
   changeScreen('replay');
-  replays.start(world, 'home', null, demo66());
+  replays.start('home', null, demo66());
   lastTime = performance.now();
 }
 function drive66(time) {
@@ -346,7 +346,7 @@ function start(
   }
   if (mode === 'online') network.prepare();
   if (track.arena) world.parking.reset();
-  hud.start(run);
+  hud.start(run, p.settings.assist);
   poses = new PoseSmoother();
   if (!run.practice66) replays.begin(world, run);
   recorder.begin(run, !run.practice66);
@@ -463,7 +463,7 @@ function dispatch(id, value) {
     openDialog('', '');
     ui.replaceChildren();
     changeScreen('replay');
-    replays.start(world, origin, network.ready ? network.voice : null);
+    replays.start(origin, network.ready ? network.voice : null);
     lastTime = performance.now();
     return;
   }
@@ -984,6 +984,7 @@ async function boot() {
     if (!world.lite && restartLight()) return;
     throw error;
   }
+  replays.world = world;
   stats.flush();
   const code = inviteCode();
   arrival?.progress('Ставим машину на старт…');

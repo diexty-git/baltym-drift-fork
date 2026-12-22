@@ -105,6 +105,7 @@ export class Gallery {
     const t = this.replays.latest;
     const canReplay = t && document.body.dataset.screen !== 'pause';
     if (seq !== this.seq || !this.shown) return;
+    const cameras = this.replays.cameraOrder.length;
     const { auto, level, telemetry } = r.prefs;
     const list = r.store.items;
     const clip = list.find((c) => c.id === id) || list[0];
@@ -129,7 +130,7 @@ export class Gallery {
       : ''
   }
   <div class="clipSide">
-   ${canReplay ? `<div class="savedReplay"><button data-action="replay">${icon('play')}<span><b>Последний повтор</b><small>${course(t)} · ${duration(t.duration)} · 7 камер</small></span></button><button data-action="clip-forget" title="Удалить повтор" aria-label="Удалить повтор">${icon('close')}</button></div>` : ''}
+   ${canReplay ? `<div class="savedReplay"><button data-action="replay">${icon('play')}<span><b>Последний повтор</b><small>${course(t)} · ${duration(t.duration)} · ${cameras} ${cameras === 4 ? 'камеры' : 'камер'}</small></span></button><button data-action="clip-forget" title="Удалить повтор" aria-label="Удалить повтор">${icon('close')}</button></div>` : ''}
    <div class="line"><b>На устройстве · ${list.length} из ${CLIP_LIMIT}</b>
     ${r.active ? button('clip-end', 'Сохранить', 'stop') : r.pending ? '<small>Сохраняем…</small>' : ''}
    </div>

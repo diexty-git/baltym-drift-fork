@@ -137,7 +137,10 @@ try {
     false
   );
   await screen('film');
-  for (const [name, src, width] of [['muse', 'teaser.mp4', 1280]]) {
+  for (const [name, src, width] of [
+    ['muse', 'teaser.mp4', 1280],
+    ['blender', 'physics.mp4', 1920],
+  ]) {
     const play = page.locator('[data-clip="' + name + '"]');
     // WebKit on Windows delegates media to its native player. It can play
     // the entire video without reporting a network event to Playwright.
@@ -147,12 +150,15 @@ try {
     await requested;
     assert.ok((await page.locator('#jump').getAttribute('href')).endsWith('#66'));
     assert.ok((await video.getAttribute('src')).endsWith(src));
+    assert.equal(new URL(page.url()).hash, '#' + name);
+    assert.equal(await play.getAttribute('aria-pressed'), 'true');
     assert.ok((await page.locator('#download').getAttribute('href')).endsWith(src));
     assert.ok((await page.locator('#save').getAttribute('href')).endsWith('/Baltym-66.blend'));
     if (mp4) {
-      await page.waitForFunction(
-        () => document.querySelector('video').currentTime > 0.04 || !!document.querySelector('video').error
-      );
+      await page.waitForFunction((src) => {
+        const v = document.querySelector('video');
+        return !!v.error || (v.currentSrc.endsWith(src) && v.readyState >= 2 && v.currentTime > 0.04);
+      }, src);
       const result = await video.evaluate((v) => [
         v.duration,
         v.videoWidth,
@@ -177,6 +183,8 @@ try {
   await page.locator('[data-mode=studio]').tap();
   await waitImg();
   await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-show.jpg'));
+  assert.equal(new URL(page.url()).hash, '#2105');
+  assert.ok((await page.locator('#jump').getAttribute('href')).endsWith('#2105'));
   assert.ok(await video.evaluate((v) => v.paused && !v.hasAttribute('src')));
   await page.locator('#film').tap();
   await page.locator('#movie').waitFor();

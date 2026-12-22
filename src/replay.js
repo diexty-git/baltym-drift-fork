@@ -105,7 +105,11 @@ export class Replays {
       this.toast('Не удалось удалить сохранённый повтор.');
     }
   }
-  start(world, origin, voice, demo = null) {
+  get cameraOrder() {
+    return this.world.lite ? liteOrder : viewOrder;
+  }
+  start(origin, voice, demo = null) {
+    const world = this.world;
     const t = demo ?? this.latest;
     if (!t) return;
     // Keep the optional demonstration separate from the player's saved tape,
@@ -114,7 +118,6 @@ export class Replays {
     this.isDemo = !!demo;
     this.origin = origin;
     this.active = true;
-    this.world = world;
     this.time = 0;
     this.rateIndex = 0;
     this.view = demo && !world.lite ? PASS_VIEW : 4;
@@ -186,7 +189,7 @@ export class Replays {
   }
   camera(offset) {
     this.touches.clear();
-    const options = this.world.lite ? liteOrder : viewOrder;
+    const options = this.cameraOrder;
     this.view = options[mod(options.indexOf(this.view) + offset, options.length)];
     if (this.view === 6) {
       const film = this.world.film;

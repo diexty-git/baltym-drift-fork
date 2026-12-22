@@ -49,6 +49,31 @@ const scene = (label) =>
   args.includes('--shots')
     ? p.screenshot({ path: 'qa/ride66-' + name + '-' + label + '.jpg', quality: 94 })
     : Promise.resolve();
+async function driveByTouch() {
+  const session = await p.context().newCDPSession(p);
+  const press = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const gas = p.locator('[data-pad=gas]');
+  const pedal = await gas.boundingBox();
+  const wheel = await p.locator('#steer-pad').boundingBox();
+  const foot = { x: pedal.x + pedal.width / 2, y: pedal.y + pedal.height * 0.3, id: 0 };
+  const hand = { x: wheel.x + wheel.width * 0.78, y: wheel.y + wheel.height / 2, id: 1 };
+  await press('touchStart', foot);
+  await p.locator('#raceHint').waitFor({ state: 'hidden' });
+  await p.locator('[data-pad=gas].pressed').waitFor();
+  await press('touchStart', foot, hand);
+  await p.locator('[data-pad=right].pressed').waitFor({ state: 'attached' });
+  await p.waitForTimeout(250);
+  await press('touchMove', { ...foot, y: foot.y + 7 + pedal.height / 4 }, hand);
+  await p.waitForFunction(() => {
+    const pct = parseFloat(document.querySelector('[data-pad=gas]').style.getPropertyValue('--pedal'));
+    return pct > 30 && pct < 70;
+  });
+  await p.waitForTimeout(480);
+  await press('touchEnd');
+  await p.locator('[data-pad].pressed').first().waitFor({ state: 'detached' });
+  await session.detach();
+  console.log('Two fingers after handoff, full to half throttle, steering and release OK');
+}
 try {
   await mkdir('qa', { recursive: true });
   await p.goto((url || server.resolvedUrls.local[0]) + (lite ? '?lite=1' : '') + '#66', {
@@ -71,14 +96,17 @@ try {
   await tap('drive-66');
   await p.waitForFunction(() => document.getElementById('kmh')?.textContent === '52');
   await p.locator('#prompt', { hasText: '№66' }).waitFor();
+  assert.match(await p.locator('#raceHint .touchGuide').innerText(), /вправо/);
   assert.equal(await p.locator('#angle').innerText(), '44°');
   await scene('control');
   await p.setViewportSize({ width: 844, height: 390 });
   await scene('ready');
-  await p.keyboard.down('w');
-  await p.locator('#raceHint').waitFor({ state: 'hidden' });
-  await p.waitForTimeout(840);
-  await p.keyboard.up('w');
+  if (wk) {
+    await p.keyboard.down('w');
+    await p.locator('#raceHint').waitFor({ state: 'hidden' });
+    await p.waitForTimeout(840);
+    await p.keyboard.up('w');
+  } else await driveByTouch();
   await scene('drive');
   await tap('recover');
   await p.locator('#raceHint').waitFor();

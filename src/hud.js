@@ -22,7 +22,7 @@ export class Hud {
   constructor(root) {
     this.root = root;
   }
-  start(run) {
+  start(run, assist) {
     const t = run.track,
       online = run.mode === 'online',
       meet = t.arena && online;
@@ -83,6 +83,14 @@ export class Hud {
       this.cue = this.root.querySelector('#lessonCue');
       this.cueText = this.root.querySelector('#lessonHint');
       return;
+    }
+    // Match the driver's input only while the turn is held. On the exit
+    // and in manual modes the driver needs a different steering angle.
+    if (run.practice66 && assist === 2 && run.car.turn > 0.9) {
+      const hint = this.nodes.raceHint;
+      hint.querySelector('.touchGuide').textContent = 'Держи газ и поворот вправо';
+      hint.querySelector('.keyGuide').innerHTML = '<b>W + D</b> Удерживай газ и поворот вправо';
+      hint.querySelector('.padGuide').textContent = 'RT / R2 и стик вправо по дуге';
     }
     this.nodes.prompt.textContent = run.practice66
       ? 'Тренировка №66 · без наград'

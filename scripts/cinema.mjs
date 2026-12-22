@@ -118,6 +118,7 @@ try {
   await p.reload();
   await p.locator('.home').waitFor();
   await tap('clips');
+  assert.match(await p.locator('.savedReplay small').innerText(), /8 камер$/);
   await tap('replay');
   await p.locator('.director').waitFor();
   await p.setViewportSize({ width: 390, height: 844 });
@@ -129,7 +130,7 @@ try {
   await tap('clip-forget');
   await p.locator('.savedReplay').waitFor({ state: 'detached' });
   assert.deepEqual(await storage(), stats);
-  console.log(label, 'reload, render, 7 cameras, deletion, unchanged profile and scores');
+  console.log(label, 'reload, render, 8 cameras, deletion, unchanged profile and scores');
   assert.deepEqual(errors, []);
 } catch (e) {
   console.log('FAIL', e.stack.slice(0, 520), (await p.locator('body').innerText()).slice(-370));

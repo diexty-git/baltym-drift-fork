@@ -7,7 +7,6 @@ from pathlib import Path
 from math import radians
 import sys, json, argparse
 import bpy
-from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode=True
@@ -105,11 +104,33 @@ def bloom(scene):
     graph.links.new(glare.outputs['Image'],out.inputs[0])
 
 
+def soundtrack(scene,tmp):
+    path=tmp/'engine.wav'
+    if not path.is_file():
+        raise RuntimeError('Run node scripts/blender/engine.mjs first')
+    # A sound strip retains its own source directory, separate from Sound.
+    # Work in the audio folder first so both names become portable // paths.
+    saved=bpy.ops.wm.save_as_mainfile(filepath=str(tmp/'mix.blend'),compress=True,
+                                     relative_remap=False)
+    assert 'FINISHED' in saved
+    editor=scene.sequence_editor_create()
+    seq=editor.strips.new_sound('VAZ · 4 cylinders / ice',str(path),1,1)
+    assert seq.duration==scene.frame_end and seq.sound.channels=='STEREO'
+    seq.sound.pack()
+    bpy.ops.file.make_paths_relative()
+    assert seq.sound.packed_file.size==path.stat().st_size
+    assert seq.sound.filepath=='//engine.wav'
+    scene.render.use_sequencer=False
+    scene.sync_mode='AUDIO_SYNC'
+    scene.use_audio_scrub=True
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--frames',nargs='+',type=int,default=[])
     parser.add_argument('--film',action='store_true')
     parser.add_argument('--save',action='store_true')
+    parser.add_argument('--sound',action='store_true')
     parser.add_argument('--final',action='store_true')
     parser.add_argument('--samples',type=int,default=0)
     parser.add_argument('--start',type=int,default=1)
@@ -153,6 +174,8 @@ def main():
                     view.region_3d.view_perspective='CAMERA'
                     view.region_3d.view_camera_zoom=11
                     view.clip_end=500
+        if args.sound:
+            soundtrack(scene,tmp)
         saved=bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'garage/Baltym-66.blend'),
                                          compress=True,relative_remap=False)
         assert 'FINISHED' in saved

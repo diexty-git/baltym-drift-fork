@@ -720,7 +720,8 @@
           ></a>
         </div>
         <div class="film-controls row" role="group" id="clips" aria-label="Вариант заезда" hidden>
-          <button data-clip="muse" aria-pressed="true">Muse 2</button>
+          <button data-clip="blender" aria-pressed="true">Blender</button>
+          <button data-clip="muse" aria-pressed="false">Muse 2</button>
           <a id="download" download="Baltym-66-Muse.mp4" href="teaser.mp4">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" />
@@ -779,15 +780,21 @@
       };
       const modes = { studio: ['show', 'back', 'close'], game: ['game', 'face'] };
       const films = {
+        blender: {
+          src: 'physics.mp4',
+          file: 'Blender',
+          title: 'Пролёт · Blender · 1080p',
+          text: 'Вход в поворот на 54 км/ч под углом 42°. Траектория, выворот и работа подвески взяты из игры. Перемотай 3D-повтор, чтобы продолжить заезд с любого момента.',
+        },
         muse: {
           src: 'teaser.mp4',
           file: 'Muse',
-          title: 'Muse Video 2 · 5 с',
+          title: 'Заставка · Muse Video 2 · 720p',
           text: 'Заставка по первому кадру из Blender. Движение и звук создала видеомодель. Чтобы самому подхватить занос, открой 3D-повтор и нажми «За руль».',
         },
       };
       const owns = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
-      let clip = 'muse';
+      let clip = 'blender';
       let car = '2105',
         mode = 'studio',
         index = 0,

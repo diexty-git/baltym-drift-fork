@@ -35,6 +35,7 @@ try {
         p !== 'models/index.html' &&
         p !== 'models/shot.jpg' &&
         p !== 'models/teaser.mp4' &&
+        p !== 'models/physics.mp4' &&
         !/^models\/210[456]-(?:show|back|close|game|before|face|old)\.jpg$/.test(p) &&
         !/^assets\/coachwork-[\w-]+\.bin$/.test(p) &&
         !/^compare\/(?:cabin|dawn|beams)-(?:before|after)\.jpg$/.test(p) &&

@@ -62,6 +62,16 @@ test('No. 66 reproduces a five-second lap excerpt and retains inertia on takeove
   assert.ok(Object.isFrozen(setup66));
 });
 
+test('Holding right on the first arc keeps the slide as the throttle eases to half', () => {
+  const r = takeWheel66(1.25);
+  assert.equal(Math.round(r.angle), 44);
+  for (let i = 0; i < 120; i++) {
+    r.step({ gas: i < 30 ? 1 : 0.5, hand: 0, brake: 0, steer: 1 }, 2, []);
+    assert.ok(!r.onEdge && r.angle > 36 && r.angle < 48 && r.car.beta > 0);
+  }
+  assert.ok(r.angle < 43 && r.car.speed * 3.6 > 45);
+});
+
 test('At every 30 fps frame the shared shot matches the full simulation within a centimetre', () => {
   let samples = 0;
   trace66(5, (s, i) => {
