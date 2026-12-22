@@ -89,7 +89,7 @@ test('VAZ-21004 has independent stage-based engine and gearbox physics', () => {
 
 test('Long mixed input is finite in every car and assistance mode', () => {
   const rnd = random(57);
-  for (let model = 0; model < 3; model++)
+  for (let model = 0; model < 4; model++)
     for (let mode = 0; mode < 3; mode++) {
       const c = new Car({ model, rack: 3, engine: 3, tires: 3, springs: 3 });
       for (let i = 0; i < 410; i++) {
