@@ -102,8 +102,11 @@ const stage = (n) =>
   '<span class="stage">' +
   [1, 2, 3].map((i) => '<i class="' + (n >= i ? 'full' : '') + '"></i>').join('') +
   '</span>';
-const partValue = (p, index, c) =>
-  p.key === 'engine' ? CARS[c.model].hp + p.levels[index] + p.unit : p.levels[index] + (p.unit || '');
+const partValue = (p, index, c) => {
+  if (p.key !== 'engine') return p.levels[index] + (p.unit || '');
+  const spec = vehicleSpec(c);
+  return `${p.levels[index]} · ${spec.hp} л.с.${spec.engine ? ` · ${spec.engine.peakTorqueNm} Н·м` : ''}`;
+};
 function mechanical(p) {
   const cfg = current(p);
   return PARTS.map((part) => {
