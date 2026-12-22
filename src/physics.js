@@ -11,6 +11,20 @@ export const STEP = 1 / 120,
 const g = 9.81,
   wheelRadius = 0.298;
 const ratios = [3.67, 2.1, 1.36, 1, 0.82].map((v) => v * 4.1);
+
+function torqueAtRpm(engine, rpm) {
+  const curve = engine.torqueCurve;
+  if (rpm <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [upperRpm, upperTorque] = curve[i];
+    if (rpm <= upperRpm) {
+      const [lowerRpm, lowerTorque] = curve[i - 1];
+      const t = (rpm - lowerRpm) / (upperRpm - lowerRpm);
+      return lowerTorque + (upperTorque - lowerTorque) * t;
+    }
+  }
+  return curve[curve.length - 1][1];
+}
 const sign = Math.sign,
   abs = Math.abs,
   sqrt = Math.sqrt;
@@ -112,7 +126,7 @@ export class Car {
     if (this.gear < 0 && pedal > 0.01 && u > -0.55) this.gear = 1;
     const rev = this.gear < 0;
     this.brake = move(this.brake, rev ? pedal : stop, dt * 7.8);
-    this.throttle = damp(this.throttle, rev ? stop : pedal, 10 + c.hp / 55, dt);
+    this.throttle = damp(this.throttle, rev ? stop : pedal, c.engine?.throttleResponse ?? 10 + c.hp / 55, dt);
     const t = this.throttle,
       brake = this.brake;
     const steerInput = this.turn,
@@ -156,22 +170,47 @@ export class Car {
       wheelForce += x;
     }
     const driveSpeed = abs(this.wheel),
-      shift = (this.shift = Math.max(0, this.shift - dt));
-    const rpmAt = (gear) => (driveSpeed * ratios[gear - 1] * 60) / (wheelRadius * 2 * Math.PI);
+      shift = (this.shift = Math.max(0, this.shift - dt)),
+      engine = c.engine,
+      gearRatios = c.gearbox?.ratios ?? [3.67, 2.1, 1.36, 1, 0.82],
+      finalDrive = c.gearbox?.finalDrive ?? 4.1;
+    const rpmAt = (gear) =>
+      (driveSpeed * gearRatios[gear - 1] * finalDrive * 60) / (wheelRadius * 2 * Math.PI);
     if (!rev && !shift && hand < 0.2) {
-      if (this.gear < 5 && rpmAt(this.gear) > 6940 && driveSpeed < Math.max(14, speed * 1.55)) {
+      if (
+        this.gear < gearRatios.length &&
+        rpmAt(this.gear) > (engine?.shiftUpRpm ?? 6940) &&
+        driveSpeed < Math.max(14, speed * 1.55)
+      ) {
         this.gear++;
         this.shift = 0.13;
-      } else if (this.gear > 1 && rpmAt(this.gear) < 2760 && rpmAt(this.gear - 1) < 6520) {
+      } else if (
+        this.gear > 1 &&
+        rpmAt(this.gear) < (engine?.shiftDownRpm ?? 2760) &&
+        rpmAt(this.gear - 1) < (engine ? engine.revLimit + 150 : 6520)
+      ) {
         this.gear--;
         this.shift = 0.09;
       }
     }
     const rpm = rpmAt(rev ? 1 : this.gear);
-    this.rpm = damp(this.rpm, clamp(Math.max(940 + 1550 * t, rpm, hand * t * 5200), 900, 7440), 15, dt);
-    const torque = c.hp * 1.245 * (1 - 0.28 * ((this.rpm - 4400) / 3800) ** 2);
-    let drive =
-      ((t * torque * ratios[rev ? 0 : this.gear - 1] * 0.9) / wheelRadius) * (this.shift ? 0.18 : 1);
+    this.rpm = damp(
+      this.rpm,
+      clamp(
+        Math.max((engine?.idleRpm ?? 940) + 1550 * t, rpm, hand * t * 5200),
+        engine?.idleRpm ?? 900,
+        engine?.revLimit ?? 7440
+      ),
+      15,
+      dt
+    );
+    const torque = engine
+      ? torqueAtRpm(engine, this.rpm)
+      : c.hp * 1.245 * (1 - 0.28 * ((this.rpm - 4400) / 3800) ** 2);
+    let drive = engine
+      ? (t * torque * gearRatios[rev ? 0 : this.gear - 1] * finalDrive * engine.efficiency) / wheelRadius
+      : ((t * torque * gearRatios[rev ? 0 : this.gear - 1] * finalDrive * 0.9) / wheelRadius);
+    drive *= this.shift ? 0.18 : 1;
     // A progressive throttle map keeps a phone's digital pedal usable on ice.
     // Torque is cut above the target wheel speed, never added above engine output.
     const slipAim =
@@ -180,7 +219,9 @@ export class Car {
       0.45;
     const spinLimit = Math.max(0, rev ? -u : u) + slipAim * (control ? (assist === 2 ? 1 : 1.12) : 1.45);
     drive *= 1 - smooth(spinLimit * 0.93, spinLimit + 0.5, driveSpeed);
-    drive *= 1 - smooth(6950, 7530, rpm);
+    drive *= engine
+      ? 1 - smooth(engine.revLimit - 260, engine.revLimit + 90, this.rpm)
+      : 1 - smooth(6950, 7530, rpm);
     if (rev) drive *= -0.69 * (1 - smooth(6, 10, -u));
     const dragTorque = (1 - t) * mix(110, 270, driveSpeed / 38);
     const inertiaEq = 44;
