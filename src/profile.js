@@ -5,6 +5,7 @@ import { countryCode } from './countries.js';
 import { padConfig } from './pad-input.js';
 import { courseRules } from './rules.js';
 import { clamp } from './math.js';
+import { ENGINE_SWAPS_21004, ENGINE_SWAP_COST } from './vehicle-configs.js';
 
 export function nickname(value) {
   return (
@@ -124,6 +125,14 @@ export function saveProfile(p, store) {
   }
 }
 export const current = (p) => p.garage[p.model];
+export function swapEngine(p, index) {
+  const cfg = current(p);
+  if (cfg.model !== 3 || !Number.isInteger(index) || !ENGINE_SWAPS_21004[index]) return false;
+  if (cfg.engineSwap === index || p.credits < ENGINE_SWAP_COST) return false;
+  p.credits -= ENGINE_SWAP_COST;
+  cfg.engineSwap = index;
+  return true;
+}
 export function upgrade(p, key) {
   const part = PARTS.find((x) => x.key === key),
     cfg = current(p);
