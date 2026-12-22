@@ -11,7 +11,7 @@ const linear = Float32Array.from(
 export function readPanels(bytes, service = false) {
   const v = new DataView(bytes);
   if (v.getUint32(0) !== (service ? 0x42415931 : 0x424c5432)) throw new Error('Unknown panel library');
-  const cars = [[], [], []];
+  const cars = [[], [], [], []];
   let p = 6;
   for (let n = v.getUint16(4, true); n > 0; n--) {
     const mask = v.getUint8(p),
@@ -66,6 +66,8 @@ export function readPanels(bytes, service = false) {
     )
   )
     throw new Error('Incomplete panel library');
+  // 21004 is a separate vehicle profile but shares the exact 2104 body assets.
+  cars[3] = cars[2];
   return cars;
 }
 
