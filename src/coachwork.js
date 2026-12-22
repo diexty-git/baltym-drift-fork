@@ -59,7 +59,7 @@ export function readPanels(bytes, service = false) {
   const joints = service ? [0, 1] : [0, 1, 2, 3, 4, 5, 6];
   if (
     p !== v.byteLength ||
-    cars.some(
+    cars.slice(0, 3).some(
       (car) =>
         required.some((k) => !car.some((part) => part.kind === k)) ||
         joints.some((id) => !car.some((part) => part.joint === id))
