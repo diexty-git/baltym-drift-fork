@@ -10,8 +10,6 @@ export const STEP = 1 / 120,
   TRACK = 1.44;
 const g = 9.81,
   wheelRadius = 0.298;
-const ratios = [3.67, 2.1, 1.36, 1, 0.82].map((v) => v * 4.1);
-
 function torqueAtRpm(engine, rpm) {
   const curve = engine.torqueCurve;
   if (rpm <= curve[0][0]) return curve[0][1];
