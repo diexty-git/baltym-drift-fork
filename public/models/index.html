@@ -232,11 +232,37 @@
         right: 16px;
       }
       #notice {
-        color: var(--sub);
         position: absolute;
-        top: 50%;
-        text-align: center;
-        width: 100%;
+        bottom: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        width: max-content;
+        max-width: calc(100% - 18px);
+        gap: 9px;
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: #081321ef;
+        color: #f7fbff;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      #notice:has(button[hidden]) {
+        animation: pending 0.15s 0.38s backwards;
+        pointer-events: none;
+      }
+      @keyframes pending {
+        from {
+          opacity: 0;
+        }
+      }
+      #retry {
+        border-radius: 6px;
+        background: #b73913;
+        padding: 10px;
+        font-weight: 750;
       }
       .modebar {
         margin: 15px 0 22px;
@@ -740,7 +766,10 @@
         </nav>
       </div>
       <div class="stage" id="stage" style="--fraction: 36%">
-        <span id="notice" hidden>Загружаем кадр…</span>
+        <div id="notice" hidden>
+          <span id="load-state" role="status">Загружаем снимок…</span>
+          <button id="retry" hidden>Повторить</button>
+        </div>
         <img
           id="photo"
           src="2105-show.jpg"
@@ -942,24 +971,43 @@
         mode = 'studio',
         index = 0,
         rev = 0;
+      function photoKey(model) {
+        if (mode === 'parts' || mode === 'assembly') return modes.parts[index] + '-' + model;
+        if (mode === 'game') return (index ? 'compare-detail-' : 'compare-') + model;
+        return model;
+      }
       const pick = () => {
         const key = location.hash.slice(1);
         const parts = /^(parts|assembly|open|inside|engine|boot|chassis)-(210[456])$/.exec(key);
-        car = parts ? parts[2] : owns(cars, key) ? key : '2105';
+        const comparison = /^compare-(detail-)?(210[456])$/.exec(key);
+        car = (parts || comparison)?.[2] || (owns(cars, key) ? key : '2105');
         if (owns(films, key)) {
           clip = key;
           mode = 'film';
         } else if (parts) mode = key.startsWith('assembly-') ? 'assembly' : 'parts';
-        else if (mode !== 'game') mode = 'studio';
-        index = parts ? Math.max(0, modes.parts.indexOf(parts[1])) : 0;
+        else mode = comparison ? 'game' : 'studio';
+        index = parts ? Math.max(0, modes.parts.indexOf(parts[1])) : Number(!!comparison?.[1]);
         draw();
       };
       const src = (key) => car + '-' + key + '.jpg';
-      function load(url) {
+      // Start both downloads together, but never delay the updated car
+      // for its older comparison photo. A manual retry bypasses cached errors.
+      async function load(url, retry) {
         const img = new Image();
-        img.src = url;
-        return img.decode();
+        img.src = retry ? url + '?retry=' + Date.now() : url;
+        try {
+          await img.decode();
+        } catch {
+          if (!img.complete || !img.naturalWidth) return null;
+        }
+        return img;
       }
+      function notice(text, retry = false) {
+        $('load-state').textContent = text;
+        $('retry').hidden = !retry;
+        $('notice').hidden = false;
+      }
+      $('retry').onclick = () => draw(false, true);
       const movie = $('movie');
       function stop() {
         movie.hidden = $('start').hidden = $('error').hidden = true;
@@ -1007,7 +1055,7 @@
         if (go) play();
         else $('start').hidden = false;
       }
-      async function draw(go = false) {
+      async function draw(go = false, retry = false) {
         const turn = ++rev,
           compare = mode === 'game',
           data = cars[car];
@@ -1064,12 +1112,25 @@
         $('count').textContent = index + 1 + ' / ' + modes[mode].length;
         $('badge').textContent = compare ? 'До' : 'Blender · ' + $('count').textContent;
         $('zoom').href = photo;
-        $('notice').textContent = 'Загружаем кадр…';
-        $('notice').hidden = false;
+        $('slide').hidden = true;
+        $('badge').hidden = compare;
+        notice('Загружаем снимок…');
+        const current = $('photo');
+        const delayed = setTimeout(() => {
+          if (turn === rev) notice('Медленное соединение', true);
+        }, 10000);
         try {
-          await Promise.all([load(photo), ...(compare ? [load(previous)] : [])]);
+          const older = compare && load(previous, retry);
+          const reuse =
+            current.complete && current.naturalWidth && current.src.split('?')[0].endsWith('/' + photo);
+          const newer = reuse ? current : await load(photo, retry);
           if (turn !== rev) return;
-          $('photo').alt =
+          if (!newer) {
+            $('badge').hidden = current.hidden = true;
+            notice('Снимок не загрузился', true);
+            return;
+          }
+          current.alt =
             'ВАЗ-' +
             car +
             ' · ' +
@@ -1078,31 +1139,34 @@
               : mode === 'parts'
                 ? sections[index][0]
                 : ['вид спереди', 'вид сзади', 'оптика'][index]);
-          $('photo').src = photo;
-          $('photo').hidden = false;
-          if (compare) $('old').src = previous;
-          $('slide').hidden = !compare;
+          if (!reuse) current.src = newer.src;
+          current.hidden = false;
+          $('zoom').href = newer.src;
+          if (compare) {
+            if ($('retry').hidden) $('load-state').textContent = 'Загружаем прежний кузов…';
+            const before = await older;
+            if (turn !== rev) return;
+            if (!before) {
+              notice('Нет снимка для сравнения', true);
+              return;
+            }
+            $('old').src = before.src;
+            $('slide').hidden = $('badge').hidden = false;
+          }
           $('notice').hidden = true;
-        } catch {
-          if (turn !== rev) return;
-          $('photo').hidden = $('slide').hidden = true;
-          $('notice').textContent = 'Не удалось загрузить снимок. Попробуй другой ракурс.';
+        } finally {
+          clearTimeout(delayed);
         }
       }
       for (const btn of document.querySelectorAll('[data-car]'))
         btn.onclick = () => {
-          location.hash =
-            (mode === 'parts' || mode === 'assembly' ? modes.parts[index] + '-' : '') + btn.dataset.car;
+          location.hash = photoKey(btn.dataset.car);
         };
       for (const btn of document.querySelectorAll('[data-mode]'))
         btn.onclick = () => {
           mode = btn.dataset.mode;
           index = 0;
-          history.replaceState(
-            null,
-            '',
-            '#' + (mode === 'film' ? clip : (mode === 'parts' ? 'parts-' : '') + car)
-          );
+          history.replaceState(null, '', '#' + (mode === 'film' ? clip : photoKey(car)));
           draw(mode === 'film');
         };
       for (const btn of document.querySelectorAll('[data-clip]'))
@@ -1118,13 +1182,13 @@
       };
       $('photos').onclick = () => {
         mode = 'parts';
-        history.replaceState(null, '', '#' + modes.parts[index] + '-' + car);
+        history.replaceState(null, '', '#' + photoKey(car));
         draw();
       };
       function rotate(d) {
         const n = modes[mode].length;
         index = (index + d + n) % n;
-        if (mode === 'parts') history.replaceState(null, '', '#' + modes.parts[index] + '-' + car);
+        if (mode === 'parts' || mode === 'game') history.replaceState(null, '', '#' + photoKey(car));
         draw();
       }
       $('prev').onclick = () => rotate(-1);

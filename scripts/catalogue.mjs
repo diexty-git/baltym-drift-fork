@@ -24,7 +24,7 @@ try {
     deviceScaleFactor: 1,
     serviceWorkers: 'block',
   });
-  page.setDefaultTimeout(18000);
+  page.setDefaultTimeout(base ? 60000 : 18000);
   const issues = [],
     media = [];
   page.on('pageerror', (e) => issues.push(e.message));
@@ -135,6 +135,7 @@ try {
       if (name === 'old') await page.locator('#next').tap();
       await page.waitForFunction((name) => document.getElementById('old').src.endsWith(name + '.jpg'), name);
       await waitImg();
+      assert.equal(new URL(page.url()).hash, (name === 'old' ? '#compare-detail-' : '#compare-') + id);
       await page.locator('#split').press('ArrowRight');
       assert.equal(await page.locator('#old').evaluate((e) => e.naturalWidth), 1600);
     }
@@ -273,6 +274,50 @@ try {
   await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-parts.jpg'));
   assert.equal(new URL(page.url()).hash, '#parts-2105');
   await screen('build-narrow');
+  await page.goto(root + 'models/#compare-detail-2105');
+  await page.locator('#split').waitFor();
+  await page.locator('[data-car="2106"]').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2106-face.jpg'));
+  await waitImg();
+  assert.equal(new URL(page.url()).hash, '#compare-detail-2106');
+  assert.ok((await page.locator('#old').getAttribute('src')).endsWith('2106-old.jpg'));
+  if (!base) {
+    // Do this in a clean context so a decoded picture from the earlier
+    // carousel cannot satisfy the request without visiting the network.
+    const slow = await browser.newPage({
+      viewport: { width: 320, height: 568 },
+      isMobile: true,
+      hasTouch: true,
+      serviceWorkers: 'block',
+    });
+    slow.on('pageerror', (e) => issues.push(e.message));
+    let failOlder;
+    const blocked = new Promise((resolve) => (failOlder = resolve));
+    const delayed = /\/2105-before\.jpg$/;
+    await slow.route(delayed, async (route) => {
+      await blocked;
+      await route.abort();
+    });
+    await slow.goto(root + 'models/#compare-2105', { waitUntil: 'domcontentloaded' });
+    try {
+      await slow.waitForFunction(() => {
+        const p = document.getElementById('photo');
+        return p.src.endsWith('2105-game.jpg') && !p.hidden && p.complete && p.naturalWidth === 1600;
+      });
+      assert.equal(await slow.locator('#split').isVisible(), false);
+      assert.equal(await slow.locator('#badge').isVisible(), false);
+    } finally {
+      failOlder();
+    }
+    await slow.locator('#retry').waitFor();
+    assert.equal(await slow.locator('#photo').isVisible(), true);
+    await slow.unroute(delayed);
+    await slow.locator('#retry').tap();
+    await slow.locator('#split').waitFor();
+    assert.ok((await slow.locator('#photo').getAttribute('src')).endsWith('2105-game.jpg'));
+    assert.ok((await slow.locator('#old').getAttribute('src')).includes('2105-before.jpg?retry='));
+    await slow.close();
+  }
   assert.deepEqual(issues, []);
   console.log(
     tag,

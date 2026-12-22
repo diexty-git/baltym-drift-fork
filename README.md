@@ -28,7 +28,7 @@
 
 ## Кузова в Blender
 
-[Студия и сравнение снимков из игры](https://ilyachet57-svg.github.io/baltym-drift/models/) · [ВАЗ-2105](https://ilyachet57-svg.github.io/baltym-drift/#2105) · [ВАЗ-2106](https://ilyachet57-svg.github.io/baltym-drift/#2106) · [ВАЗ-2104](https://ilyachet57-svg.github.io/baltym-drift/#2104)
+[Студия](https://ilyachet57-svg.github.io/baltym-drift/models/) · [Кузов до и после](https://ilyachet57-svg.github.io/baltym-drift/models/#compare-2105) · [Сравнить детали](https://ilyachet57-svg.github.io/baltym-drift/models/#compare-detail-2105) · [ВАЗ-2105](https://ilyachet57-svg.github.io/baltym-drift/#2105) · [ВАЗ-2106](https://ilyachet57-svg.github.io/baltym-drift/#2106) · [ВАЗ-2104](https://ilyachet57-svg.github.io/baltym-drift/#2104)
 
 [Смотреть сборку в Blender, 14 секунд](https://ilyachet57-svg.github.io/baltym-drift/models/#assembly-2105) · [Скачать MP4](https://ilyachet57-svg.github.io/baltym-drift/models/assembly.mp4)
 
