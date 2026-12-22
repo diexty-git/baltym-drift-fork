@@ -195,7 +195,7 @@ function frontSeat(b, s, street) {
       bottom.map((r) => r[k]),
       cover
     );
-  sheet(trim, [bottom[0], bottom.at(-1)], charcoal);
+  sheet(trim, [bottom[0], bottom[bottom.length - 1]], charcoal);
   const back = [
     [0.423, 0.134, 0.213],
     [0.51, 0.128, 0.225],
@@ -219,7 +219,7 @@ function frontSeat(b, s, street) {
       backrest.map((r) => r[k]),
       charcoal
     );
-  sheet(trim, [backrest[0], backrest.at(-1)], charcoal);
+  sheet(trim, [backrest[0], backrest[backrest.length - 1]], charcoal);
   const base = (y) => 0.12 + Math.max(0, y - 0.57) * 0.184;
   // Sculpted horizontal pleats on stock seats, vertical stitching and
   // contrasting shoulder webbing on the bucket seats.
@@ -397,7 +397,7 @@ function aperture(b, s, rear, ys) {
 function innerDoor(b, form, s, rear, ys) {
   const id = doorId(s, rear);
   const { paint, trim, metal } = piece(b, id, 'Door card · ' + id);
-  const top = ys.at(-1),
+  const top = ys[ys.length - 1],
     low = ys[0];
   const left = (y, k) => limits(rear, y)[k];
   const edge = (k, y, dz, d) => [s * d, y, left(y, k) + dz * (k ? -1 : 1)];

@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 // Test the public-room takeover path with a random invitation. Substitute
 // the rendezvous code *before* loading the game, so no tester can ever send
 // a message, a voice call or a state update to an actual public gathering.
@@ -77,6 +78,7 @@ async function game(name, theme) {
     replacements++;
     await r.fulfill({ response, body: source.replaceAll(PUBLIC_CODE, key) });
   });
+  await returning(page);
   await page.goto(base + '#meet');
   try {
     await page.locator('#netName').fill(name);

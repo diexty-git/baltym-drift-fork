@@ -1,3 +1,4 @@
+import { strike } from './damage.js';
 import { clamp, DEG, damp, mix, move, smooth, wrap } from './math.js';
 import { steeringTarget } from './assist.js';
 import { vehicleSpec } from './specs.js';
@@ -24,6 +25,7 @@ function tire(s) {
 export class Car {
   constructor(config = {}) {
     this.spec = vehicleSpec(config);
+    this.dents = 0;
     this.a = WB * (1 - this.spec.front);
     this.b = WB - this.a;
     this.reset({ x: 0, z: 0, yaw: 0 });
@@ -70,6 +72,7 @@ export class Car {
       paceBrake: 0,
       guard: 0,
       impact: 0,
+      damageDelay: 0,
       nudge: 0,
       scrape: 0,
       reverseDelay: 0,
@@ -99,6 +102,7 @@ export class Car {
     this.nudge = move(this.nudge, 0, dt * 2.9);
     this.scrape = move(this.scrape, 0, dt * 5);
     this.impact = move(this.impact, 0, dt * 2.5);
+    if (this.damageDelay > 0) this.damageDelay -= dt;
     const hand = this.hand,
       off = this.off;
     // Hold brake at walking speed to select reverse. A pedal change brakes first.
@@ -279,6 +283,14 @@ export class Car {
     this.vz -= nz * kick;
     this.r = clamp(this.r - kick * angular, -3.4, 3.4);
     if (contactSpeed > 2.8 && depth > 0.16) this.impact = Math.max(this.impact, clamp(contactSpeed / 9));
+    if (depth > 0.145 && contactSpeed > 6.2)
+      strike(
+        this,
+        contactSpeed,
+        halfWidth * clamp(lateral * 7, -1, 1),
+        length * clamp(longitudinal * 8, -1, 1),
+        true
+      );
     const limit = 1.47;
     if (depth > limit) {
       this.x -= nx * (depth - limit);

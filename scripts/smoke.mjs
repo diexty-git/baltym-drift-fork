@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 // npm run test:browser [-- https://…/]. No game internals or autoplay hooks.
 import { chromium, webkit } from '@playwright/test';
 import { preview } from 'vite';
@@ -43,6 +44,7 @@ async function mobile(engine) {
         JSON.stringify({ policy: 'off', key: '', tag: '', lastName: '', pending: [], local: {} })
       );
     });
+    await returning(page);
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await home();
     await tap('garage');

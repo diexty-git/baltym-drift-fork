@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 import { chromium, webkit } from '@playwright/test';
 import assert from 'node:assert/strict';
 const safari = process.argv.includes('--webkit');
@@ -41,6 +42,7 @@ try {
       JSON.stringify({ policy: 'off', key: '', tag: '', lastName: '', pending: [], local: {} })
     );
   });
+  await returning(p);
   await p.goto(url + '#night');
   await p.locator('#kmh').waitFor();
   await p.keyboard.down('w');

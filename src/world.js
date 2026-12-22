@@ -1,3 +1,4 @@
+import { renderPlan, sceneRatio, CROWD_DETAIL } from './graphics.js';
 import { CabinLight } from './cabin-light.js';
 import { DriverView } from './eyes.js';
 import * as T from 'three';
@@ -65,12 +66,10 @@ export class World {
     this.panelsReady = panels.then((library) => {
       if (!library) return;
       maps.coachwork = library;
-      // Refresh the garage if the optional artwork arrived after first
-      // paint. Avoid spawning a fresh car or cockpit during a race.
-      if (this.show && this.driver && !this.driver.coachbuilt) {
-        this.config = null;
-        this.setCar(this.driver.cfg);
-      }
+      // Direct invitations can beat the optional bodywork download.
+      // Promote one car per frame, never interrupting a live cockpit.
+      this.pendingSteel = !!this.driver;
+      this.onArtwork?.();
     });
     this.rearCamera = new T.PerspectiveCamera(24, 3.5, 0.21, 800);
     this.rearCamera.layers.set(OPTICS);
@@ -133,21 +132,23 @@ export class World {
     this.viewport = { width: w, height: h };
     const tier = this.performance;
     const autoPhone = this.mobile && this.quality === 'auto';
-    const cap = [0.84e6, 1.62e6, autoPhone ? 1.94e6 : 3.38e6][tier];
-    let dpr = Math.max(
-      0.55,
-      Math.min(
-        Math.max(devicePixelRatio, [1, 1.09, 1.36][tier]),
-        [1.22, 1.83, autoPhone ? 2.08 : 2.35][tier],
-        Math.sqrt(cap / (w * h))
-      ) * this.resScale
+    this.plan = renderPlan(this.opts.video, tier, this.quality === 'auto');
+    const { ratio, cap } = sceneRatio(
+      w,
+      h,
+      devicePixelRatio,
+      tier,
+      autoPhone,
+      this.plan.resolution,
+      this.resScale
     );
+    let dpr = ratio;
     const canvas = this.renderer.domElement;
     if (resetCamera && this.trialFps) {
       this.aligned = undefined;
       this.trialFps = this.frames = this.sampleTime = 0;
     }
-    const alignable = autoPhone && (tier === 1 || (tier === 0 && this.aligned));
+    const alignable = !this.plan.resolution && autoPhone && (tier === 1 || (tier === 0 && this.aligned));
     this.alignment = alignable ? alignedRatio(devicePixelRatio, dpr, w * h, cap, tier === 0) : 0;
     const snap = this.aligned && this.alignment;
     if (snap) dpr = this.alignment;
@@ -160,9 +161,9 @@ export class World {
       this.renderer.setDrawingBufferSize(w, h, dpr);
     this.cam.aspect = w / h;
     this.cam.clearViewOffset();
-    this.mirror.resize(w, h, tier === 2);
-    if (this.mirror.enabled !== tier > 0) this.mirror.dirty = true;
-    this.mirror.enabled = tier > 0;
+    this.mirror.resize(w, h, this.plan.reflection === 2);
+    this.mirror.dirty = true;
+    this.mirror.enabled = this.plan.reflection > 0;
     this.px = h * dpr;
     this.mirrorSkip = 0;
     if (resetCamera) this.first = true;
@@ -261,6 +262,25 @@ export class World {
     if (this.inspection) this.mirror.dirty = true;
     this.mirrorSkip = 0;
   }
+  promoteShell(state, mode) {
+    const safe = this.show || this.first || mode >= 4 || state.speed < 2.5;
+    if (!this.driver.coachbuilt && mode !== 3) {
+      if (!safe) return;
+      this.setCar(this.driver.cfg);
+      this.mirror.dirty = true;
+      return;
+    }
+    let waiting = !this.driver.coachbuilt;
+    for (const [id, car] of this.foes) {
+      if (car.coachbuilt) continue;
+      if (safe || car.range > 25 ** 2) {
+        this.introduce(id, car.cfg);
+        return;
+      }
+      waiting = true;
+    }
+    this.pendingSteel = waiting;
+  }
   prepareCabin(car, view) {
     if (this.driver.ready || this.show) return;
     this.driver.ready = true;
@@ -314,25 +334,57 @@ export class World {
       tall = aspect < 0.94;
     const orbit = this.orbitTarget + (!this.dragged ? 0.054 * Math.sin(this.age * 0.27) : 0);
     this.angle = damp(this.angle, orbit, 10, dt);
-    const ox = tall ? 0.024 : garage ? (h < 530 ? -0.213 : -0.183) : 0.177;
-    const oy = tall ? (garage ? -0.235 : -0.018) : garage ? -0.041 : 0.021;
+    const welcome = !garage && this.welcoming;
+    const ox = welcome
+      ? tall
+        ? 0
+        : Math.min(0.314, Math.max(0.164, 240 / w))
+      : tall
+        ? 0.024
+        : garage
+          ? h < 530
+            ? -0.213
+            : -0.183
+          : 0.177;
+    const oy = welcome
+      ? tall
+        ? -0.301
+        : 0.008
+      : tall
+        ? garage
+          ? -0.235
+          : -0.018
+        : garage
+          ? -0.041
+          : 0.021;
     const distance = garage ? 6.8 : 6.55;
-    const span = tall
-      ? garage
-        ? 5.42
-        : 5.03
-      : garage
-        ? Math.max(8.29, 4.23 * aspect)
-        : Math.max(7.18, 3.91 * aspect);
-    camera.fov = (2 * Math.atan(span / (2 * distance * aspect))) / DEG;
-    const y = garage ? 0.196 : 0.124;
+    const span = welcome
+      ? tall
+        ? Math.max(5.16, aspect * 6.5)
+        : Math.max(7.14, 4.04 * aspect, 2.48 / (0.5 - ox))
+      : tall
+        ? garage
+          ? 5.42
+          : 5.03
+        : garage
+          ? Math.max(8.29, 4.23 * aspect)
+          : Math.max(7.18, 3.91 * aspect);
+    // Frame a dent in the free half of the viewport, at a constant
+    // distance from the sheet metal. Dragging returns to a full orbit.
+    const spot = garage && this.repairSpot;
+    this.zoomDent = garage ? damp(this.zoomDent || 0, spot ? 1 : 0, 9, dt) : 0;
+    this.aimDent = garage ? damp(this.aimDent || 0, spot ? spot.z : 0, 8, dt) : 0;
+    const close = this.zoomDent,
+      frame = span * (1 - close) + close * (tall ? Math.max(3, aspect * 5) : Math.max(4.9, 3.04 * aspect));
+    camera.fov = (2 * Math.atan(frame / (2 * distance * aspect))) / DEG;
+    const y = garage ? 0.196 - 0.055 * close : 0.124;
     camera.position.set(
       Math.sin(this.angle) * distance,
       0.66 + distance * y,
-      -Math.cos(this.angle) * distance
+      -Math.cos(this.angle) * distance + this.aimDent
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(0, 0.69, 0.254);
+    camera.lookAt(0, 0.69 - 0.08 * close, 0.254 * (1 - close) + this.aimDent);
     camera.setViewOffset(w, h, -ox * w, -oy * h, w, h);
     camera.updateMatrixWorld();
   }
@@ -400,7 +452,7 @@ export class World {
       const back = this.behind,
         front = this.ahead * (1 - back);
       const d =
-        (high ? 8.4 : 5.73) +
+        (high ? 8.4 : 5.44) +
         extra * 1.12 +
         (portrait ? 1.28 : 0) +
         (this.mobile ? 0.55 : 0) +
@@ -410,7 +462,7 @@ export class World {
         2.9 * this.pairWidth;
       const height = high
         ? 11.42 + extra * 1.84 + 1.32 * back
-        : 3.06 + extra * 0.48 + (portrait ? 0.86 : 0) + 1.85 * back + 0.75 * front + 1.15 * this.pairWidth;
+        : 2.85 + extra * 0.48 + (portrait ? 0.86 : 0) + 1.85 * back + 0.75 * front + 1.15 * this.pairWidth;
       const aim =
         (high ? 3.43 : 2.76) +
         (portrait ? 1.36 : 0) +
@@ -422,7 +474,7 @@ export class World {
         cz = car.z + dx * this.pairPan;
       camera.position.set(cx - dx * d, height + kick, cz - dz * d);
       camera.lookAt(cx + dx * aim, 0.61 + kick * 0.38, cz + dz * aim);
-      camera.fov = (high ? 56 : 60) + extra * 5 + (portrait ? 15 : 0);
+      camera.fov = (high ? 56 : portrait ? 60 : 57.8) + extra * 5 + (portrait ? 15 : 0);
       camera.rotateZ(high ? 0 : -car.roll * 0.19);
       if (this.mobile || portrait) {
         const amount = high ? 0.038 : portrait ? 0.062 + 0.022 * narrow : 0.041;
@@ -439,7 +491,7 @@ export class World {
     return { x: (v3.x * 0.5 + 0.5) * this.viewport.width, y: (0.5 - v3.y * 0.5) * this.viewport.height };
   }
   wake(tape, time) {
-    const lite = this.performance === 0;
+    const lite = this.plan.snow === 0;
     tape.wake(time, (car, others, dt) => {
       // Bound the cost of a seek even if the recording is from a busy plaza.
       let remaining = 3;
@@ -461,10 +513,12 @@ export class World {
     // only when we are about to fill it again, including when leaving pause.
     if (innerWidth !== this.viewport.width || innerHeight !== this.viewport.height) this.resize();
     else if (this.sizeDirty) this.resize(false);
+    if (this.pendingSteel) this.promoteShell(state, mode);
     this.age += dt;
     this.ice.uniforms.clock.value = this.age;
     this.eyes.active = mode === 3 && !this.show;
     const tier = this.performance,
+      plan = this.plan,
       cam = this.cam;
     if (this.show) this.showcase(dt, garage);
     else if (mode === 7 && this.track.arena) {
@@ -482,13 +536,13 @@ export class World {
     // In a settled inspection only flakes and vapour animate. Keep their
     // reflection moving at low frequency, and refresh immediately on input.
     const refreshIce =
-      tier > 0 &&
+      plan.reflection > 0 &&
       (reset ||
         (parkedView
           ? this.lastInspectionPose !== this.driver.swing?.revision ||
             this.lastInspectionClose !== this.inspection.detailed ||
             this.age - (this.lastInspectionIce ?? -1) >= 0.14
-          : tier === 2 || ++this.mirrorSkip % 2 === 0));
+          : plan.reflection === 2 || ++this.mirrorSkip % 2 === 0));
     if (this.inspection && refreshIce) {
       this.lastInspectionPose = this.driver.swing?.revision;
       this.lastInspectionClose = this.inspection.detailed;
@@ -518,29 +572,32 @@ export class World {
       geo.pose = obj;
       geo.range = d2;
       // Give lamps a little hysteresis as two drivers trade places.
-      geo.priority = d2 * (geo.lit ? 0.86 : 1);
+      geo.priority = d2 * (geo.lit ? 0.86 : 1) * (geo.nearAllowed ? 0.81 : 1);
       visible.push(geo);
     }
-    if (arena) visible.sort((a, b) => a.priority - b.priority);
+    if (arena || visible.length > 1) visible.sort((a, b) => a.priority - b.priority);
+    const limit = CROWD_DETAIL[plan.cars];
     for (let i = 0; i < visible.length; i++) {
       const geo = visible[i],
         obj = geo.pose;
+      geo.nearAllowed = i < limit;
       geo.update(obj, cam, this.lighting.sun, false, dt, this);
       geo.lit = i < 3 && (!arena || geo.range < 65 ** 2);
       if (geo.lit) this.ice.light(obj, geo, cam, i + 1);
       if (arena && geo.range > (tier === 0 ? 66 : 95) ** 2) continue;
       const weight =
-        (tier === 0 ? 0.41 : 0.64) * (arena ? 1 - 0.85 * smooth(21, 87, Math.sqrt(geo.range)) : 1);
+        [0.32, 0.64, 0.86][plan.snow] *
+        (arena ? (i < limit ? 1 : 0.28) * (1 - 0.85 * smooth(21, 87, Math.sqrt(geo.range))) : 1);
       this.spray.emit(obj, dt, weight, snow?.press(obj), geo.center, geo.cfg.model, geo);
       this.traces.push(obj, obj.id, geo.center);
     }
     beamShadows(this.ice.uniforms);
     if (!this.show) this.traces.push(state, 'self', this.driver.center);
     this.traces.tick(dt);
-    this.driftSnow.update(tier, this.theme, this.show);
+    this.driftSnow.update(plan.snow, this.theme, this.show);
     this.flakes.update(
       dt,
-      WEATHER[this.theme].flakes * [0.34, 0.77, 1][tier],
+      WEATHER[this.theme].flakes * [0.24, 0.77, 1][plan.snow],
       this.px,
       this.show || mode > 3 ? null : state,
       this.show ? null : this.closeLamps[0]
@@ -548,7 +605,7 @@ export class World {
     this.spray.emit(
       state,
       dt,
-      tier === 0 ? 0.57 : 1,
+      [0.51, 0.89, 1.12][plan.snow],
       snow?.press(state),
       this.driver.center,
       this.driver.cfg.model,
@@ -557,9 +614,20 @@ export class World {
     this.spray.tick(dt, this.theme);
     const r = this.renderer;
     r.info.reset();
-    if (reset || tier !== 1 || !refreshIce || dt > 0.032 || this.eyes.active || this.inspection)
-      this.sunShadow.draw(this, state, tier);
-    if (this.eyes.active) this.cabinLight.draw(this, state, tier);
+    // Medium shadows share the spare frame with medium ice. When the
+    // two controls differ, give the shadow map its own update cadence.
+    if (
+      reset ||
+      plan.shadow !== 1 ||
+      (plan.reflection === 1 ? !refreshIce : !this.skipShadow) ||
+      dt > 0.032 ||
+      this.eyes.active ||
+      this.inspection
+    ) {
+      this.sunShadow.draw(this, state, plan.shadow);
+      this.skipShadow = true;
+    } else this.skipShadow = false;
+    if (this.eyes.active) this.cabinLight.draw(this, state, plan.shadow);
     if (refreshIce) {
       const omit = this.eyes.active ? this.driver.group : this.show ? this.driver.shadow : null;
       this.mirror.draw(cam, this.mirrorHidden, omit);

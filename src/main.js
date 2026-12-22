@@ -4,6 +4,11 @@ import './hud.css';
 import './extras.css';
 import './cabin.css';
 import './showroom.css';
+import './pilot.css';
+import './repairs.css';
+import './graphics.css';
+import { QUALITIES, SIZES, DETAIL, usePreset } from './graphics.js';
+import { recordBody, repair } from './damage.js';
 import { Showroom, galleryHash } from './showroom.js';
 import { Statistics } from './stats.js';
 import { BoardPanel } from './stats-ui.js';
@@ -39,9 +44,11 @@ import { Hud } from './hud.js';
 import { FrameRate } from './frame-rate.js';
 import { MotorAudio } from './audio.js';
 import * as menu from './menu.js';
-import { clamp, mod } from './math.js';
+import { clamp, mod, wrap } from './math.js';
+import { damagedPanel } from './body-shop.js';
 import { advancePose } from './netcode.js';
 import { Multiplayer, inviteCode } from './multiplayer.js';
+import { countryCode } from './countries.js';
 import { pastedInvite } from './invites.js';
 
 const $ = (id) => document.getElementById(id);
@@ -137,6 +144,7 @@ function vibrate(ms) {
 }
 function changeScreen(next) {
   if (screen === 'replay' && next !== 'replay') replays.stop();
+  if (next !== 'garage' && world) world.repairSpot = null;
   if (screen === 'inspect' && next !== 'inspect') world.inspection?.close();
   music.hide();
   $('toast').classList.remove('on');
@@ -154,9 +162,15 @@ function changeScreen(next) {
 }
 function openDialog(kind, html) {
   if (kind !== 'clips' && gallery.shown) gallery.close();
+  if (popup === 'directory' && kind !== 'directory') network.directory.stop();
   const reflow = kind && popup === kind;
   const scroll = reflow ? overlay.querySelector('.window')?.scrollTop : 0;
+  if (kind === 'welcome' || popup === 'welcome') {
+    world.welcoming = kind === 'welcome';
+    worldDirty = true;
+  }
   popup = kind;
+  document.body.classList.toggle('newPilot', kind === 'welcome');
   ui.inert = !!kind;
   hud.root.inert = !!kind;
   pad.inert = !!kind;
@@ -178,7 +192,8 @@ function showLocation() {
 }
 function drawSetup() {
   showLocation();
-  ui.innerHTML = screen === 'garage' ? menu.garage(p, style, preview) : menu.home(p);
+  world.parkedDents = p.dents[p.model];
+  ui.innerHTML = screen === 'garage' ? menu.garage(p, style, preview, world.repairSpot?.index) : menu.home(p);
   world.setCar({ ...current(p), ...(preview ? { [preview.key]: preview.value } : {}) });
   worldDirty = true;
 }
@@ -204,9 +219,20 @@ function switchMenu(dest = 'home') {
   if (network.active) network.leave();
   network.clearHash();
   if (
-    ['#practice', '#night', '#ice', '#stats', '#clips', '#salon', '#meet', '#convoy', '#66'].includes(
-      location.hash
-    )
+    [
+      '#practice',
+      '#night',
+      '#ice',
+      '#stats',
+      '#clips',
+      '#salon',
+      '#meet',
+      '#convoy',
+      '#66',
+      '#rooms',
+      '#repair',
+      '#graphics',
+    ].includes(location.hash)
   )
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
@@ -221,8 +247,9 @@ function switchMenu(dest = 'home') {
 }
 function dialog(kind) {
   if (kind === 'tracks') openDialog(kind, menu.routes(p, network.configuring));
-  else if (kind === 'profile') openDialog(kind, menu.profile(p));
+  else if (kind === 'profile') openDialog(kind, menu.profile(p, stats.state.policy));
   else if (kind === 'settings') openDialog(kind, menu.settings(p));
+  else if (kind === 'graphics') openDialog(kind, menu.graphics(p, world, cadence.fps));
   else if (kind === 'cabin') openDialog(kind, menu.cabinSettings(p, run?.view));
   else if (kind === 'how') openDialog(kind, menu.help());
   else if (kind === 'pause') openDialog(kind, menu.paused(run, world, cadence.fps));
@@ -234,14 +261,19 @@ function closeDialog() {
     if (location.hash === '#clips') history.replaceState(null, '', location.pathname + location.search);
     if (screen === 'result') return resultWindow();
   }
-  if (popup === 'controller' || popup === 'cabin') return dialog('settings');
+  if (popup === 'graphics' && location.hash === '#graphics')
+    history.replaceState(null, '', location.pathname + location.search);
+  if (popup === 'controller' || popup === 'cabin' || popup === 'graphics') return dialog('settings');
   if (popup === 'pause') return resume();
   if (popup === 'exit' || popup === 'meetChat' || popup === 'meetPeople') return network.resume();
   if (popup === 'meetJoin') network.clearHash();
   if (popup === 'meetJoin' && location.hash === '#meet')
     history.replaceState(null, '', location.pathname + location.search);
   if (popup === 'tracks' && network.configuring) return network.open();
-  if (popup === 'online' || popup === 'lobby') return network.cancel();
+  if (popup === 'roomSetup') return network.directory.show(network.directory.filter);
+  if (popup === 'directory' && location.hash === '#rooms')
+    history.replaceState(null, '', location.pathname + location.search);
+  if (popup === 'online' || popup === 'lobby' || popup === 'directory') return network.cancel();
   if (screen === 'pause') return dialog('pause');
   if (screen === 'result') return switchMenu();
   openDialog('', '');
@@ -266,6 +298,7 @@ function leaveShowroom(result) {
     style = true;
   }
   drawSetup();
+  if (!p.enrolled) return showWelcome();
   if (result === 'save') toast('ВАЗ-' + CARS[p.model].id + ' в гараже');
 }
 function preview66() {
@@ -279,6 +312,23 @@ function preview66() {
 function drive66(time) {
   return start('solo', route66.id, 0, 0, { from66: time, view: 0, daylight: theme66 });
 }
+function showWelcome() {
+  if (popup !== 'welcome') openDialog('welcome', menu.profile(p, stats.state.policy, true, inviteCode()));
+}
+function openAddress(manual = false) {
+  const code = inviteCode();
+  // Shared workshop views can be inspected without registering. While
+  // enrolling, don't consume the URL or a seat, even on a slow phone.
+  if (!p.enrolled && (code || !galleryHash(location.hash) || world.lite)) {
+    if (screen === 'inspect') {
+      changeScreen('home');
+      drawSetup();
+    }
+    return showWelcome();
+  }
+  if (code) network.followInvite(manual);
+  else startLinkedSession();
+}
 function startLinkedSession() {
   if (screen === 'inspect') {
     if (galleryHash(location.hash)) return world.inspection.select(location.hash);
@@ -289,7 +339,10 @@ function startLinkedSession() {
   if (galleryHash(location.hash)) return inspect(location.hash);
   if (screen !== 'home' && screen !== 'garage') return;
   if (location.hash === '#66') return preview66();
-  if (location.hash === '#meet') network.meeting.open();
+  if (location.hash === '#graphics') return dialog('graphics');
+  if (location.hash === '#repair') return openRepairs();
+  if (location.hash === '#rooms') network.directory.show();
+  else if (location.hash === '#meet') network.meeting.open();
   else if (location.hash === '#convoy') start('pair', LOT_ID, 0, 0, { lead: true, daylight: 2, lapLimit: 0 });
   else if (location.hash === '#clips') gallery.handle('clips');
   else if (location.hash === '#stats') ranking.handle('stats');
@@ -316,6 +369,9 @@ function start(
       mode === 'practice'
         ? new Lesson(track, current(p))
         : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
+  run.car.noDamage = mode === 'practice' || !!run.practice66;
+  run.model = p.model;
+  if (!run.car.noDamage) run.car.dents = p.dents[p.model];
   if (track.arena && mode === 'online') network.place(run);
   const handover = run.practice66 && (replays.isDemo ? replays.playing : demo66());
   run.view = course.view;
@@ -411,14 +467,29 @@ function resultWindow() {
     run.mode === 'practice' ? menu.lessonResult(run) : menu.results(run, p, run.reward, run.mode === 'online')
   );
 }
-function refreshGarage() {
-  const y = ui.querySelector('.garagePanel')?.scrollTop;
+function focusDent(zone) {
+  const spot = style === 'repair' ? damagedPanel(p.dents[p.model], zone) : null;
+  world.repairSpot = spot;
+  if (spot) {
+    world.orbitTarget += wrap(spot.angle - world.orbitTarget);
+    world.dragged = true;
+  }
+}
+function openRepairs() {
+  switchMenu('garage');
+  style = 'repair';
+  focusDent();
+  refreshGarage(true);
+}
+function refreshGarage(reset = false) {
+  const y = !reset && ui.querySelector('.garageParts')?.scrollTop;
   drawSetup();
-  const panel = ui.querySelector('.garagePanel');
-  if (panel && y) panel.scrollTop = y;
+  const list = ui.querySelector('.garageParts');
+  if (list && y) list.scrollTop = y;
 }
 function changeCar(n) {
   p.model = mod(p.model + n, CARS.length);
+  focusDent();
   preview = null;
   save();
   refreshGarage();
@@ -445,7 +516,7 @@ async function fullscreen() {
   }
 }
 function dispatch(id, value) {
-  if (screen === 'boot') return;
+  if (screen === 'boot' || popup === 'welcome') return;
   if (id === 'mic' && (!network.active || !network.ready)) return;
   const n = Number(value);
   if (screen === 'inspect') return leaveShowroom(world.inspection.act(id, n));
@@ -578,7 +649,7 @@ function dispatch(id, value) {
     });
   if (id === 'start') return start();
   if (id === 'prev-car' || id === 'next-car') return changeCar(id === 'prev-car' ? -1 : 1);
-  if (['how', 'profile', 'tracks', 'settings'].includes(id)) return dialog(id);
+  if (['how', 'profile', 'tracks', 'settings', 'graphics'].includes(id)) return dialog(id);
   if (id === 'mode') {
     p.mode = n ? 'pair' : 'solo';
     save();
@@ -600,10 +671,24 @@ function dispatch(id, value) {
     save();
     return dialog('tracks');
   }
-  if (id === 'category') {
-    style = n === 1;
-    preview = null;
+  if (id === 'view-dent' && screen === 'garage' && style === 'repair' && !popup) {
+    if (world.repairSpot?.index === n) world.repairSpot = null;
+    else focusDent(n);
+    return refreshGarage();
+  }
+  if (id === 'fix-body' && screen === 'garage' && !popup && style === 'repair') {
+    if (!repair(p, n)) return toast('Не хватает очков за дрифт');
+    save();
+    sound.ping(720, 2);
     refreshGarage();
+    return;
+  }
+  if (id === 'body-shop' && screen === 'result' && run.mode !== 'online') return openRepairs();
+  if (id === 'category') {
+    style = n === 2 ? 'repair' : n === 1;
+    focusDent();
+    preview = null;
+    refreshGarage(true);
     return;
   }
   if (id === 'paint') {
@@ -644,13 +729,32 @@ function dispatch(id, value) {
     if (key === 'start') return screen === 'pause' ? resume() : start();
     return dialog('cabin');
   }
+  if (id === 'quality' || (popup === 'graphics' && id.startsWith('video-'))) {
+    const key = id.slice(6);
+    const prefs = p.settings.video;
+    if (id === 'quality') usePreset(p.settings, QUALITIES[n]);
+    else if (key === 'defaults') usePreset(p.settings, 'auto');
+    else if (key === 'resolution' && SIZES[n] !== undefined) prefs.resolution = SIZES[n];
+    else if (key === 'fps') prefs.fps = !prefs.fps;
+    else if (DETAIL.includes(key) && [0, 1, 2, 3].includes(n)) prefs[key] = n - 1;
+    else if (key === '3d' && world.lite && screen === 'home') {
+      const url = new URL(location.href);
+      url.searchParams.delete('lite');
+      url.hash = 'graphics';
+      if (url.href === location.href) location.reload();
+      else location.replace(url.href);
+      return;
+    } else return;
+    save();
+    if (key !== 'fps') {
+      world.setQuality(p.settings.quality);
+      worldDirty = true;
+    }
+    return dialog(popup === 'graphics' ? 'graphics' : 'settings');
+  }
   if (id === 'assist') p.settings.assist = n;
   else if (id === 'steering') p.settings.controls = n ? 'slider' : 'keys';
-  else if (id === 'quality') {
-    p.settings.quality = ['auto', 'low', 'medium', 'high'][n];
-    world.setQuality(p.settings.quality);
-    worldDirty = true;
-  } else if (id === 'vibration') {
+  else if (id === 'vibration') {
     p.settings.vibration = !p.settings.vibration;
     vibrate(32);
   } else return;
@@ -672,9 +776,31 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', (e) => {
   e.preventDefault();
   if (e.target.id === 'pilotForm') {
-    p.name = nickname($('nickname').value);
-    save();
-    closeDialog();
+    const input = $('nickname'),
+      field = $('pilotCountry');
+    const raw = input.value.normalize('NFKC');
+    if (!/[a-zA-Zа-яА-ЯёЁ0-9]/u.test(raw)) {
+      input.setCustomValidity('Добавь в ник буквы или цифры');
+      input.reportValidity();
+      return;
+    }
+    if (!field.value) return field.reportValidity();
+    const first = popup === 'welcome';
+    p.name = nickname(raw);
+    p.country = countryCode(field.value);
+    p.enrolled = true;
+    // Connection and solo play are independent of the results server.
+    stats.policy($('pilotPublish').value);
+    input.blur();
+    if (first) {
+      openDialog('', '');
+      drawSetup();
+      save();
+      openAddress(!!window.baltymArrival?.manual);
+    } else {
+      save();
+      closeDialog();
+    }
   } else if (e.target.id === 'roomForm' || e.target.id === 'chatForm') network.submit(e.target.id);
 });
 // Read the complete invite before a six-character input can truncate it.
@@ -691,6 +817,7 @@ document.addEventListener('paste', (e) => {
   } else e.target.value = code;
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'nickname') e.target.setCustomValidity('');
   if (controller.slider(e.target)) return;
   if (e.target.id === 'volume') {
     p.settings.volume = +e.target.value;
@@ -700,6 +827,7 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'number') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2);
 });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'pilotPublish') $('pilotHint').textContent = menu.profileHint(e.target.value);
   if (ranking.select(e.target)) return;
   if (e.target.id === 'number') {
     const cfg = current(p);
@@ -751,6 +879,11 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (e.pointerId !== drag?.id) return;
   world.dragged = true;
+  if (world.repairSpot) {
+    world.repairSpot = null;
+    ui.querySelector('.viewDent[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+    ui.querySelector('.bodyPlan path[stroke="#fff"]')?.removeAttribute('stroke');
+  }
   world.orbitTarget = drag.a + ((e.clientX - drag.x) / Math.min(innerHeight, innerWidth)) * 4.6;
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
@@ -884,6 +1017,8 @@ function tick(dt, now) {
       network.meeting.locate(run.car, others, now);
     }
   }
+  // Save only changes (banked chains or a new impact), never per tyre step.
+  if (recordBody(p, run)) save();
   stats.step(run);
   if (online) network.publish(run, now);
   if (run.car.impact > 0.48) vibrate(42);
@@ -896,7 +1031,14 @@ function tick(dt, now) {
     run.view ?? p.settings.camera
   );
   if (recorder.active) recorder.frame(now, run);
-  hud.update(run, others, world, wait, online && !run.track.arena ? network.ranking(run) : []);
+  hud.update(
+    run,
+    others,
+    world,
+    wait,
+    online && !run.track.arena ? network.ranking(run) : [],
+    p.settings.video.fps ? cadence.fps : 0
+  );
   sound.update(
     run.car,
     !mutedByBlur && !document.hidden && (!run.practice66 || run.started),
@@ -937,6 +1079,9 @@ function frame(now) {
     else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
     else if (worldDirty)
       world.render(0, run.car, coach ? [coach.car] : run.convoy?.cars || [], run.view ?? p.settings.camera);
+    if (popup === 'graphics' && worldDirty && world.renderer) {
+      $('videoBuffer').textContent = canvas.width + ' × ' + canvas.height;
+    }
     worldDirty = false;
   }
   requestAnimationFrame(frame);
@@ -970,8 +1115,7 @@ async function boot() {
   const arrival = window.baltymArrival;
   arrival?.progress('Готовим лёд…');
   const params = new URLSearchParams(location.search);
-  const graphics =
-    params.get('lite') !== '1' && window.WebGL2RenderingContext ? loadWorld() : null;
+  const graphics = params.get('lite') !== '1' && window.WebGL2RenderingContext ? loadWorld() : null;
   if (arrival?.ready && !(await arrival.ready))
     return arrival.fail('Не удалось загрузить интерфейс. Попробуй ещё раз или открой ссылку в браузере.');
   if (params.get('venue') === '1' && !inviteCode()) {
@@ -1010,24 +1154,30 @@ async function boot() {
     if (!world.lite && restartLight()) return;
     throw error;
   }
+  world.onArtwork = () => {
+    worldDirty = true;
+  };
   replays.world = world;
   stats.flush();
-  const code = inviteCode();
   arrival?.progress('Ставим машину на старт…');
   changeScreen('home');
-  drawSetup();
-  world.render(0);
-  worldDirty = false;
+  // The first complete car and its shader programs are built after
+  // world.init. A failing mobile driver here must still preserve the link.
+  try {
+    drawSetup();
+    world.render(0);
+    if (world.renderer?.getContext().isContextLost() && restartLight()) return;
+    worldDirty = false;
+  } catch (error) {
+    if (!world.lite && restartLight()) return;
+    throw error;
+  }
   const manualInvite = arrival?.manual;
-  if (code) network.followInvite(manualInvite);
-  else startLinkedSession();
+  openAddress(manualInvite);
   arrival?.done();
   loading.hidden = true;
   if (world.lite) toast('Лёгкий режим · Вид сверху');
-  window.addEventListener('hashchange', () => {
-    if (inviteCode()) network.followInvite(manualInvite);
-    else startLinkedSession();
-  });
+  window.addEventListener('hashchange', () => openAddress(manualInvite));
   requestAnimationFrame(frame);
   if (import.meta.env.PROD) {
     try {

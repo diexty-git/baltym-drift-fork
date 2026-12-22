@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 // Check the public dusk link in a fresh phone profile. No room or network
 // account is required, and the optional screenshots stay under qa/.
 import { preview } from 'vite';
@@ -72,6 +73,7 @@ try {
       });
   };
   const base = url || server.resolvedUrls.local[0];
+  await returning(p);
   await p.goto(base + (lite ? '?lite=1' : '') + '#ice', { waitUntil: 'domcontentloaded' });
   await p.locator('#proximity').waitFor();
   if (recovery) {

@@ -36,7 +36,7 @@ export class Hud {
       <div class="raceColumn">
         <div class="readout">
           <div class="raceInfo">
-            <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : run.convoy ? 'Колонна' : t.name}</b><span id="progress">0%</span></div>
+            <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : run.convoy ? 'Колонна' : t.name}</b><span id="driveFps" hidden></span><span id="progress">0%</span></div>
             ${meet ? '<button class="meetHit" data-action="meet-chat" aria-label="Общий чат · T"><i id="meetAlert" hidden></i></button>' : ''}
             <div class="lapBar"><i id="lapFill"></i></div>
             <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
@@ -113,7 +113,7 @@ export class Hud {
   hide() {
     this.root.hidden = true;
   }
-  update(run, others, world, clock = 0, rank = []) {
+  update(run, others, world, clock = 0, rank = [], fps = 0) {
     const el = this.nodes,
       c = run.car;
     if (this.view !== world.lastMode) {
@@ -126,6 +126,11 @@ export class Hud {
       this.root.querySelector('[data-action=wiper]').classList.toggle('sweeping', sweeping);
     }
     const pct = Math.floor(100 * run.fraction);
+    if (el.driveFps.hidden === !!fps) el.driveFps.hidden = !fps;
+    if (fps && (!(this.nextFps > run.time) || this.nextFps - run.time > 0.55)) {
+      setText(el.driveFps, fps + ' FPS');
+      this.nextFps = run.time + 0.5;
+    }
     setText(el.timer, formatTime(run.time - run.lapStart));
     if (!run.wrong) this.lastForward = run.time;
     const wrong = run.time - this.lastForward > 0.8;

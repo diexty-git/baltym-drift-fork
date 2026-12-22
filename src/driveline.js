@@ -33,7 +33,7 @@ function casting(batch, rings, sides, floor, finish) {
       );
   }
   batch.face(end(rows[0]).reverse(), iron);
-  batch.face(end(rows.at(-1)), steel);
+  batch.face(end(rows[rows.length - 1]), steel);
 }
 function flange({ metal, trim }, x, y, z, r, n, collar, depth = 0.016) {
   const at = (d) => [x, y, z + d];

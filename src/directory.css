@@ -1,0 +1,287 @@
+.window.directory {
+  width: min(572px, 100%);
+  gap: 14px;
+}
+.directory h2 {
+  font-size: clamp(18px, 5.8vw, 29px);
+}
+.openFilters,
+.openPages,
+.openRow,
+.openRow em,
+.roomLot,
+.codeLinks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.openFilters .tabs {
+  flex: 1;
+}
+.openFilters .tabs button {
+  min-height: 40px;
+}
+.openFilters .iconBtn[aria-busy] .icon {
+  animation: roomsSpin 1s infinite linear;
+}
+@keyframes roomsSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#openList {
+  min-height: 100px;
+  max-height: 43vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+#openList > p,
+.roomsEmpty {
+  padding: 24px 10px;
+  text-align: center;
+}
+.roomsEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  background: #050f1b5c;
+  border: 1px dashed var(--hair);
+  border-radius: 13px;
+}
+.roomsEmpty .icon {
+  width: 36px;
+  height: 36px;
+  color: #9cc2e0;
+  margin-bottom: 4px;
+}
+.roomsEmpty b {
+  font-size: 17px;
+}
+.roomsEmpty span,
+.openRow small,
+.roomLot small {
+  color: var(--gray);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.openRow,
+.roomLot {
+  width: 100%;
+  background: #223950;
+  padding: 12px 15px;
+  min-height: 68px;
+  text-align: left;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  gap: 12px;
+}
+.openRow + .openRow {
+  margin-top: 7px;
+}
+.openRow:is(:focus-visible, :hover) {
+  background: #2c4861;
+}
+.openRow i {
+  border-radius: 9px;
+  color: #ff8d57;
+  background: #0c1d30;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.openRow span,
+.roomLot span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.openRow b,
+.openRow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openRow em {
+  font: 600 15px var(--numbers);
+  color: #d8edfc;
+  white-space: nowrap;
+  gap: 6px;
+}
+.openRow em .icon {
+  width: 17px;
+}
+.openRow > .icon,
+.roomLot > .icon {
+  color: #ff9862;
+}
+.openPages {
+  justify-content: center;
+  font-size: 13px;
+  color: var(--gray);
+  gap: 20px;
+}
+.openActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.openFoot,
+.setupOpen .helpText {
+  font-size: 13px;
+  line-height: 1.43;
+}
+.openFields {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 10px;
+}
+.openFields label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.openFields select {
+  font-size: 16px;
+  background: #061321;
+  border-radius: 9px;
+  border: 1px solid #526880;
+  padding: 0 8px;
+  min-height: 44px;
+  width: 100%;
+  pointer-events: auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.roomLot {
+  grid-column: span 2;
+  padding: 6px 12px;
+}
+.codeLinks > * {
+  flex: 1;
+  line-height: 1.2;
+}
+#roomListing {
+  color: #9dd3ee;
+  font-size: 13px;
+}
+.roomChatBtn {
+  gap: 4px;
+  min-width: 40px;
+  font-size: 13px;
+  padding: 7px;
+}
+#roomUnread:empty {
+  display: none;
+}
+.racePeople #meetPeople {
+  max-height: 43vh;
+}
+@media (max-width: 530px) {
+  .openRow,
+  .roomLot {
+    padding: 9px;
+    gap: 8px;
+  }
+  .openRow i {
+    display: none;
+  }
+  .openRow small {
+    font-size: 12px;
+    white-space: normal;
+  }
+  .openRow b {
+    font-size: 14px;
+  }
+  .openFields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .openFields label:first-child,
+  .roomLot + label {
+    grid-column: span 2;
+  }
+  .openFilters .tabs button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .openActions .skew {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+  .directory {
+    padding: 15px;
+  }
+  .openRow em .icon {
+    display: none;
+  }
+  .codeLinks .meetLink {
+    font-size: 13px;
+  }
+  .roomChatBtn .icon {
+    width: 16px;
+  }
+}
+@media (max-height: 500px) {
+  .window.directory {
+    width: min(620px, 100%);
+    padding: 12px 20px;
+    gap: 8px;
+  }
+  .directory h2 {
+    font-size: 21px;
+  }
+  .openActions .skew,
+  .openFilters .tabs button {
+    min-height: 36px;
+    font-size: 15px;
+  }
+  .openFoot,
+  .directory .helpText {
+    font-size: 12px;
+  }
+  #openList {
+    min-height: 72px;
+    max-height: 44vh;
+  }
+  .roomsEmpty {
+    padding: 13px;
+  }
+  .roomsEmpty .icon {
+    display: none;
+  }
+  .openRow {
+    min-height: 56px;
+    padding: 7px 11px;
+  }
+  .openRow + .openRow {
+    margin-top: 5px;
+  }
+  .codeLinks .meetLink {
+    min-height: 35px;
+  }
+  .lobbyNote #roomListing {
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .openRow > .icon,
+  .codeLinks .icon {
+    display: none;
+  }
+  .openFilters .tabs button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+  .directory h2 {
+    font-size: 17px;
+  }
+  .openActions .skew {
+    font-size: 12px;
+  }
+}

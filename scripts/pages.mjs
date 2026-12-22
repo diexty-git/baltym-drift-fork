@@ -63,7 +63,7 @@ try {
           p
         ) &&
         !/^assets\/(?:coachwork|service-bay)-[\w-]+\.bin$/.test(p) &&
-        !/^compare\/(?:lake|pair|cabin|dawn|beams)-(?:before|after)\.jpg$/.test(p) &&
+        !/^compare\/(?:lake|pair|cabin|dawn|beams|body|cars)-(?:before|after)\.jpg$/.test(p) &&
         !/^(?:assets\/[\w.-]+\.(?:woff2?|css|js)|[\w.-]+\.(?:js|html|svg|png|webp|txt|webmanifest)|\.nojekyll)$/.test(
           p
         )

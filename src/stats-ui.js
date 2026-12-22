@@ -74,7 +74,8 @@ function standings(s, data) {
       ? `<div class="boardTable"><div class="boardRow labels"><span>№</span><span>Пилот</span><span>${scoreNames[detail]}</span><span>${scoreNames[s.sort]}</span></div>${mine ? row(mine, 'sticky') : ''}${rows.map((r) => row(r)).join('')}</div>`
       : `<p class="boardEmpty">${empty}</p>`) +
     pages +
-    `<a class="boardLink" href="${RESULTS_SITE}/${meet ? '#meet' : ''}" rel="noopener noreferrer" target="_blank">Открыть зачёт отдельно</a>`
+    `<a class="boardLink" href="${RESULTS_SITE}/${meet ? '#meet' : ''}" rel="noopener noreferrer" target="_blank">Открыть зачёт отдельно</a>
+    <a class="boardLink" href="${RESULTS_SITE}/#players" rel="noopener noreferrer" target="_blank">Активность игроков по дням и странам</a>`
   );
 }
 function career(s) {
@@ -118,7 +119,7 @@ function privacy(s) {
  <p class="helpText">Выбери, как показывать результаты в общем зачёте. Для каждой установки игры создаётся свой код пилота. На другом устройстве начнётся отдельный зачёт.</p>
  ${tabs('stats-policy', ['Позывной', 'Мой ник', 'Не отправлять'], choices.indexOf(t.policy))}
  <div class="line"><span>В таблице</span><b>${s.erasing ? 'Удаление…' : t.policy === 'name' ? s.profile.name : t.policy === 'off' ? 'Новые заезды скрыты' : call}</b></div>
- <p class="helpText">В общую таблицу поступают очки, круги, время и пробег, номер трассы, модель машины и режим. Голос, переписка и видео остаются вне таблицы. Ник виден только при выборе «Мой ник».</p>
+ <p class="helpText">В общую таблицу поступают очки, круги, время и пробег, номер трассы, модель машины и режим. Голос, переписка и видео остаются вне таблицы. Ник виден только при выборе «Мой ник». Страна из профиля попадает в сводку без ника.</p>
  ${s.offline ? '<p class="helpText pending">Нет связи. Изменения сохранятся при следующем подключении.</p>' : ''}
  ${t.key ? (s.confirm ? `<p class="helpText">Удалить все отправленные с этого устройства результаты и выключить отправку? Гараж, кредиты и личная статистика сохранятся.</p><div class="actions"><button class="textButton" data-action="stats-cancel">Отмена</button><button class="textButton danger" data-action="stats-erase">Удалить результаты</button></div>` : `<button class="textButton danger" data-action="stats-confirm">Удалить мои результаты из общего зачёта</button>`) : ''}
  </div>`;

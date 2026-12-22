@@ -1,9 +1,11 @@
+import { returning } from './returning.mjs';
 import { setupVoice, checkVoice, drivingVoice, leftVoice } from './voice-check.mjs';
 const voiceTest = process.argv.includes('--voice');
 const mixed = process.argv.includes('--mixed');
 const http = process.argv.includes('--http');
 const light = process.argv.includes('--light');
-const signalLost = process.argv.includes('--signal');
+const relayVoice = process.argv.includes('--relay-voice');
+const signalLost = process.argv.includes('--signal') || relayVoice;
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 const b = await chromium.launch({
@@ -28,6 +30,10 @@ async function open(i, hash = '') {
     await p.addInitScript(() => {
       window.WebGL2RenderingContext = undefined;
     });
+  if (relayVoice)
+    await p.addInitScript(() => {
+      window.WebSocket = undefined;
+    });
   if (http || (mixed && (i === 2 || i === 4))) {
     await p.addInitScript(() => {
       window.RTCPeerConnection = undefined;
@@ -46,6 +52,10 @@ async function open(i, hash = '') {
     await p.routeWebSocket(/peerjs\.com/, (ws) => ws.close());
     await p.route(/peerjs\.com/, (route) => route.abort());
   }
+  p.on('request', (r) => {
+    if (!r.url().endsWith('/api/radio')) return;
+    if (/candidate:|m=audio|ice-ufrag|ice-pwd/.test(r.postData() || '')) errors.push('Plaintext call setup');
+  });
   p.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('favicon')) console.log('ERR', i, m.text().slice(0, 250));
   });
@@ -63,13 +73,15 @@ async function open(i, hash = '') {
   if (voiceTest) await setupVoice(p);
   if (hash)
     await p.addInitScript(
-      (name) => localStorage.setItem('baltym-drift-v1', JSON.stringify({ name })),
+      (name) => localStorage.setItem('baltym-drift-v1', JSON.stringify({ name, enrolled: true })),
       'Пилот ' + (i + 1)
     );
+  await returning(p);
   await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
   if (!hash) {
     await p.locator('.home').waitFor();
     await p.locator('[data-action=online]').click();
+    await p.locator('[data-action=online-code]').click();
     await p.locator('#netName').fill('Пилот ' + (i + 1));
   }
   pages[i] = p;
@@ -101,14 +113,12 @@ try {
   assert.ok(joined.every(Boolean));
   await host.locator('.drivers .roomRow b').nth(3).waitFor();
   const routes = await Promise.all(
-    pages.map(async (p) =>
-      (await p.locator('.radioLabel').innerText()).includes('без голоса') ? 'http' : 'direct'
-    )
+    pages.map(async (p) => (/сервер/i.test(await p.locator('.radioLabel').innerText()) ? 'http' : 'direct'))
   );
   console.log('Room connections', routes);
   if (http) assert.deepEqual(routes, ['http', 'http', 'http', 'http']);
   if (mixed) assert.deepEqual(routes, ['direct', 'direct', 'http', 'http']);
-  if (signalLost) assert.deepEqual(routes, ['direct', 'http', 'http', 'http']);
+  if (signalLost) assert.deepEqual(routes, [relayVoice ? 'http' : 'direct', 'http', 'http', 'http']);
 
   assert.equal(await join(4, code), false);
   assert.match(await pages[4].locator('.warning').innerText(), /места заняты/);

@@ -1,3 +1,4 @@
+import { cleanDents } from './damage.js';
 import { clamp, wrap, mix } from './math.js';
 import { nickname } from './profile.js';
 import { cleanConfig, vehicleSpec } from './specs.js';
@@ -30,7 +31,9 @@ export function validRoster(data, capacity = ROOM_SIZE) {
       slot: q.slot,
       name: nickname(q.name),
       cfg: cleanConfig(q.cfg),
+      dents: cleanDents(q.dents),
       voicePeer,
+      ...(q.voiceWire === true ? { voiceWire: true } : {}),
       talk: q.talk === true,
     });
   }
@@ -112,6 +115,7 @@ export class RemoteDriver {
     this.done = false;
     this.pose = {
       spec: vehicleSpec(player.cfg),
+      dents: cleanDents(player.dents),
       id: this.id,
       name: this.name,
       rearSpin: 0,

@@ -1,3 +1,4 @@
+import { cleanDents, validDents } from './damage.js';
 import { CODE, ROOM_SIZE, roomCode, packet, validRoster, validState, RemoteDriver } from './netcode.js';
 import { nickname, current } from './profile.js';
 import { cleanConfig, CARS, PAINT } from './specs.js';
@@ -9,6 +10,8 @@ import { number } from './math.js';
 import './online.css';
 import { audioPacket } from './meet-voice.js';
 import { RoomVoice } from './voice.js';
+import { addressed, bridgeAvailable } from './voice-bridge.js';
+import { Directory, invitation } from './directory.js';
 import { Meeting } from './meeting.js';
 import { LOT_ID, PLAZA_SIZE, VOICES, PARKING } from './plaza.js';
 import { PUBLIC_CODE, MeetRelay, lotPacket, lotState, sanitizeTalk } from './meetnet.js';
@@ -58,6 +61,7 @@ export class Multiplayer {
   constructor(hooks) {
     this.h = hooks;
     this.meeting = new Meeting(this);
+    this.directory = new Directory(this);
     this.voice = new RoomVoice(this);
     this.p = hooks.p;
     this.active = false;
@@ -114,6 +118,7 @@ export class Multiplayer {
     </div>`;
   }
   open(raw = '', message = '') {
+    this.directory.stop();
     if (CODE.test(raw) && readInvite(location).meet) return this.meeting.invite(raw, message);
     this.configuring = true;
     const code = CODE.test(raw) ? raw : '';
@@ -121,10 +126,10 @@ export class Multiplayer {
     this.h.openDialog(
       'online',
       panel(
-        'Онлайн',
+        'По коду',
         `
       ${message ? `<p class="warning">${message}</p>` : '<p class="helpText">Два–четыре пилота. Отправь друзьям ссылку или войди по коду.</p>'}
-      <button data-action="meet" class="meetLink">${icon('chat')}Встреча на льду · до ${PLAZA_SIZE} машин ${icon('next')}</button>
+      <div class="codeLinks"><button data-action="rooms" class="meetLink">${icon('users')}Открытые комнаты</button><button data-action="meet" class="meetLink">${icon('chat')}Встреча на льду</button></div>
       <form class="roomFields" id="roomForm">
        ${nickField(this.p)}
        <div class="roomJoin">
@@ -137,7 +142,7 @@ export class Multiplayer {
            ? ''
            : `
        <button type="button" class="line roomRoute" data-action="pick-online">${icon('route')} <span>${t.name}<small>${lapName(this.p.lapLimit)} · ${LIGHTS[themeFor(t, this.p.daylight)]}</small></span> ${icon('next')}</button>
-       ${action('host', 'Создать комнату', 'users', 'primary').replace('<button ', '<button type="button" ')}`
+       ${action('host', 'Создать закрытую', 'users', 'primary').replace('<button ', '<button type="button" ')}`
        }
       </form>${code ? this.handoff(code, false) : ''}
       <p class="helpText fine">Ведущий должен держать игру открытой.</p>`,
@@ -164,11 +169,15 @@ export class Multiplayer {
     this.connect(false, code, meet || !!document.querySelector('.meetJoin'));
   }
   handle(id, value) {
+    if (this.directory.handle(id, value)) return true;
     if (this.meeting.handle(id, value)) return true;
     if (this.voice.action(id)) return true;
     switch (id) {
-      case 'online':
-        this.open();
+      case 'race-chat':
+        if (this.ready && !this.meet) this.meeting.chat();
+        break;
+      case 'race-people':
+        if (this.ready && !this.meet) this.meeting.people();
         break;
       case 'pick-online':
         this.rememberNick();
@@ -233,27 +242,42 @@ export class Multiplayer {
   }
   relayChat(slot, value) {
     const text = sanitizeTalk(value);
-    if (!text || !this.meet) return;
+    if (!text || !this.ready) return;
     this.meeting.deliver(slot, text);
     this.broadcast({ op: 'talk', slot, text });
   }
   exclude(slot) {
-    if (!this.isHost || !this.meet || !this.connections.has(slot)) return;
+    if (!this.isHost || !this.connections.has(slot)) return;
     const c = this.connections.get(slot);
     const player = this.roster.find((p) => p.slot === slot);
-    if (!player || !confirm('Исключить ' + player.name + ' из встречи?')) return;
+    if (!player || !confirm('Исключить ' + player.name + ' из комнаты?')) return;
     send(c, { op: 'refuse', reason: 'excluded' });
     setTimeout(() => c.close(), 420);
   }
+  sendWire(member, kind, data) {
+    if (!this.ready) return;
+    const m = { op: 'wire', to: member.slot, dest: member.voicePeer, kind, data };
+    if (this.isHost) this.forwardWire(this.slot, m);
+    else send(this.hostConn, m);
+  }
+  forwardWire(slot, raw) {
+    if (!this.ready || !this.isHost) return;
+    const m = addressed(this.roster, slot, raw);
+    if (!m || (!viaRadio(m.dest) && !viaRadio(m.source))) return;
+    if (m.to === this.slot) this.voice.bridge.receive(m);
+    else send(this.connections.get(m.to), m);
+  }
   sendAudio(to, signal) {
-    if (!this.meet || !this.ready) return;
+    if (!this.ready) return;
+    if (this.radioOnly || viaRadio(signal.dest)) return this.voice.bridge.send(signal.dest, signal);
+    if (!this.meet) return;
     if (this.isHost) this.routeAudio(this.slot, to, signal);
     else send(this.hostConn, { op: 'audio', to, signal });
   }
   routeAudio(from, to, raw) {
     if (!this.meet || !this.isHost) return;
     const signal = audioPacket(this.roster, from, to, raw);
-    if (!signal) return;
+    if (!signal || viaRadio(signal.source) || viaRadio(signal.dest)) return;
     if (to === this.slot) this.voice.signal(from, signal);
     else send(this.connections.get(to), { op: 'audio', from, signal });
   }
@@ -280,9 +304,29 @@ export class Multiplayer {
       slot,
       name: this.p.name,
       cfg: cleanConfig(current(this.p)),
+      dents: this.p.dents[this.p.model],
+      bodyEvents: true,
       voicePeer: this.peerID || this.peer?.id || '',
+      voiceWire: bridgeAvailable(),
       talk: !!this.voice.stream,
     };
+  }
+  listingLabel() {
+    if (!this.discoverable) return '';
+    if (!this.isHost) return 'Открытая комната';
+    if (!this.meet && this.live) return 'Заезд идёт';
+    if (!invitation(this)) return 'Мест нет';
+    if (this.listed) return 'В списке комнат';
+    return this.waitingListing ? 'Публикуем…' : 'Только по коду · нет связи со списком';
+  }
+  setListed(on, waiting = false) {
+    this.listed = on;
+    this.waitingListing = waiting;
+    const label = document.getElementById('roomListing');
+    if (label) {
+      const text = this.listingLabel();
+      if (label.textContent !== text) label.textContent = text;
+    }
   }
   get common() {
     return this.meet && this.code === PUBLIC_CODE;
@@ -346,11 +390,16 @@ export class Multiplayer {
       arena: meet,
       common: this.common,
       host: isHost,
+      listing: () => invitation(this),
+      onListed: (value) => {
+        if (this.epoch === epoch && this.radio === radio && this.discoverable) this.setListed(value);
+      },
       accept: (conn) => {
         if (this.epoch === epoch && this.radio === radio) this.accept(conn, epoch);
       },
       lost: (reason) => {
         if (this.epoch !== epoch || this.radio !== radio) return;
+        if (isHost && this.discoverable) this.setListed(false);
         // A dead tab can leave a public code registered for one final
         // heartbeat window. If no one seated us, elect a host once it expires.
         if (reason === 'closed' && !isHost && this.common && !this.ready && !carry?.elected) {
@@ -375,6 +424,7 @@ export class Multiplayer {
     const failure = await radio.begin(isHost ? null : { op: 'hi', ...this.assign(-1) }, !only);
     if (epoch !== this.epoch || radio !== this.radio) return;
     if (failure) {
+      if (isHost && this.discoverable) this.setListed(false);
       this.radio = null;
       radio.close();
       if (failure === 'unavailable-id' && isHost && this.common && !this.ready)
@@ -385,7 +435,7 @@ export class Multiplayer {
         this.fail(failure === 'network' ? 'relay' : failure);
       } else {
         if (!this.ready) this.enterHost();
-        if (failure === 'network' && location.protocol === 'https:')
+        if (failure === 'network' && (location.protocol === 'https:' || this.discoverable))
           this.renew = setTimeout(() => this.attachRadio(epoch, false), 15000);
       }
       return;
@@ -413,8 +463,9 @@ export class Multiplayer {
       elected: true,
     };
   }
-  async connect(isHost, code, meet = false, retried = false, carry = null, only = false) {
+  async connect(isHost, code, meet = false, retried = false, carry = null, only = false, access = '') {
     if (navigator.onLine === false) {
+      if (access) return this.directory.show(meet ? 2 : 1, failText.network);
       if (meet && !isHost && !carry && code !== PUBLIC_CODE)
         return this.meeting.invite(code, 'Нет интернета. Проверь сеть и нажми «Войти на лёд».');
       if (meet) return this.meeting.open('Без сети можно выехать на лёд одному.');
@@ -436,6 +487,9 @@ export class Multiplayer {
     this.isHost = isHost;
     this.code = code;
     this.meet = meet;
+    this.access = access;
+    this.discoverable = access === 'host' || this.common;
+    this.waitingListing = this.discoverable;
     this.relay = isHost && meet ? new MeetRelay() : null;
     this.slot = isHost ? 0 : -1;
     this.track = meet ? LOT_ID : this.p.track;
@@ -449,6 +503,7 @@ export class Multiplayer {
     const backup = !!radioEndpoint();
     const rtc = typeof RTCPeerConnection === 'function' && typeof WebSocket === 'function';
     this.radioOnly = only || (!rtc && backup);
+    if (!backup && this.discoverable) this.waitingListing = false;
     this.h.openDialog(
       'online',
       panel(
@@ -475,7 +530,7 @@ export class Multiplayer {
     const attemptFailed = (reason) => {
       if (epoch !== this.epoch) return;
       if (!this.ready && backup && reason !== 'unavailable-id' && navigator.onLine !== false)
-        return this.connect(isHost, code, meet, true, carry, true);
+        return this.connect(isHost, code, meet, true, carry, true, access);
       if (
         isHost ||
         this.ready ||
@@ -503,7 +558,7 @@ export class Multiplayer {
         () => {
           if (this.epoch === retryEpoch) {
             const elect = meet && code === PUBLIC_CODE && !!carry;
-            this.connect(elect, code, meet, true, carry);
+            this.connect(elect, code, meet, true, carry, false, access);
           }
         },
         1300 + Math.random() * 550
@@ -647,12 +702,15 @@ export class Multiplayer {
           : [1, 2, 3].find((i) => !this.connections.has(i));
         if (!slot) return;
         admitted = true;
+        conn.bodyEvents = msg.bodyEvents === true;
         this.connections.set(slot, conn);
         const user = {
           slot,
           name: nickname(msg.name),
           cfg: cleanConfig(msg.cfg),
+          dents: cleanDents(msg.dents),
           voicePeer: conn.peer,
+          voiceWire: msg.voiceWire === true,
           talk: false,
         };
         this.roster.push(user);
@@ -660,6 +718,8 @@ export class Multiplayer {
         this.roster.sort((a, b) => a.slot - b.slot);
         send(conn, {
           op: 'seat',
+          public: this.discoverable,
+          bodyEvents: true,
           meet: this.meet,
           slot,
           bay: this.relay?.reserve(slot, user.cfg),
@@ -672,13 +732,40 @@ export class Multiplayer {
         this.refreshLobby();
         return;
       }
+      if (msg.op === 'body') {
+        // Events are reliable but bounded. A guest can change its own
+        // appearance only, including during a late-join open session.
+        if (
+          conn.bodyEvents &&
+          this.live &&
+          msg.race === this.raceNo &&
+          validDents(msg.dents) &&
+          performance.now() >= (conn.nextBody || 0)
+        ) {
+          conn.nextBody = performance.now() + 240;
+          this.acceptDents(slot, msg.dents);
+        }
+        return;
+      }
       if (msg.op === 'leave') {
         close();
         conn.close();
         return;
       }
+      if (msg.op === 'wire') {
+        // A single speaker may contact nineteen listeners. Bound a burst
+        // without ever sharing one participant's setup with the whole room.
+        const now = performance.now();
+        if (!(conn.wireUntil > now)) {
+          conn.wireUntil = now + 6000;
+          conn.wireBytes = 0;
+        }
+        if (typeof msg.data === 'string' && (conn.wireBytes += msg.data.length) <= 148000)
+          this.forwardWire(slot, msg);
+        return;
+      }
       if (msg.op === 'audio') return this.routeAudio(slot, msg.to, msg.signal);
-      if (this.meet && msg.op === 'talk') {
+      if (msg.op === 'talk') {
         const now = performance.now();
         if (now - lastChat > 500) {
           lastChat = now;
@@ -687,6 +774,7 @@ export class Multiplayer {
         return;
       }
       if (msg.op === 'mic') {
+        if (conn.radio && !this.roster.find((p) => p.slot === slot)?.voiceWire) return;
         this.setSpeaker(slot, msg.talk);
         return;
       }
@@ -704,6 +792,7 @@ export class Multiplayer {
         const user = this.roster.find((q) => q.slot === slot);
         if (user) {
           user.cfg = cleanConfig(msg.cfg);
+          user.dents = cleanDents(msg.dents);
           this.broadcastRoster();
         }
         return;
@@ -754,7 +843,10 @@ export class Multiplayer {
       this.ping();
     }
     this.interval = setInterval(() => this.heartbeat(), 4500);
-    if (this.radioOnly) this.h.toast('Связь через сервер · Без микрофона');
+    if (this.radioOnly)
+      this.h.toast(
+        this.voice.unavailable ? 'Связь через сервер · Без микрофона' : 'Игра через сервер · Голос напрямую'
+      );
   }
   ping() {
     send(this.hostConn, { op: 'ping', stamp: Date.now() });
@@ -806,6 +898,8 @@ export class Multiplayer {
       )
         return this.fail('failed');
       this.meet = meetup;
+      this.discoverable = msg.public === true;
+      this.hostConn.bodyEvents = msg.bodyEvents === true;
       if (meetup) this.bay = Number.isInteger(msg.bay) && PARKING[msg.bay] ? msg.bay : msg.slot;
       this.slot = msg.slot;
       this.raceNo = Number.isSafeInteger(msg.race) && msg.race >= 0 ? msg.race : 0;
@@ -818,20 +912,25 @@ export class Multiplayer {
     if (!this.ready) return;
     if (this.meet && ['motion', 'standings', 'course', 'run'].includes(msg.op)) return;
     switch (msg.op) {
+      case 'wire': {
+        const m = addressed(this.roster, msg.from, msg);
+        if (m && m.source === msg.source && (this.radioOnly || viaRadio(m.source)))
+          this.voice.bridge.receive(m);
+        break;
+      }
       case 'audio':
         this.voice.signal(msg.from, msg.signal);
         break;
       case 'lights':
-        if (this.live && this.meet)
-          this.meeting.signal.receive(
-            msg.deadline,
-            this.bestPing ? this.offset : null,
-            performance.now(),
-            Date.now()
-          );
+        if (this.live && this.meet) {
+          const now = performance.now();
+          const until = this.radio?.clock.remaining(msg.at, now);
+          if (until !== undefined) this.meeting.signal.arm(now, until);
+          else this.meeting.signal.receive(msg.deadline, this.bestPing ? this.offset : null, now, Date.now());
+        }
         break;
       case 'talk':
-        if (this.meet) this.meeting.deliver(msg.slot, msg.text);
+        this.meeting.deliver(msg.slot, msg.text);
         break;
       case 'micBusy':
         if (!this.meet) return;
@@ -856,6 +955,10 @@ export class Multiplayer {
         this.refreshLobby();
         break;
       }
+      case 'body':
+        if (msg.race === this.raceNo && msg.slot !== this.slot && validDents(msg.dents))
+          this.acceptDents(msg.slot, msg.dents);
+        break;
       case 'list': {
         const r = validRoster(msg.roster, this.meet ? PLAZA_SIZE : ROOM_SIZE);
         if (!r || !r.some((q) => q.slot === this.slot && q.voicePeer === this.peerID)) return;
@@ -866,6 +969,11 @@ export class Multiplayer {
             this.h.remove('player' + q.slot);
           }
         this.roster = r;
+        for (const q of r) {
+          const d = this.drivers.get(q.slot);
+          if (d) d.pose.dents = q.dents;
+        }
+        if (!this.meet) this.meeting.refreshPeople();
         if (this.meet) {
           this.prepare();
           this.meeting.refreshPeople();
@@ -888,7 +996,7 @@ export class Multiplayer {
           rtt < 3000 &&
           (!this.bestPing || rtt < this.bestPing)
         ) {
-          this.bestPing = rtt;
+          this.bestPing = Math.max(0.01, rtt);
           this.offset = msg.hostTime + rtt * 0.5 - Date.now();
         }
         break;
@@ -904,8 +1012,11 @@ export class Multiplayer {
         this.raceNo = msg.race;
         this.track = msg.track;
         this.rules = courseRules(msg.rules);
-        const delay = this.bestPing ? Math.max(0, Math.min(4000, msg.time - Date.now() - this.offset)) : 3200;
-        this.go(performance.now() + delay);
+        const start = performance.now();
+        const delay =
+          this.radio?.clock.remaining(msg.at, start) ??
+          (this.bestPing ? msg.time - Date.now() - this.offset : 3200);
+        this.go(start + Math.max(0, Math.min(4000, delay)));
         break;
       }
       case 'motion':
@@ -934,6 +1045,8 @@ export class Multiplayer {
   }
   broadcastRoster() {
     this.broadcast({ op: 'list', roster: this.roster });
+    if (this.discoverable) this.radio?.wake();
+    if (!this.meet) this.meeting.refreshPeople();
     this.voice.sync();
     if (this.meet) this.meeting.refreshPeople();
     else this.checkLobby();
@@ -943,11 +1056,11 @@ export class Multiplayer {
     this.live = this.live && !this.roster.every((q) => this.finished.has(q.slot));
     this.broadcast({ op: 'standings', race: this.raceNo, done: [...this.finished], live: this.live });
     this.refreshLobby();
+    if (this.discoverable) this.radio?.wake();
   }
   nextCourse(id) {
     if (!this.isHost || this.live || !this.ready) return;
-    if (id === 'lobby-day')
-      this.p.daylight = nextLight(themeFor(TRACKS[this.track], this.rules.daylight));
+    if (id === 'lobby-day') this.p.daylight = nextLight(themeFor(TRACKS[this.track], this.rules.daylight));
     else if (id === 'lobby-laps')
       this.p.lapLimit = LAPS[(LAPS.indexOf(this.rules.lapLimit) + 1) % LAPS.length];
     else this.track = (this.track + 1) % TRACKS.length;
@@ -956,6 +1069,7 @@ export class Multiplayer {
     this.h.save();
     this.finals.clear();
     this.broadcast({ op: 'course', track: this.track, rules: this.rules });
+    if (this.discoverable) this.radio?.wake();
     this.refreshLobby();
   }
   nextVehicle() {
@@ -967,7 +1081,14 @@ export class Multiplayer {
       this.roster[0] = this.assign(0);
       this.broadcastRoster();
     } else {
-      if (send(this.hostConn, { op: 'car', race: this.raceNo, cfg: cleanConfig(this.p.garage[model]) })) {
+      if (
+        send(this.hostConn, {
+          op: 'car',
+          race: this.raceNo,
+          cfg: cleanConfig(this.p.garage[model]),
+          dents: this.p.dents[model],
+        })
+      ) {
         this.pendingCar = model;
       }
     }
@@ -996,12 +1117,15 @@ export class Multiplayer {
         ? (leaders.length > 1 ? 'Ничья' : 'Победитель — ' + leaders[0]?.name) + ' · ' + number(best) + ' очк.'
         : this.roster.length > 1
           ? next
-          : 'Пригласи друзей. Для старта нужны хотя бы два пилота.';
+          : this.discoverable
+            ? 'Ждём второго пилота для старта.'
+            : 'Пригласи друзей. Для старта нужны хотя бы два пилота.';
     return panel(
       'Комната',
       `
       <div class="codeBar">
        <button data-action="copy-code" aria-label="Скопировать код" class="bigCode">${this.code} ${icon('copy')}</button>
+       <button class="textButton roomChatBtn" data-action="race-chat" aria-label="Чат комнаты">${icon('chat')}<span id="roomUnread">${this.meeting.unread || ''}</span></button>
        <button class="textButton" data-action="invite">Пригласить ${icon('users')}</button>
       </div>
       <div class="line roomSetup">
@@ -1015,7 +1139,7 @@ export class Multiplayer {
       </div>
       <div class="drivers">${rows.join('')}</div>
       ${this.voice.markup()}
-      <p class="helpText">${hint}</p>
+      <p class="helpText lobbyNote">${this.discoverable ? '<b id="roomListing">' + this.listingLabel() + '</b> · ' : ''}${hint}</p>
       ${this.isHost ? action('launch', 'Старт', 'go').replace('<button ', '<button ' + (enable ? '' : 'disabled ')) : ''}
       <button class="leaveBtn" data-action="leave">${this.isHost ? 'Закрыть комнату' : 'Выйти из комнаты'}</button>`,
       'online lobby',
@@ -1028,14 +1152,16 @@ export class Multiplayer {
   launch() {
     if (!this.isHost || !this.ready || this.live || this.roster.length < 2) return;
     this.raceNo++;
+    const start = performance.now() + 3200;
     this.broadcast({
       op: 'run',
+      at: this.radio?.clock.stamp(start),
       time: Date.now() + 3200,
       track: this.track,
       rules: this.rules,
       race: this.raceNo,
     });
-    this.go(performance.now() + 3200);
+    this.go(start);
   }
   go(start) {
     this.pendingCar = null;
@@ -1043,9 +1169,11 @@ export class Multiplayer {
     this.finals.clear();
     this.drivers.clear();
     this.live = true;
+    if (this.discoverable && this.isHost) this.radio?.wake();
     this.runStart = start;
     this.lastSent = -100;
     this.seq = 0;
+    this.sentDents = undefined;
     this.h.startRace(this.track, this.slot, start);
   }
   place(run) {
@@ -1082,7 +1210,24 @@ export class Multiplayer {
       if (rows.length) send(c, { op: 'fleet', rows });
     }
   }
+  // Negotiate this separately from motion. Older clients require exactly
+  // 21 values in a pose and cannot acknowledge unknown radio controls.
+  acceptDents(slot, dents) {
+    const p = this.roster.find((x) => x.slot === slot);
+    if (!p || p.dents === dents) return;
+    p.dents = dents;
+    const remote = this.drivers.get(slot);
+    if (remote) remote.pose.dents = dents;
+    const event = { op: 'body', race: this.raceNo, slot, dents };
+    if (this.isHost) {
+      for (const [i, link] of this.connections) if (i !== slot && link.bodyEvents) send(link, event);
+    } else if (slot === this.slot && this.hostConn?.bodyEvents) send(this.hostConn, event);
+  }
   publish(run, now, force = false) {
+    if (this.live && this.sentDents !== run.car.dents) {
+      this.sentDents = run.car.dents;
+      this.acceptDents(this.slot, run.car.dents);
+    }
     if (this.meet) {
       if (!this.live) return;
       const idle = run.car.parked;
@@ -1138,7 +1283,7 @@ export class Multiplayer {
         'Сетевой заезд',
         `<p class="helpText">Заезд продолжается. ${this.isHost ? 'Если закроешь комнату, остальные выйдут из неё.' : ''}</p>
       ${this.voice.markup()}
-      ${action('music', 'Музыка', 'music', 'secondary')}
+      <div class="actions">${action('race-chat', 'Чат', 'chat', 'secondary')}${action('music', 'Музыка', 'music', 'secondary')}</div>
       ${action('continue-online', 'Продолжить', 'play')}
       ${this.rules.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
       ${action('lobby', 'В комнату', 'users', 'secondary')}
@@ -1149,6 +1294,7 @@ export class Multiplayer {
     );
   }
   resume() {
+    if (this.ready && !this.meet && !this.h.isRacing()) return this.h.openDialog('lobby', this.lobby());
     this.h.openDialog('', '');
   }
   async copy(text) {
@@ -1203,14 +1349,20 @@ export class Multiplayer {
       return this.regroup();
     const meet = this.meet || reason === 'meetFull' || reason === 'excluded';
     const code = this.isHost ? '' : this.code;
+    const browse = this.access && !this.common;
+    const filter = this.meet ? 2 : 1;
     this.leave();
     this.h.home();
+    if (browse) return this.directory.show(filter, failText[reason] || failText.failed);
     if (meet && code && code !== PUBLIC_CODE && !['excluded', 'closed'].includes(reason))
       this.meeting.invite(code, failText[reason] || failText.failed);
     else if (meet) this.meeting.open(failText[reason] || failText.failed);
     else this.open(code, failText[reason] || failText.failed);
   }
   leave() {
+    this.directory.stop();
+    this.discoverable = this.listed = this.waitingListing = false;
+    this.access = '';
     this.cancelInvite?.();
     this.cancelInvite = null;
     this.voice.close();

@@ -1,0 +1,167 @@
+.dentDot {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.25em;
+  background: #ffa652;
+  border-radius: 50%;
+}
+.bodyShop {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.bodySheet,
+.fixLine,
+.fixAll,
+.repairSummary,
+.allFixed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bodySheet {
+  padding: 12px;
+  background: #04122080;
+  border: 1px solid #bcdfff20;
+  border-radius: 12px;
+  gap: 15px;
+}
+.bodyPlan {
+  height: 104px;
+  width: 62px;
+}
+.bodySheet > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+.bodySheet span,
+.repairHelp {
+  font-size: 13px;
+  color: var(--gray);
+  line-height: 1.4;
+}
+.bodySheet strong {
+  font: 600 26px var(--numbers);
+}
+.fixAll,
+.fixLine,
+.repairSummary {
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fixLine {
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--hair);
+}
+.viewDent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  flex: 1;
+  text-align: left;
+  font: inherit;
+}
+.viewDent .icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--gray);
+}
+.viewDent[aria-pressed='true'],
+.viewDent[aria-pressed='true'] .icon {
+  color: #ffb477;
+}
+.fixPart {
+  min-height: 39px;
+  padding: 6px 11px;
+  font-size: 14px;
+  font-weight: 700;
+  background: #39516b;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.fixAll .fixPart {
+  background: var(--accent);
+}
+.fixPart:disabled {
+  opacity: 0.75;
+  background: #425062;
+  color: #e0e9f2;
+}
+.allFixed {
+  color: #93e5c9;
+  font-size: 14px;
+}
+.allFixed .icon {
+  width: 17px;
+}
+.repairSummary {
+  background: #f28b3624;
+  border: 1px solid #ee8e4e4a;
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.repairSummary b {
+  margin-left: auto;
+  color: #ffb27c;
+}
+@media (max-width: 375px), (max-height: 540px) {
+  .bodySheet {
+    padding: 8px;
+    gap: 8px;
+  }
+  .bodyPlan {
+    height: 83px;
+    width: 50px;
+  }
+  .bodySheet strong {
+    font-size: 19px;
+  }
+  .fixAll,
+  .fixLine,
+  .repairHelp,
+  .fixPart,
+  .bodySheet span,
+  .repairSummary {
+    font-size: 12px;
+  }
+  .fixPart {
+    padding: 5px 8px;
+    min-height: 32px;
+  }
+  .fixLine,
+  .fixAll,
+  .repairSummary {
+    gap: 6px;
+  }
+}
+@media (max-height: 350px) and (orientation: landscape), (max-height: 620px) and (orientation: portrait) {
+  .bodyShop {
+    gap: 5px;
+  }
+  .bodySheet {
+    padding: 5px 7px;
+  }
+  .bodySheet > div {
+    gap: 1px;
+  }
+  .bodyPlan {
+    height: 69px;
+    width: 42px;
+  }
+  .bodySheet strong {
+    font-size: 17px;
+  }
+  .repairHelp {
+    font-size: 11px;
+    line-height: 1.24;
+  }
+  .viewDent {
+    gap: 4px;
+    min-height: 34px;
+  }
+}

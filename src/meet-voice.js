@@ -58,7 +58,9 @@ export class MeetingCall {
     this.candidates = [];
     this.local = [];
     const config = voice.peer?.options?.config;
-    const pc = (this.peerConnection = new RTCPeerConnection({ iceServers: config?.iceServers || [] }));
+    const pc = (this.peerConnection = new RTCPeerConnection({
+      iceServers: config?.iceServers || [{ urls: 'stun:stun.l.google.com:19302' }],
+    }));
     pc.onicecandidate = ({ candidate }) => {
       if (!candidate?.candidate || this.closed) return;
       if (this.localReady) this.send('ice', candidate.candidate);

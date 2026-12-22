@@ -297,6 +297,50 @@
           align-items: center;
         }
       }
+      @media (max-width: 860px) {
+        nav {
+          max-width: 100%;
+        }
+        nav button {
+          padding-inline: clamp(3px, 1.15vw, 10px);
+        }
+      }
+      @media (max-width: 680px) and (orientation: portrait) {
+        .top {
+          gap: 10px;
+          margin-top: 20px;
+        }
+        nav {
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+        nav button {
+          grid-column: span 2;
+          min-height: 39px;
+        }
+        nav button:nth-child(-n + 2) {
+          grid-column: span 3;
+        }
+        nav button:nth-child(n + 6) {
+          grid-column: span 3;
+        }
+      }
+      @media (orientation: landscape) and (max-height: 570px) {
+        h1 {
+          display: none;
+        }
+        nav {
+          width: 100%;
+          justify-content: space-between;
+          gap: 2px;
+        }
+        nav button {
+          font-size: clamp(10px, 2.1vw, 14px);
+          padding: 0 clamp(2px, 0.7vw, 10px);
+          flex: 1 1 auto;
+          white-space: nowrap;
+        }
+      }
     </style>
   </head>
   <body>
@@ -309,6 +353,8 @@
         <h1>До и после</h1>
         <nav aria-label="Сцены">
           <button data-scene="lake" aria-pressed="true">Лёд</button>
+          <button data-scene="body" aria-pressed="false">Кузов</button>
+          <button data-scene="cars" aria-pressed="false">Машины</button>
           <button data-scene="pair" aria-pressed="false">В паре</button>
           <button data-scene="cabin" aria-pressed="false">Салон</button>
           <button data-scene="dawn" aria-pressed="false">Рассвет</button>
@@ -358,6 +404,14 @@
             '66',
             'Один и тот же занос №66 на закате и в новых сумерках. Двигай ползунок, чтобы сравнить лёд и снег за колёсами.',
           ],
+          body: [
+            'repair',
+            'Слева целая «пятёрка», справа та же машина после нескольких сильных ударов. Посмотри на заднее крыло, дверь и бампер. Выправить их можно в гараже за очки.',
+          ],
+          cars: [
+            'ice',
+            'Парный занос в сумерках. Подвинь ползунок к синей «шестёрке» и посмотри на протектор переднего колеса, боковые стёкла и отражения на льду.',
+          ],
           pair: [
             'ice',
             'Ночной парный заезд. Очки, зазор и бонус переехали в левый угол. Сравни свет фар и отражения фонарей.',
@@ -389,7 +443,8 @@
           scene.classList.toggle('close');
           zoomLabel();
         };
-        narrow.addEventListener('change', zoomLabel);
+        if (narrow.addEventListener) narrow.addEventListener('change', zoomLabel);
+        else narrow.addListener(zoomLabel);
         zoomLabel();
         let current = 'lake';
         for (const button of document.querySelectorAll('nav button')) {
@@ -412,8 +467,18 @@
               document.querySelector('#fresh').src = pair[1].src;
               document.querySelector('#launch').href = './#' + hash;
               scene.dataset.scene = key;
+              document.querySelector('#launch').textContent = key === 'body' ? 'В гараж' : 'Играть';
+              document.querySelector('#old').alt = key === 'body' ? 'Целая ВАЗ-2105' : 'Прежняя графика';
+              document.querySelector('#fresh').alt =
+                key === 'body' ? 'Помятые двери и крылья ВАЗ-2105' : 'Обновлённая графика';
               if (key === 'pair' && narrow.matches) {
                 scene.classList.add('close');
+                zoomLabel();
+              }
+              if (key === 'cars' || key === 'body') {
+                scene.classList.toggle('close', narrow.matches);
+                wipe.value = key === 'body' ? 39 : 27;
+                split();
                 zoomLabel();
               }
               history.replaceState(null, '', '#' + key);
@@ -430,7 +495,7 @@
         }
         function readScene() {
           const id = location.hash.slice(1);
-          if (!Object.hasOwn(labels, id) || current === id) return;
+          if (!Object.prototype.hasOwnProperty.call(labels, id) || current === id) return;
           document.querySelector('nav button[data-scene="' + id + '"]').click();
         }
         window.addEventListener('hashchange', readScene);

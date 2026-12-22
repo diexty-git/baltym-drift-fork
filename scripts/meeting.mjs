@@ -8,6 +8,8 @@ import { PLAZA_SIZE, VOICES } from '../src/plaza.js';
 import { CODE } from '../src/netcode.js';
 const url = process.argv[2] || 'http://127.0.0.1:4175/';
 const shots = process.argv.includes('--shots');
+const relayVoice = process.argv.includes('--relay-voice');
+if (relayVoice) assert.ok(['127.0.0.1', 'localhost'].includes(new URL(url).hostname));
 const quick = process.argv.includes('--quick');
 const count = quick ? 6 : PLAZA_SIZE;
 if (shots) await mkdir('qa', { recursive: true });
@@ -58,6 +60,7 @@ async function page(i, hash = '#meet') {
     localStorage.setItem(
       'baltym-drift-v1',
       JSON.stringify({
+        enrolled: true,
         name: i === 1 ? 'Юля' : 'Пилот',
         model: i % 3,
         settings: { quality: i ? 'low' : 'auto', sound: i === 0 },
@@ -77,6 +80,10 @@ async function page(i, hash = '#meet') {
         if (!p.isClosed()) console.log('signalling socket closed', i);
       });
   });
+  if (relayVoice)
+    await p.addInitScript(() => {
+      window.WebSocket = undefined;
+    });
   await setupVoice(p);
   await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
   if (!hash.startsWith('#room=')) await p.locator('#netName').fill(['Север', 'Юля', 'Рыжий'][i] || 'Гость');
@@ -185,6 +192,10 @@ try {
   await audio(third, 2);
   console.log('Late join during a drive, audio, chat brake, park OK');
   thin = await icePage(b, url, errors);
+  if (relayVoice)
+    await thin.evaluate(() => {
+      window.WebSocket = undefined;
+    });
   await fillSeats(thin, code, count, (n) => size(host, n));
   await Promise.all(games.map((p) => size(p, count)));
   await thin.waitForFunction(
@@ -193,15 +204,18 @@ try {
     { timeout: 15000 }
   );
   const list = await thin.evaluate(() => Ice.report());
+  if (relayVoice) assert.ok(list.every((c) => c.route === 'relay'));
   assert.equal(new Set(list.map((c) => c.slot)).size, count - 3);
   assert.equal(new Set(list.map((c) => [c.x, c.z].join(','))).size, count - 3);
   console.log(
     count,
-    'WebRTC participants, 3 rendered,',
+    'participants, 3 rendered,',
     list.length,
     'headless, each headless received',
     count - 1,
-    'other drivers'
+    'other drivers,',
+    list.filter((c) => c.route === 'relay').length,
+    'on fallback'
   );
   await shot(host, 'full');
   await action(host, 'meet-look');
@@ -273,6 +287,23 @@ try {
     games.map((p) => p.waitForFunction(() => document.getElementById('goLights')?.dataset.step === '5'))
   );
   await shot(host, 'green');
+  const times = await thin.evaluate(() =>
+    Ice.report()
+      .filter((c) => c.live)
+      .map((c) => [c.green, c.signal, c.roundTrip, c.clockOffset])
+  );
+  const spread = Math.max(...times.map((t) => t[0])) - Math.min(...times.map((t) => t[0]));
+  console.log('Green light spread in ms', spread, 'across', times.length, 'guest clocks');
+  if (spread > 80) console.log('Signal, RTT and offset', JSON.stringify(times));
+  if (relayVoice) assert.ok(spread <= 100, 'relay green lights must fit a 100 ms window in the local test');
+  await thin.waitForFunction(
+    () =>
+      Ice.report()
+        .filter((c) => c.live)
+        .every((c) => c.signal === 5),
+    null,
+    { timeout: 125 }
+  );
   assert.ok(
     await thin.evaluate(() =>
       Ice.report()
@@ -331,7 +362,8 @@ try {
         .evaluate(() =>
           Ice.report().map(
             (c) =>
-              c.error || [c.slot, c.received, c.sources, c.listening, c.fresh, Math.round(c.metres), c.points]
+              c.error ||
+              [c.slot, c.received, c.route, c.sources, c.audioCalls, c.listening, c.fresh].join('/')
           )
         )
         .catch(() => '-')

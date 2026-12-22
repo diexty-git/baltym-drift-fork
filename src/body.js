@@ -140,7 +140,7 @@ function arch(b, form, sign, rear) {
     const edge = (face) => [
       ...face[0],
       ...face.slice(1).map((row) => row[4]),
-      ...face.at(-1).slice(0, 4).reverse(),
+      ...face[face.length - 1].slice(0, 4).reverse(),
       ...face
         .slice(0, -1)
         .reverse()
@@ -503,7 +503,7 @@ function valance(b, edge, front, top) {
   }
   if (front && b.coachbuilt && !b.low) {
     // Tuck the apron behind the rolling nose of the forward-hinged bonnet.
-    const edge = rows.at(-1);
+    const edge = rows[rows.length - 1];
     for (const p of edge) {
       const fit = smooth(0.72, 0.697, Math.abs(p[0]));
       p[1] -= 0.022 * fit;

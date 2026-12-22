@@ -38,7 +38,7 @@ export function cutRear(b, rows) {
     };
     const half = wagon ? 0.558 + 0.145 * smooth(0.76, 0.83, row[0][1]) : 0.667;
     const wing = (s) =>
-      [0, 0.11, 0.39, 0.67, 0.85, 0.956, 1].map((t) => at(s * mix(half + 0.002, row.at(-1)[0], t)));
+      [0, 0.11, 0.39, 0.67, 0.85, 0.956, 1].map((t) => at(s * mix(half + 0.002, row[row.length - 1][0], t)));
     const centre = [
       -1, -0.966, -0.853, -0.732, -0.686, -0.636, -0.581, -0.525, -0.411, 0, 0.411, 0.525, 0.581, 0.636,
       0.686, 0.732, 0.853, 0.966, 1,
@@ -54,7 +54,7 @@ export function cutRear(b, rows) {
   const fold = (part, line, depth) => {
     skin(part.paint, [line, line.map((p) => sink(p, depth))], { tint: () => 0.41 });
   };
-  fold(fixed, below.at(-1), 0.032);
+  fold(fixed, below[below.length - 1], 0.032);
   fold(lid, cut[0][1], 0.026);
   for (const i of [0, 2]) {
     const wing = cut.map((s) => s[i]);
@@ -76,7 +76,7 @@ export function cutRear(b, rows) {
   }
   bead(
     fixed.trim,
-    below.at(-1).map((p) => sink(p, 0.004)),
+    below[below.length - 1].map((p) => sink(p, 0.004)),
     0.005,
     rubber,
     5

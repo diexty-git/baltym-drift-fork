@@ -1,5 +1,6 @@
 // Canvas recovery for in-app browsers without WebGL 2. It consumes the
 // exact same car snapshots, track and remote roster as the full renderer.
+import { dent } from './damage.js';
 import { PAINT } from './specs.js';
 import { ParkingView } from './parking-view.js';
 import { FilmCamera } from './film.js';
@@ -75,6 +76,23 @@ function vehicle(g, state, cfg, shadow, dark, mini) {
     stripe(g, 0.51 * side, 2, 0.42, 0.16, state.brake > 0.1 || state.hand > 0.2 ? '#ffb35c' : '#f33422');
     if (state.brake > 0.1 || state.hand > 0.2) disc(g, 0.51 * side, 2.15, 0.35, '#fe562f60');
     stripe(g, side * 0.615, 0.18, 0.044, 1.28, '#ffffff66');
+  }
+  if (state.dents && !mini) {
+    for (let i = 0; i < 10; i++) {
+      const level = dent(state.dents, i);
+      if (!level) continue;
+      const end = i === 0 || i === 9;
+      g.save();
+      if (end) g.translate(0, i ? 1.925 : -1.925);
+      else {
+        g.translate(i % 2 ? -0.715 : 0.715, [-1.595, -0.408, 0.431, 1.529][(i - 1) >> 1]);
+        g.rotate(1.54);
+      }
+      const w = 0.182 + level * 0.082;
+      stripe(g, 0, 0, w, 0.06 + level * 0.019, '#1b232db3');
+      stripe(g, 0.051, 0.054, 0.66 * w, 0.024, '#e1e1e4cc');
+      g.restore();
+    }
   }
   g.restore();
 }
@@ -219,7 +237,14 @@ export class LightWorld {
       );
       g.scale(s * 0.139, s * 0.139);
       for (let i = -5; i <= 5; i++) stripe(g, 0, i * 3.1, 7, 0.06, ink);
-      vehicle(g, { x: 0, z: 0, yaw: this.orbitTarget }, this.driver.cfg, '#10223070', dark, false);
+      vehicle(
+        g,
+        { x: 0, z: 0, yaw: this.orbitTarget, dents: this.parkedDents },
+        this.driver.cfg,
+        '#10223070',
+        dark,
+        false
+      );
       return;
     }
     this.lastMode = mode === 1 ? 1 : mode >= 4 ? mode : 0;

@@ -41,7 +41,7 @@ function along(points, y) {
 const aft = (y) => along(cut, y);
 export const limits = (rear, y) => (rear ? [split + gap, aft(y) - gap] : [front(y) + gap, split - gap]);
 const corner = (s, p, d) => [p[0] + s * d, p[1], p[2]];
-const rowPath = (rows, i) => rows.map((r) => r.at(i));
+const rowPath = (rows, i) => rows.map((r) => r[i < 0 ? r.length + i : i]);
 function printSkin(b, o, s, rows, columns) {
   const tint = ([, y]) => mix(0.41, 1, smooth(0.205, 0.484, y));
   const uv = ([, y, z]) => sideUV(s, z, y);
@@ -136,7 +136,7 @@ function outerDoor(b, form, s, rear, ys) {
   const [a, c] = limits(rear, form.crease(0.1));
   belt(b, o, form, s, [a + 0.004, mix(a, c, 0.52), c - 0.004]);
   // Steel rolls inward from the upper shoulder to the glass scraper.
-  const top = rows.at(-1);
+  const top = rows[rows.length - 1];
   skin(o.paint, [
     top,
     top.map(([x, y, z]) => [x - s * 0.008, y + 0.009, z]),
@@ -238,7 +238,12 @@ export function stampedSide(b, form, s, points) {
   outerDoor(b, form, s, true, ys);
   const edges = [
     fwing[0].slice(0, 4),
-    [frontRows[0][0], frontRows[0].at(-1), rearRows[0][0], rearRows[0].at(-1)],
+    [
+      frontRows[0][0],
+      frontRows[0][frontRows[0].length - 1],
+      rearRows[0][0],
+      rearRows[0][rearRows[0].length - 1],
+    ],
     rwing[0].slice(-7),
   ];
   for (const edge of edges)
@@ -344,7 +349,7 @@ function opening(b, o, s, outer, pane, lead = false) {
       const t = sign / Math.hypot(h - y, a - z);
       return [(a - z) * t, (y - h) * t];
     };
-    const a = perp(rim.at(i - 1), -1),
+    const a = perp(rim[(i + rim.length - 1) % rim.length], -1),
       c = perp(rim[(i + 1) % rim.length], 1);
     const n = Math.max(0.76, 1 + a[0] * c[0] + a[1] * c[1]);
     return [(a[0] + c[0]) / n, (a[1] + c[1]) / n];

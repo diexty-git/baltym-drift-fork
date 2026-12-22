@@ -138,7 +138,7 @@ export function wheelGeo(style, mat, low, model = 0, workshop = false) {
     geo.userData.sections = sections;
     return geo;
   };
-  const sides = low ? 20 : 36;
+  const sides = low ? 28 : 36;
   const tire = 0x1a1d22,
     rim = rims[style],
     shadow = 0x191e26,
@@ -168,7 +168,7 @@ export function wheelGeo(style, mat, low, model = 0, workshop = false) {
       w.ring([-0.087, 0, 0], axis, 0.193, 0.0046, alloy, sides, 5);
     } else disk(-0.087, -0.056, 0.195, shadow);
     mark('Barrel');
-    disk(0.008, 0.022, 0.145, 0x8c9098);
+    disk(0.008, 0.022, 0.145, 0x565b63);
     if (!low) {
       for (let i = 0; i < 12; i++) {
         const a = (TAU * i) / 12;
@@ -178,7 +178,7 @@ export function wheelGeo(style, mat, low, model = 0, workshop = false) {
       disk(0.021, 0.024, 0.088, 0x4c535e, 0.084, 24, true);
       w.ring([0.023, 0, 0], axis, 0.137, 0.0018, alloy, sides, 4);
     }
-    disk(0.018, 0.046, 0.085, 0x393d42);
+    disk(0.018, 0.046, 0.085, 0x282d34);
     if (workshop) {
       disk(-0.056, 0.012, 0.066, 0x414850, 0.084, 24);
       disk(0.044, 0.063, 0.032, alloy, 0.028, 24);
@@ -270,10 +270,10 @@ export function wheelGeo(style, mat, low, model = 0, workshop = false) {
     w.pipe(point(0.099, 0.177), point(0.106, 0.172), 0.0054, 0xadbdc9, 7);
   }
   mark('Rim');
-  if (!low) {
-    caliper(w);
-    mark('Caliper');
-  }
+  // A close chase can show both uprights in the same shot. They share
+  // the wheel instances, and stay fixed while the rim turns.
+  caliper(w);
+  mark('Caliper');
   return geometry();
 }
 // At speed, repeatedly sampling the same spoke pattern can make the wheel
@@ -326,6 +326,10 @@ function rollingFinish(mat, style, brakes) {
         `
         #include <color_fragment>
         float radius=length(rimSample.yz);
+        // The inner barrel cuts off most of the skylight at the disc.
+        float recess=1.-smoothstep(.012,.103,rimSample.x);
+        float inside=1.-smoothstep(.17,.202,radius);
+        diffuseColor.rgb*=1.-.48*recess*inside;
         if(rimSample.w>0. && rimSample.x>-.09 && radius<.19){
         ${
           steel
@@ -335,9 +339,9 @@ function rollingFinish(mat, style, brakes) {
             : `
           float arc=clamp(spokeArea/max(radius,.04),.0,.9);
           float rotor=1.-smoothstep(.131,.151,radius);
-          vec3 average=mix(vec3(.021+.083*rotor),wheelTint,arc);
+          vec3 average=mix(vec3(.012+.055*rotor),wheelTint,arc*.9);
           float band=smoothstep(.046,.062,radius)*(1.-smoothstep(.181,.19,radius));
-          diffuseColor.rgb=mix(diffuseColor.rgb,average,rimSample.w*band);`
+          diffuseColor.rgb=mix(diffuseColor.rgb,average,rimSample.w*band*.79);`
         }
         }
       `
@@ -351,10 +355,9 @@ export function wheels(parent, cfg, mat, low, metal, workshop = false) {
   const geo = wheelGeo(cfg.wheels, mat, low, cfg.model, workshop);
   const exposure = new T.InstancedBufferAttribute(new Float32Array(4), 1).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('exposure', exposure);
-  const brakes =
-    !steel && !low
-      ? new T.InstancedBufferAttribute(new Float32Array(8), 2).setUsage(T.DynamicDrawUsage)
-      : null;
+  const brakes = !steel
+    ? new T.InstancedBufferAttribute(new Float32Array(8), 2).setUsage(T.DynamicDrawUsage)
+    : null;
   if (brakes) geo.setAttribute('upright', brakes);
   rollingFinish(mat, cfg.wheels, !!brakes);
   function set(geometry, material) {

@@ -20,7 +20,7 @@ const url = invite.code
   ? inviteLink(location, invite.code, invite.meet)
   : location.origin +
     location.pathname +
-    (/^#(meet|convoy|night|practice|salon|stats|cars|clips)$/.test(location.hash)
+    (/^#(meet|rooms|graphics|convoy|night|ice|66|practice|salon|stats|cars|clips)$/.test(location.hash)
       ? location.hash
       : new URLSearchParams(location.search).get('venue') === '1'
         ? '#meet'

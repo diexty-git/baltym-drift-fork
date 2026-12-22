@@ -51,12 +51,17 @@ export function report() {
     received: [...c.net.drivers.values()].filter((d) => d.list.length).length,
     fresh: [...c.net.drivers.values()].filter((d) => performance.now() - d.list.at(-1)?.time < 1900).length,
     sources: c.net.roster.filter((p) => p.talk).length,
+    route: c.net.radioOnly ? 'relay' : 'direct',
+    audioCalls: c.net.voice.incoming.size,
     listening: [...c.net.voice.incoming.values()].filter(
       (e) => e.audio?.readyState >= 2 && e.audio.currentTime > 0.08
     ).length,
     last: c.net.meeting.log.at(-1)?.msg,
     notice: c.notices.at(-1),
     signal: c.net.meeting.signal.phase(performance.now()),
+    green: Math.round(c.net.meeting.signal.green),
+    clockOffset: Math.round(c.net.offset),
+    roundTrip: c.net.bestPing,
     metres: c.run?.metres || 0,
     points: c.run?.total || 0,
     x: c.run?.car.x,

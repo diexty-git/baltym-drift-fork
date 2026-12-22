@@ -1,4 +1,7 @@
+import { QUALITIES, videoSettings } from './graphics.js';
 import { CARS, STYLES, PARTS, cleanConfig, DEFAULT_CONFIG } from './specs.js';
+import { cleanDents, recordBody } from './damage.js';
+import { countryCode } from './countries.js';
 import { padConfig } from './pad-input.js';
 import { courseRules } from './rules.js';
 import { clamp } from './math.js';
@@ -17,7 +20,11 @@ export const KEY = 'baltym-drift-v1';
 const int = (v, max, fallback = 0) => (Number.isInteger(v) ? clamp(v, 0, max) : fallback);
 export const newProfile = () => ({
   name: 'Пилот',
+  enrolled: false,
+  country: '',
   credits: 650,
+  dents: CARS.map(() => 0),
+  repairPoints: 0,
   model: 0,
   track: 0,
   ...courseRules(),
@@ -40,6 +47,7 @@ export const newProfile = () => ({
     assist: 2,
     controls: 'keys',
     quality: 'auto',
+    video: videoSettings(),
     vibration: true,
     volume: 64,
   },
@@ -53,7 +61,10 @@ export function readProfile(store) {
     const p = {
       ...init,
       name: nickname(data.name),
+      enrolled: data.enrolled === true,
+      country: countryCode(data.country),
       credits: int(data.credits, 999999999, 650),
+      dents: CARS.map((_, i) => cleanDents(data.dents?.[i])),
       model: int(data.model, 2),
       track: int(data.track, 3),
       ...courseRules(data),
@@ -85,13 +96,20 @@ export function readProfile(store) {
       controls: raw.controls === 'slider' ? 'slider' : 'keys',
       vibration: raw.vibration !== false,
       volume: int(raw.volume, 100, 64),
-      quality: ['auto', 'high', 'medium', 'low'].includes(raw.quality) ? raw.quality : 'auto',
+      quality: QUALITIES.includes(raw.quality) ? raw.quality : 'auto',
+      video: videoSettings(raw.video),
     };
     for (let t = 0; t < 4; t++) {
       const prev = data.records?.[t];
       if (prev && Number.isFinite(prev.time) && prev.time > 0)
         p.records[t] = { time: prev.time, score: int(prev.score, 1e9), stars: int(prev.stars, 3) };
     }
+    // Honour best laps already saved by pre-repair versions once.
+    p.repairPoints = int(
+      data.repairPoints,
+      1e12,
+      Object.values(p.records).reduce((n, r) => n + r.score, 0)
+    );
     return p;
   } catch {
     return init;
@@ -130,7 +148,8 @@ export function buyStyle(p, key, value) {
   return true;
 }
 export function reward(p, run) {
-  if (run.mode === 'practice') return 0;
+  if (run.mode === 'practice' || run.practice66) return 0;
+  recordBody(p, run);
   const laps = run.completed || (run.done && !run.stopEarly ? 1 : 0);
   const pay = run.done ? run.reward : run.earned || 0;
   const gain = Math.max(0, pay - (run.paidCredits || 0));

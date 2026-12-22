@@ -152,25 +152,45 @@ export class Statistics {
     this.checkpoint(true);
     this.current = null;
   }
+  // A registration has its own idempotent checkpoint. It should work
+  // offline and it must never create a race or a public ranking row.
+  ensureKey() {
+    if (this.profile.enrolled && this.url && !this.state.key && this.state.policy !== 'off') {
+      this.state.key = nonce(32);
+      this.persist();
+    }
+  }
   async flush(force = false) {
+    this.ensureKey();
     if (this.inflight) return this.inflight;
     if (!this.url || !this.state.key || this.erasing || (!force && Date.now() < this.retryAt)) return;
     const t = this.state;
     this.inflight = (async () => {
       while (t === this.state && !this.erasing) {
         const run = t.pending[0],
-          nick = this.name;
-        if (!run && t.lastName === nick) break;
+          nick = this.name,
+          off = t.policy === 'off',
+          country = !off && this.profile.enrolled ? this.profile.country || '' : undefined;
+        if (!run && t.lastName === nick && t.lastCountry === country && !t.withdrawal) break;
         try {
           const data = await this.send(
             this.url,
-            { key: t.key, action: run ? 'score' : 'profile', nick, run },
+            {
+              key: t.key,
+              action: run ? 'score' : 'profile',
+              nick,
+              run,
+              country,
+              ...(off ? { withdraw: true } : {}),
+            },
             true
           );
           if (t !== this.state) break;
           if (typeof data.tag === 'string' && /^[0-9a-f]{12}$/.test(data.tag)) t.tag = data.tag;
           if (run && t.pending[0] === run) t.pending.shift();
           t.lastName = nick;
+          t.lastCountry = country;
+          if (off) delete t.withdrawal;
           this.retryAt = 0;
           this.offline = false;
           this.persist();
@@ -194,8 +214,11 @@ export class Statistics {
   }
   async policy(value) {
     if (!['off', 'alias', 'name'].includes(value) || this.erasing) return;
+    if (value === 'off') {
+      this.state.pending = [];
+      if (this.state.key && this.state.policy !== 'off') this.state.withdrawal = true;
+    } else delete this.state.withdrawal;
     this.state.policy = value;
-    if (value === 'off') this.state.pending = [];
     this.persist();
     await this.flush(true);
   }

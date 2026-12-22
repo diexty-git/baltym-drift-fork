@@ -54,6 +54,12 @@ try {
   assert.equal(requests.kit, 2);
   assert.equal(requests.import, 2);
   await page.locator('[data-action=inspect-back]').tap();
+  // A shared 3D assembly opens first. On an empty device ask for the
+  // profile once, at the point where the pilot enters the game.
+  await page.locator('#nickname').fill('Лёд');
+  await page.locator('#pilotCountry').selectOption('skip');
+  await page.locator('#pilotPublish').selectOption('off');
+  await page.locator('#pilotForm button[type=submit]').tap();
   await page.locator('.garage').waitFor();
   assert.deepEqual(errors, []);
   console.log(safari ? 'WebKit' : 'Chromium', 'workshop download recovery OK', requests);

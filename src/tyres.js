@@ -138,6 +138,28 @@ export function winterWheel(maps, steel) {
      }
    `
       );
+    // Radiused edge of the rim and cold highlights on the sidewall.
+    // Shade the hub well independently of the rotating spoke exposure.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      vec3 tyreUp=inverseTransformDirection(normal,viewMatrix);
+      float daylight=1.-.74*dusk;
+      float rimRadius=${steel ? '.17' : '.196'};
+      float rimEdge=1.-smoothstep(.0005,.005+fwidth(r),abs(r-rimRadius));
+      float face=smoothstep(.078,.106,wheelLocal.x);
+      float glimmer=clamp(.53+.44*tyreUp.y,.05,1.);
+      float depth=1.-smoothstep(.018,.048,wheelLocal.x);
+      outgoingLight*=1.-.57*depth*(1.-smoothstep(.17,.193,r));
+      outgoingLight+=daylight*rimEdge*face*vec3(.144,.187,.216)*(.12+glimmer);
+      if(r>.211){
+        float above=smoothstep(.042,.227,lampPoint.y);
+        outgoingLight*=.43+.57*above;
+        outgoingLight+=vec3(.008,.01,.015)*daylight*glimmer*above;
+      }
+      #include <opaque_fragment>
+      `
+    );
   };
   receiveLamps(mat, maps.ice);
   return mat;

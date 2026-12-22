@@ -1,6 +1,7 @@
 // Automatic HTTPS backup for a guest who can't establish a PeerJS channel.
 // The host still owns the roster, rules, chat, collisions and start times.
-// The service sees short-lived game packets only. No mic, SDP or ICE data.
+// The service sees short-lived game packets and sealed call setup only.
+// No audio, plaintext SDP or ICE data is sent through the backup server.
 import { RESULTS_SITE } from './stats.js';
 import { validState } from './netcode.js';
 
@@ -14,6 +15,7 @@ const random = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => n.toString(16).padStart(2, '0')).join('');
 const controls = new Set([
   'hi',
+  'body',
   'leave',
   'talk',
   'car',
@@ -24,6 +26,7 @@ const controls = new Set([
   'refuse',
   'stop',
   'mic',
+  'wire',
   'micBusy',
   'lights',
   'course',
@@ -62,6 +65,9 @@ export class RadioLink {
     else if (packet.op === 'fleet') {
       for (const [slot, state] of packet.rows) this.position(slot, 1, 0, state);
     } else if (controls.has(packet.op)) {
+      // Cap bursts of call setup traffic independently. Protect chat,
+      // seat offers and a late join from a stalled voice negotiation.
+      if (packet.op === 'wire' && this.pending.length >= 68) return;
       if (packet.op === 'list') {
         const ids = new Map(packet.roster.map((p) => [p.slot, p.voicePeer]));
         for (const slot of this.motion.keys())
@@ -162,8 +168,44 @@ export class RadioLink {
   }
 }
 
+// A ping sent through two mailboxes includes both polling intervals. They
+// are independent, so halving that time can skew a start by a few tenths.
+// Use timestamps on the HTTP replies already in flight and take out time
+// spent processing the request. Never change the phone's clock.
+export class RadioClock {
+  sample(stamps, start, end) {
+    if (!Array.isArray(stamps) || stamps.length !== 2) return;
+    const [arrived, sent] = stamps;
+    if (!Number.isSafeInteger(arrived) || !Number.isSafeInteger(sent) || arrived < 1 || sent < arrived)
+      return;
+    const elapsed = end - start;
+    const cost = elapsed - (sent - arrived);
+    if (!Number.isFinite(cost) || elapsed < 0 || elapsed > 2400 || cost < -3 || cost > 1700) return;
+    if (
+      this.updated !== undefined &&
+      (end < this.updated || (end - this.updated < 20000 && cost >= this.cost))
+    )
+      return;
+    this.updated = end;
+    this.cost = Math.max(0, cost);
+    this.offset = arrived + (sent - arrived - elapsed) * 0.5 - start;
+  }
+  stamp(time) {
+    if (!Number.isFinite(time) || this.updated === undefined || Math.abs(time - this.updated) > 40000) return;
+    return Math.round(time + this.offset);
+  }
+  remaining(deadline, time) {
+    const current = this.stamp(time);
+    if (!current || !Number.isSafeInteger(deadline)) return;
+    const delta = deadline - current;
+    if (delta >= -1000 && delta <= 4900) return delta;
+  }
+}
+
 export class RadioRoom {
-  constructor({ url, code, host, arena, common = false, accept, lost }) {
+  constructor({ url, code, host, arena, common = false, accept, lost, listing, onListed }) {
+    this.listing = listing;
+    this.onListed = onListed;
     this.url = url;
     this.code = code;
     this.host = host;
@@ -172,6 +214,7 @@ export class RadioRoom {
     this.accept = accept;
     this.lost = lost;
     this.secret = random();
+    this.clock = new RadioClock();
     this.rev = 0;
     this.links = new Map();
     this.until = 0;
@@ -194,8 +237,10 @@ export class RadioRoom {
         session: this.session,
         arena: this.arena,
         rev: ++this.rev,
+        listing: op === 'host' ? this.listing?.() : undefined,
         frames,
       };
+      const sendTime = performance.now();
       const response = await fetch(this.url, {
         method: 'POST',
         credentials: 'omit',
@@ -207,7 +252,10 @@ export class RadioRoom {
         signal: controller.signal,
       });
       if (!response.ok) return { status: response.status };
-      return { status: 200, data: await response.json() };
+      const received = performance.now();
+      const data = await response.json();
+      this.clock.sample(data?.clock, sendTime, received);
+      return { status: 200, data, advertised: !!request.listing };
     } catch {
       return { status: 0 };
     } finally {
@@ -298,7 +346,7 @@ export class RadioRoom {
     const frames = this.host
       ? Object.fromEntries(Array.from(this.links, ([id, p]) => [id, p.frame(start)]))
       : this.link.frame(start);
-    const { status, data } = await this.post(this.host ? 'host' : 'guest', frames);
+    const { status, data, advertised } = await this.post(this.host ? 'host' : 'guest', frames);
     this.inflight--;
     if (this.closed) return;
     if (sequence <= this.applied) return;
@@ -315,6 +363,7 @@ export class RadioRoom {
     this.applied = sequence;
     this.last = performance.now();
     if (this.host) {
+      this.onListed?.(advertised);
       const present = new Map(data.peers || []);
       for (const [id, link] of this.links)
         if (!present.has(id)) {

@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 import { chromium, webkit } from '@playwright/test';
 import { checkFrame } from './check-frame.mjs';
 import { mkdir } from 'node:fs/promises';
@@ -86,6 +87,7 @@ try {
       JSON.stringify({ policy: 'off', key: '', tag: '', lastName: '', pending: [], local: {} })
     );
   });
+  await returning(p);
   await p.goto(new URL('#salon', address).href);
   await p.locator('#hud.inCabin [data-action=wiper]').waitFor();
   await p.waitForTimeout(500);

@@ -1,3 +1,4 @@
+import { strike } from './damage.js';
 import { mod, clamp } from './math.js';
 import { clearance } from './contact.js';
 
@@ -201,6 +202,7 @@ export function pressPost(c) {
       c.vz -= nz * impulse;
       c.r = clamp(c.r - impulse * rot * lever, -3.4, 3.4);
       c.impact = Math.max(c.impact, clamp(speed / 8));
+      strike(c, speed, v, u);
       c.scrape = Math.max(c.scrape || 0, clamp(Math.abs(c.vx * nz - c.vz * nx) * 0.15));
     }
     depth = Math.max(depth, pen, speed * 0.052);

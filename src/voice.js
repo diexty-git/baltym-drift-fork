@@ -1,5 +1,6 @@
 import { MeetingCall, audioPacket } from './meet-voice.js';
 import { viaRadio } from './radio.js';
+import { VoiceBridge, bridgeAvailable } from './voice-bridge.js';
 import { icon, iconButton as btn } from './icons.js';
 
 // Each open mic has one outgoing audio-only connection per seated listener.
@@ -7,6 +8,7 @@ import { icon, iconButton as btn } from './icons.js';
 export class RoomVoice {
   constructor(net) {
     this.net = net;
+    this.bridge = new VoiceBridge(this);
     this.outgoing = new Map();
     this.incoming = new Map();
     this.backoff = new Map();
@@ -44,9 +46,9 @@ export class RoomVoice {
       this.accept(call);
     });
   }
-  signal(from, data) {
+  signal(from, data, sealed = false) {
     const n = this.net;
-    if (!n.meet || !n.ready) return;
+    if ((!n.meet && !sealed) || !n.ready || (!sealed && (n.radioOnly || viaRadio(data?.source)))) return;
     const msg = audioPacket(n.roster, from, n.slot, data);
     if (!msg || (!n.isHost && msg.source !== data.source)) return;
     if (msg.type === 'offer') {
@@ -119,35 +121,45 @@ export class RoomVoice {
     this.blocked = false;
     for (const [peer, { audio }] of this.incoming) {
       if (!audio) continue;
-      if (!this.listen || document.hidden || (this.net.meet && this.net.meeting.muted(this.member(peer)))) {
+      if (!this.listen || document.hidden || this.net.meeting.muted(this.member(peer))) {
         audio.pause();
         continue;
       }
       if (audio.paused)
         audio.play().catch(() => {
-          if (!this.listen || !audio.isConnected || document.hidden) return;
+          if (
+            !this.listen ||
+            !audio.isConnected ||
+            document.hidden ||
+            this.net.meeting.muted(this.member(peer))
+          )
+            return;
           this.blocked = true;
           this.render();
         });
     }
   }
   sync() {
+    this.bridge.sync();
     for (const id of this.outgoing.keys()) if (!this.member(id) || !this.stream) this.drop(this.outgoing, id);
     for (const id of this.incoming.keys()) if (!this.member(id)?.talk) this.drop(this.incoming, id);
     if (
       this.stream &&
-      this.peer &&
-      !this.peer.destroyed &&
+      (this.net.radioOnly || (this.peer && !this.peer.destroyed)) &&
       this.net.ready &&
-      (!this.net.meet || this.net.roster.find((q) => q.slot === this.net.slot)?.talk)
+      this.net.roster.find((q) => q.slot === this.net.slot)?.talk
     ) {
       for (const p of this.net.roster) if (p.voicePeer && p.slot !== this.net.slot) this.dial(p.voicePeer);
     }
     this.render();
   }
   dial(id, attempt = 0) {
-    if (viaRadio(id)) return;
     if (this.outgoing.has(id) || !this.stream || !this.member(id) || this.backoff.has(id)) return;
+    const overWire = this.net.radioOnly || viaRadio(id);
+    if (overWire) {
+      if (!this.member(id).voiceWire || !bridgeAvailable()) return;
+      if (!this.bridge.ready(id)) return this.bridge.request(id);
+    }
     let call;
     const retry = () => {
       if (!this.stream || !this.net.ready || !this.member(id) || this.backoff.has(id)) return;
@@ -165,9 +177,10 @@ export class RoomVoice {
       this.backoff.set(id, timer);
     };
     try {
-      call = this.net.meet
-        ? new MeetingCall(this, id)
-        : this.peer.call(id, this.stream, { metadata: { kind: 'baltym-audio', room: this.net.code } });
+      call =
+        this.net.meet || overWire
+          ? new MeetingCall(this, id)
+          : this.peer.call(id, this.stream, { metadata: { kind: 'baltym-audio', room: this.net.code } });
     } catch {}
     if (!call) {
       retry();
@@ -193,7 +206,7 @@ export class RoomVoice {
   }
   async toggle() {
     if (!this.net.ready) return;
-    if (this.net.radioOnly) {
+    if (this.unavailable) {
       this.net.h.toast('Для микрофона открой игру в браузере с прямой связью');
       return;
     }
@@ -268,6 +281,7 @@ export class RoomVoice {
   }
   close() {
     this.off(false);
+    this.bridge.clear();
     for (const id of this.incoming.keys()) this.drop(this.incoming, id);
     this.listen = true;
     this.blocked = false;
@@ -279,7 +293,7 @@ export class RoomVoice {
       return true;
     }
     if (id !== 'listen') return false;
-    if (this.net.radioOnly) {
+    if (this.unavailable) {
       this.net.h.toast('Голос доступен при прямом соединении');
       return true;
     }
@@ -288,12 +302,19 @@ export class RoomVoice {
     this.render();
     return true;
   }
+  get unavailable() {
+    if (!this.net.radioOnly) return false;
+    return !bridgeAvailable() || !this.net.roster.some((p) => p.slot === this.net.slot && p.voiceWire);
+  }
   get noListeners() {
     const n = this.net;
-    return n.roster.length > 1 && n.roster.every((p) => p.slot === n.slot || viaRadio(p.voicePeer));
+    return (
+      n.roster.length > 1 &&
+      n.roster.every((p) => p.slot === n.slot || ((n.radioOnly || viaRadio(p.voicePeer)) && !p.voiceWire))
+    );
   }
   get label() {
-    if (this.net.radioOnly) return 'Микрофон недоступен через сервер';
+    if (this.unavailable) return 'Микрофон недоступен через сервер';
     return this.pending
       ? 'Отменить запрос микрофона'
       : this.stream
@@ -303,12 +324,14 @@ export class RoomVoice {
   markup(compact = false) {
     const mic = btn(this.stream ? 'mic' : 'micOff', 'mic', this.label);
     if (compact) return mic;
-    if (this.net.radioOnly)
+    if (this.unavailable)
       return `<div class="radioBar">${mic}<button data-action="mic" class="radioLabel">${this.caption()}</button></div>`;
     return `<div class="radioBar">${mic}<button data-action="mic" class="radioLabel">${this.caption()}</button>${btn(this.listen ? 'sound' : 'mute', 'listen', 'Голоса игроков')}</div>`;
   }
   caption() {
-    if (this.net.radioOnly) return 'Через сервер · без голоса';
+    if (this.unavailable) return 'Через сервер · без голоса';
+    if (this.net.radioOnly && !this.stream && !this.pending && !this.noListeners)
+      return 'Сервер · включить голос';
     if (this.noListeners && !this.pending && !this.stream) return 'У гостей нет голосовой связи';
     return this.pending ? 'Жду разрешения…' : this.stream ? 'Микрофон включён' : 'Микрофон выключен';
   }

@@ -3,6 +3,7 @@ import { Batch, matte, flat, canvasMap, disposeGroup } from './geometry.js';
 import { PAINT, cleanConfig, vehicleSpec } from './specs.js';
 import { makeWindscreen } from './windscreen.js';
 import { makeCockpit } from './cockpit.js';
+import { Pressings } from './pressing.js';
 import { winterCoat, lens, headlights } from './finish.js';
 import { outline } from './silhouette.js';
 import { winterWheel } from './tyres.js';
@@ -94,7 +95,8 @@ function underbody(chassis, size, workshop) {
       void main(){
         vec2 floorPt=q-vec2(0.,${size.center});
         float soft=contact(floorPt+sunShift.xy,vec2(.55,1.57),.88);
-        float ao=contact(floorPt,vec2(.382,1.485),.782);
+        // The dark centre falls off before the reflection of the rocker.
+        float ao=contact(floorPt,vec2(.418,1.531),.59);
         float front=q.y-${'(' + AXLES[0] + ')'};
         float rear=q.y-${AXLES[1]};
         ${
@@ -119,11 +121,12 @@ function underbody(chassis, size, workshop) {
           vec2 sc=q.x<0.?steering.xy:steering.zw;
           w=vec2(dot(sc,w),dot(vec2(-sc.y,sc.x),w));
         }
-        vec2 tire=w*vec2(5.9,4.52);
+        vec2 tire=w*vec2(6.27,4.89);
         float r2=dot(tire,tire);
         float tyre=1./(1.+r2*r2);
-        float opacity=1.-(1.-.625*ao)*(1.-soft*sunShift.z)*(1.-.992*tyre);
-        gl_FragColor=vec4(mix(vec3(.009,.015,.031),vec3(.001,.002,.005),tyre),opacity);
+        float footprint=contact(w,vec2(.096,.091),.078);
+        float opacity=1.-(1.-.815*ao)*(1.-soft*sunShift.z)*(1.-.916*tyre)*(1.-.975*footprint);
+        gl_FragColor=vec4(mix(vec3(.006,.009,.018),vec3(.0002,.0005,.001),tyre),opacity);
         #include <colorspace_fragment>
       }`,
   });
@@ -147,7 +150,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
   const size = dimensions(cfg.model);
   const panels = maps.coachwork?.[cfg.model];
   const b = {
-    paint: new Batch(reflections(env, color, 0.078, 125, { specular: 0x3c4a5b })),
+    paint: new Batch(reflections(env, color, 0.043, 138, { specular: 0x465262 })),
     trim: new Batch(
       workshop
         ? new T.MeshPhongMaterial({
@@ -162,9 +165,9 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     metal: new Batch(reflections(env, 0xffffff, 0.69, 117, { specular: 0x98a4ac })),
     size,
     glass: new Batch(
-      reflections(env, 0x122138, 0.157, 121, {
+      reflections(env, 0x0e1d32, 0.15, 121, {
         transparent: true,
-        opacity: 0.798,
+        opacity: 0.649,
         depthWrite: true,
         specular: 0x3c4752,
       })
@@ -202,7 +205,9 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
   chassis.position.z = -AXLES[0] - WB * (1 - spec.front);
   const detailed = new T.Group();
   body.add(detailed);
+  const dents = b.workshop ? null : new Pressings(size, b.paint.mat);
   const distant = outline(body, b, crowd ? maps.ice : null, true);
+  for (const mesh of body.children) if (mesh.isMesh && mesh !== beams) dents?.attach(mesh);
   const windscreen = low ? null : makeWindscreen(body, maps);
   let pilot, wheelState, poseDriver, swing;
   const buildClose = () => {
@@ -216,7 +221,9 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     shell(b);
     cabin(b);
     lamps(b);
-    if (panels) fitPanels(b, panels);
+    // Close tandem views retain the Blender bumper, handles and lenses.
+    // Crowd cars use the lighter set of stampings, even when parked nearby.
+    if (panels) fitPanels(b, panels, low && !crowd);
     if (mount) {
       workshop.furnish(b);
       fitPanels(b, workshop.parts[cfg.model]);
@@ -225,6 +232,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     for (const batch of Object.values(b)) {
       if (!(batch instanceof Batch)) continue;
       const mesh = mount ? null : batch.finish(detailed);
+      if (mesh && batch !== b.driver && batch !== b.glass) dents?.attach(mesh);
       if (mesh && batch === b.driver) {
         pilot = mesh;
         poseDriver = poseRacer(mesh, batch.joints);
@@ -234,14 +242,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
       // five JS construction arrays alive for every car wastes phone RAM.
       batch.p = batch.n = batch.col = batch.idx = batch.uv = null;
     }
-    wheelState = wheels(
-      chassis,
-      cfg,
-      low ? receiveLamps(matte(), maps.ice) : winterWheel(maps, cfg.wheels === 4),
-      low,
-      b.metal.mat,
-      b.workshop
-    );
+    wheelState = wheels(chassis, cfg, winterWheel(maps, cfg.wheels === 4), low, b.metal.mat, b.workshop);
   };
   if (crowd) {
     detailed.visible = false;
@@ -256,6 +257,8 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
   const car = {
     group,
     coachbuilt: b.coachbuilt,
+    nearAllowed: true,
+    dents,
     swing,
     body,
     cfg,
@@ -264,6 +267,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     center: chassis.position.z,
     windscreen,
     update(s, camera, sun, inside = false, dt = 0, world = null) {
+      dents?.set(world?.show ? (world.inspection ? 0 : world.parkedDents) : s.dents);
       weathering(s, dt, world?.show);
       if (world) windscreen?.update(dt, inside, world, s);
       if (inside && !low) cockpit ??= makeCockpit(body, maps, cfg);
@@ -279,14 +283,14 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
       between.copy(camera.position).sub(group.position);
       const distance = between.lengthSq();
       if (low) {
-        const tier = world?.performance ?? 2;
+        const tier = world?.plan?.cars ?? world?.performance ?? 2;
         const limit = crowd ? [16, 22, 28][tier] : tier === 0 ? 20 : 32;
         // Telephoto replays can resolve details at a much greater distance.
         // Hysteresis keeps a fluctuating gap from swapping meshes every frame.
         const focal = (world?.px || 0) * 0.5 * camera.projectionMatrix.elements[5];
         const threshold = crowd ? [68, 51, 42][tier] : tier === 0 ? 59 : 36;
         const cutoff = Math.max(limit, focal / threshold);
-        let near = distance < (detailed.visible ? cutoff * 1.085 : cutoff) ** 2;
+        let near = car.nearAllowed && distance < (detailed.visible ? cutoff * 1.085 : cutoff) ** 2;
         if (near && !wheelState) {
           if (!world || world.detailBudget > 0) {
             if (world) world.detailBudget--;
@@ -319,7 +323,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
       dark.sunShift.value.set(
         0.47 * (sun.x * c + sun.z * a),
         0.47 * (-sun.x * a + sun.z * c),
-        (world?.performance === 0 ? 0.38 : 0.16) - 0.092 * twilight
+        (world?.plan?.shadow === 0 ? 0.38 : 0.16) - 0.092 * twilight
       );
       dark.steering.value.set(Math.cos(s.steerL), Math.sin(s.steerL), Math.cos(s.steerR), Math.sin(s.steerR));
     },

@@ -1,3 +1,4 @@
+import { strike } from './damage.js';
 import { clamp } from './math.js';
 
 // Body dimensions include the bumper strips. The simulation origin is the
@@ -148,6 +149,18 @@ export function collide(a, b, remote = false) {
   b.x += nx * (amount - portion);
   b.z += nz * (amount - portion);
   if (j > 0) {
+    // Project the common contact patch onto each body's own axes before
+    // separation. Ignore deep prediction corrections and parked victims.
+    if (closing > 3.65 && (!remote || depth < 0.46)) {
+      const ax = x - A.x,
+        az = z - A.z;
+      strike(a, closing, ax * A.c + az * A.s, ax * A.s - az * A.c);
+      if (!remote) {
+        const bx = x - B.x,
+          bz = z - B.z;
+        strike(b, closing, bx * B.c + bz * B.s, bx * B.s - bz * B.c);
+      }
+    }
     impulse(a, -jx, -jz, xA, zA, closing);
     if (b.spec && !fixed) impulse(b, jx, jz, xB, zB, closing);
     // Suppress replay of a bumper impulse. Sustained door rubs keep

@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 // Smoke-test the physics-to-control handoff in an isolated, local profile.
 import { preview } from 'vite';
 import { chromium, webkit } from '@playwright/test';
@@ -76,6 +77,7 @@ async function driveByTouch() {
 }
 try {
   await mkdir('qa', { recursive: true });
+  await returning(p);
   await p.goto((url || server.resolvedUrls.local[0]) + (lite ? '?lite=1' : '') + '#66', {
     waitUntil: 'domcontentloaded',
   });

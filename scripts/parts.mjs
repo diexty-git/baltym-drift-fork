@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 import { chromium, webkit } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -73,6 +74,7 @@ try {
   };
   const state = () => page.evaluate(() => localStorage.getItem('baltym-drift-v1'));
   const hash = () => new URL(page.url()).hash;
+  await returning(page);
   await page.goto(new URL('#2105', base).href);
   await page.locator('.inspection').waitFor();
   const initial = await state();

@@ -1,3 +1,4 @@
+import { cleanDents, validDents } from './damage.js';
 import { LOT_ID, PLAZA_SIZE } from './plaza.js';
 import { wrap, mix, clamp } from './math.js';
 import { STEP } from './physics.js';
@@ -69,6 +70,7 @@ export class PoseSmoother {
     for (const key of fields) view[key] = interpolated(key, before[key], car[key] || 0, fraction);
     view.wheel = mix(before.wheel, car.wheel ?? car.u ?? 0, fraction);
     view.signal = car.signal;
+    view.dents = car.dents || 0;
     return view;
   }
 }
@@ -88,6 +90,7 @@ function driver(id, cfg) {
 function writePose(slot, index, car) {
   slot.present[index] = car ? 1 : 0;
   if (!car) return;
+  if (car.dents || slot.dents) (slot.dents ??= new Uint32Array(slots))[index] = cleanDents(car.dents);
   let i = index * stride;
   for (const key of fields) slot.data[i++] = car[key] || 0;
 }
@@ -95,6 +98,7 @@ function readPose(slot, a, b, k) {
   if (!slot.present[a]) return null;
   if (!slot.present[b]) b = a;
   const data = slot.data;
+  slot.car.dents = slot.dents?.[a] || 0;
   let i = a * stride,
     j = b * stride;
   // Recovery is a jump. Never draw a fast sweep across intervening bends.
@@ -214,7 +218,8 @@ export class Tape {
       next: this.next,
       lights: this.lights?.slice(0, this.count),
       dashboard: this.dashboard?.slice(0, this.count * 3),
-      drivers: this.drivers.map(({ id, cfg, data, present }) => ({
+      drivers: this.drivers.map(({ id, cfg, data, present, dents }) => ({
+        dents: dents?.slice(0, this.count),
         id,
         cfg,
         data: this.count === slots ? data : data.slice(0, this.count * stride),
@@ -266,7 +271,18 @@ export class Tape {
         return null;
       const cfg = cleanConfig(d.cfg),
         id = 'car' + t.drivers.length;
-      t.drivers.push({ id, cfg, data: d.data, present: d.present, car: { id, spec: vehicleSpec(cfg) } });
+      const dents =
+        d.dents instanceof Uint32Array && d.dents.length === t.count && d.dents.every(validDents)
+          ? d.dents
+          : undefined;
+      t.drivers.push({
+        id,
+        cfg,
+        data: d.data,
+        present: d.present,
+        dents,
+        car: { id, spec: vehicleSpec(cfg) },
+      });
     }
     return t;
   }

@@ -1,4 +1,7 @@
+import { QUALITIES, SIZES, DETAIL } from './graphics.js';
 import { icon, iconButton as btn, credits, stars } from './icons.js';
+import { bodyShop, repairSummary } from './body-shop.js';
+import { countryOptions } from './countries.js';
 import { mapSVG, distance } from './map.js';
 import { number, formatTime } from './math.js';
 import { current, stylePrice } from './profile.js';
@@ -138,16 +141,17 @@ function visuals(p, preview) {
        </div></div>`;
   }).join('')}`;
 }
-export function garage(p, style, preview) {
+export function garage(p, style, preview, selected) {
   const c = vehicleSpec(current(p));
+  const fix = style === 'repair';
   return `<section class="garage safe">
     <div class="garageTop"><button data-action="home" class="backBtn">${icon('back')} Меню</button><button class="backBtn inspectBtn" data-action="inspect">${icon('orbit')}Осмотр</button>${credits(p.credits)}</div>
     <div class="garageCar">${vehicleSelector(p)}<span class="subtle">${icon('orbit')} Потяни, чтобы осмотреть</span></div>
     <div class="garagePanel">
       <div class="garageHeader"><h2>Гараж</h2><span>${c.mass} кг · ${c.lock}°</span></div>
-      ${tabs('category', ['Улучшения', 'Внешний вид'], style ? 1 : 0)}
-      <div class="garageParts">${style ? visuals(p, preview) : mechanical(p)}</div>
-      <p class="garageFoot">${preview ? 'Примерка. Нажми на цену для покупки.' : style ? 'Бесплатные детали ставятся сразу.' : 'Нажми на цену, чтобы установить деталь.'}</p>
+      ${tabs('category', ['Тюнинг', 'Вид', 'Кузов' + (p.dents[p.model] ? ' <i class="dentDot"></i>' : '')], fix ? 2 : style ? 1 : 0)}
+      <div class="garageParts">${fix ? bodyShop(p, selected) : style ? visuals(p, preview) : mechanical(p)}</div>
+      <p class="garageFoot" ${fix ? 'hidden' : ''}>${preview ? 'Примерка. Нажми на цену для покупки.' : style ? 'Бесплатные детали ставятся сразу.' : 'Нажми на цену, чтобы установить деталь.'}</p>
       ${action('start', 'На старт')}
     </div>
   </section>`;
@@ -175,16 +179,78 @@ export function help() {
     'help'
   );
 }
-export function profile(p) {
+export function profile(p, policy, first = false, code = '') {
+  const field = first && p.name === 'Пилот' ? '' : p.name;
+  const join = code ? 'Войти в комнату' : 'Продолжить';
+  const options = [
+    ['alias', 'С позывным'],
+    ['name', 'С моим ником'],
+    ['off', 'Только на устройстве'],
+  ];
+  const form = `<form id="pilotForm" class="pilotForm">
+    <div class="pilotFields">
+      <label>Твой ник<input id="nickname" type="text" aria-label="Твой ник" placeholder="Север" required maxlength="14" autocapitalize="off" spellcheck="false" autocomplete="off" value="${field}" enterkeyhint="next"></label>
+      <label>Страна<select id="pilotCountry" aria-label="Страна" required>${countryOptions(p.country, first)}</select></label>
+    </div>
+    <label class="pilotShare">Общий зачёт<select id="pilotPublish" aria-label="Общий зачёт">${options.map(([v, label]) => '<option value="' + v + '"' + (policy === v ? ' selected' : '') + '>' + label + '</option>').join('')}</select></label>
+    <p id="pilotHint" class="helpText">${profileHint(policy)}</p>
+    ${first ? '' : '<div class="line"><span>Кругов пройдено</span><b>' + number(p.laps) + '</b></div>'}
+    <button class="primary skew" type="submit"><span>${first ? join : 'Сохранить'}</span>${icon(first ? 'go' : 'tick')}</button>
+  </form>`;
+  if (!first) return panel('Профиль пилота', form, 'pilotEdit');
+  return `<div class="shade firstVisit"><section class="window welcome" role="dialog" aria-modal="true" aria-label="Профиль пилота">
+    <div class="pilotBrand">${icon(code ? 'users' : 'snow')} ${code ? 'ПРИГЛАШЕНИЕ' : 'БАЛТЫМ ДРИФТ'}</div>
+    <h2>${code ? 'Комната ' + code : 'Профиль пилота'}</h2>${form}
+  </section></div>`;
+}
+export function profileHint(policy) {
+  if (policy === 'off')
+    return 'Ник виден участникам комнаты. Профиль и новые результаты сохранятся только на этом устройстве.';
+  return (
+    'В комнате виден твой ник. В рейтинг отправим ' +
+    (policy === 'name' ? 'ник' : 'случайный позывной') +
+    ' и результаты. Страна видна только в общей сводке.'
+  );
+}
+const qualityNames = ['Авто', 'Низкая', 'Средняя', 'Высокая'];
+const qualityTabs = (s) => tabs('quality', qualityNames, QUALITIES.indexOf(s.quality));
+
+export function graphics(p, world, fps = 0) {
+  const s = p.settings,
+    video = s.video;
+  const row = (label, key, items, index) =>
+    `<div class="videoRow" role="group" aria-label="${label}"><label>${label}</label>${tabs(key, items, index)}</div>`;
+  const detail = (title, key, levels) => row(title, 'video-' + key, ['Авто', ...levels], video[key] + 1);
+  const standard = s.quality === 'auto' && !video.resolution && DETAIL.every((k) => video[k] === -1);
+  const size = world?.renderer?.domElement;
+  const feedback = world?.lite ? 'Вид сверху' : size ? size.width + ' × ' + size.height : '';
+  const title = world?.lite ? 'Лёгкий режим' : qualityNames[world?.performance + 1] + ' графика';
   return panel(
-    'Пилот',
-    `<form id="pilotForm" class="pilotForm">
-    <label>Твой ник<input aria-label="Твой ник" id="nickname" type="text" maxlength="14" autocomplete="off" value="${p.name}"></label>
-    <div class="line"><span>Кругов пройдено</span><b>${p.laps}</b></div>
-    <p class="helpText">Гараж хранится на устройстве. В комнате друзья увидят твой ник. Общий зачёт по умолчанию использует случайный позывной. Публикация настраивается в статистике.</p>
-    <button class="primary skew" type="submit"><span>Сохранить</span>${icon('tick')}</button>
-  </form>`,
-    'short'
+    'Графика',
+    `
+    <div class="videoStatus">${icon('layers')}<strong id="videoPreset">${title}</strong><span id="videoBuffer">${feedback}</span>${fps > 0 ? '<b>' + fps + ' FPS</b>' : ''}</div>
+    ${world?.lite ? '<p class="helpText">Сейчас используется вид сверху. Параметры 3D сохранятся для следующего запуска с WebGL.</p>' : ''}
+    <div class="videoGrid">
+      <div class="videoRow" role="group" aria-label="Профиль"><label>Профиль</label>${qualityTabs(s)}</div>
+      ${row(
+        'Разрешение',
+        'video-resolution',
+        SIZES.map((v) => (v ? v + 'p' : 'Авто')),
+        SIZES.indexOf(video.resolution)
+      )}
+      ${detail('Отражения на льду', 'reflection', ['Блики', 'Средние', 'Полные'])}
+      ${detail('Тени', 'shadow', ['Мягкие', 'Обычные', 'Чёткие'])}
+      ${detail('Снег и шлейфы', 'snow', ['Мало', 'Средне', 'Много'])}
+      ${detail('Детали машин вблизи', 'cars', ['Минимум', 'Средне', 'Макс.'])}
+    </div>
+    <p class="helpText videoHint">${s.quality === 'auto' ? 'Авто снижает разрешение и эффекты под нагрузкой.' : 'Для плавной игры в паре попробуй 540p и блики на льду.'} Смена профиля сбросит ручные настройки.</p>
+    <div class="videoFooter">
+      <button type="button" class="videoToggle" data-action="video-fps" aria-pressed="${video.fps}"><span>${icon('tick')}</span>Показывать FPS</button>
+      <button type="button" class="videoReset" data-action="video-defaults" ${standard ? 'disabled' : ''}>${icon('reset')}Сбросить</button>
+      <div class="videoDone">${world?.lite && world.show ? action('video-3d', 'Открыть 3D', 'layers', 'secondary') : ''}${action('close', 'Готово', 'tick')}</div>
+    </div>
+  `,
+    'graphics'
   );
 }
 export function settings(p) {
@@ -198,12 +264,12 @@ export function settings(p) {
       <div><label>Управление</label>${tabs('steering', ['Кнопки', 'Ползунок'], s.controls === 'keys' ? 0 : 1)}</div>
       <div><label>Помощники</label>${tabs('assist', ['Сам', 'Спорт', 'Помощь'], s.assist)}</div>
       <p class="helpText">${['Руль полностью в твоих руках. Начни с коротких нажатий.', 'Мягкое контрруление. Темп и дистанцию выбираешь сам.', 'Контрруление и плавное торможение перед крутыми поворотами и при сближении в паре.'][s.assist]}</p>
-      <div><label>Графика</label>${tabs('quality', ['Авто', 'Низкая', 'Средняя', 'Высокая'], ['auto', 'low', 'medium', 'high'].indexOf(s.quality))}</div>
+      <div class="pictureRow"><button type="button" data-action="graphics"><b>Графика</b><small>Настроить ${icon('tune')}</small></button>${qualityTabs(s)}</div>
       <div class="line"><label for="volume">Громкость</label><input id="volume" type="range" min="0" max="100" value="${s.volume}">${sound(p)}</div>
       ${navigator.vibrate ? `<div class="line"><span>Вибрация</span><button data-action="vibration" class="textButton">${s.vibration ? 'Вкл.' : 'Выкл.'}</button></div>` : ''}
-    </div>
-    ${action('close', 'Готово', 'tick')}`,
-    'settings'
+      ${action('close', 'Готово', 'tick')}
+    </div>`,
+    'settings mainSettings'
   );
 }
 export function cabinSettings(p, view) {
@@ -308,6 +374,7 @@ export function results(run, p, gain, online = false) {
     ${run.mode !== 'solo' ? '<p class="helpText">Лучшая серия рядом · ' + run.closeBest.toFixed(1) + ' с &nbsp; Пик ×' + run.bestBoost.toFixed(1) + '</p>' : ''}
     ${run.lapLimit !== 1 && run.completed ? '<p class="helpText">Лучший круг · ' + formatTime(run.bestLapTime) + ' &nbsp; Рекорд заезда · ' + number(run.bestLapScore) + '</p>' : run.stars < 3 && !run.stopEarly ? '<p class="helpText">До следующей звезды ещё ' + number(run.track.goals[run.stars] - run.total) + ' очк.</p>' : ''}
     <div class="line"><span>Награда</span><b>+ ${credits(gain)}</b></div>
+    ${repairSummary(p, online)}
     <div class="buttonStack">${online ? action('lobby', 'В комнату', 'users') : action('restart', run.lapLimit === 1 ? 'Ещё круг' : 'Ещё заезд', 'reset')}
     ${run.hasReplay || run.hasClip ? `<div class="actions">${run.hasReplay ? action('replay', 'Повтор', 'play', 'secondary') : ''}${action('clips', 'Записи', 'film', 'secondary')}</div>` : ''}
     <div class="actions">${online ? '' : action('garage', 'Гараж', 'garage', 'secondary')}${action('home', 'В меню', 'home', 'secondary')}</div>

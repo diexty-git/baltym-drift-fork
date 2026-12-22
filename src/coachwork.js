@@ -69,10 +69,10 @@ export function readPanels(bytes, service = false) {
   return cars;
 }
 
-export function fitPanels(b, parts) {
+export function fitPanels(b, parts, closeTandem = false) {
   const bulb = new Color(b.cfg.lights === 1 ? 0xd2eeff : 0xffdfa0);
   for (const { v, kind, section, joint, flags, count, length, start, indices } of parts) {
-    if ((flags & 1 && b.low) || (flags & 2 && b.cfg.vinyl === 2)) continue;
+    if ((flags & 1 && b.low && !closeTandem) || (flags & 2 && b.cfg.vinyl === 2)) continue;
     const isLamp = kind === 'beam';
     const group = b.piece?.(joint, section) ?? b;
     const dst = isLamp ? group.emissive : group[kind];

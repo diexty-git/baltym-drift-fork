@@ -91,6 +91,7 @@ try {
       localStorage.setItem(
         'baltym-drift-v1',
         JSON.stringify({
+          enrolled: true,
           credits: 1050,
           model: 0,
           owned: ['wheels:2'],

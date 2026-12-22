@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RadioLink, RadioRoom, viaRadio } from '../src/radio.js';
+import { RadioClock, RadioLink, RadioRoom, viaRadio } from '../src/radio.js';
 import { RemoteDriver } from '../src/netcode.js';
 
 function link(host = true, arena = false) {
@@ -19,6 +19,34 @@ function pose(seq, position = 0) {
   return a;
 }
 const send = (a, b) => b.take(a.frame(performance.now()));
+
+test('shared race deadline removes server work and survives different device clocks', () => {
+  const host = new RadioClock(),
+    guest = new RadioClock();
+  const base = 1_798_000_000_000;
+  // Host time 110 = guest time 5010 = same instant on the server.
+  host.sample([base, base + 75], 100, 195);
+  guest.sample([base + 100, base + 100], 5100, 5120);
+  const target = host.stamp(110 + 4250);
+  assert.equal(target, base + 4250);
+  assert.equal(guest.remaining(target, 5010 + 375), 4250 - 375);
+  // A queued HTTP reply is slower and must not shift the invitation.
+  guest.sample([base + 555, base + 570], 5200, 6210);
+  assert.equal(guest.remaining(target, 6510), 2750);
+  assert.equal(guest.remaining(null, 6510), undefined);
+  assert.equal(guest.remaining(target + 10000, 6510), undefined);
+  assert.equal(guest.stamp(80000), undefined);
+  guest.sample([base + 74010, base + 74030], 79010, 79050);
+  assert.equal(guest.stamp(79020), base + 74010);
+});
+
+test('missing, corrupt or very late relay time leaves old hosts on the ping fallback', () => {
+  const c = new RadioClock();
+  for (const pair of [null, [], [5, 2], [Infinity, 4], ['0', '1'], [1, 1500]]) c.sample(pair, 400, 440);
+  c.sample([1000, 1002], 0, 3005);
+  assert.equal(c.stamp(5100), undefined);
+  assert.equal(c.remaining(7100, 5100), undefined);
+});
 
 test('relay peer addresses cannot be confused with direct PeerJS names', () => {
   assert.equal(viaRadio('via-' + 'e8'.repeat(12)), true);

@@ -131,7 +131,11 @@ const glass = `
     float ridge=seam*(.21+.21*noise)*(.51+fuzz+.53*powder);
     float scatter=clean*smoothstep(.115,.41,fuzz+.15*(powder-.46))*settled*.53;
     float snow=clamp(frost+edge*(.36+.58*noise)+ridge+scatter,0.,.98);
-    if(front<.5)snow=clamp(.012+.51*edge+.063*smoothstep(.12,.37,fuzz),0.,.94);
+    // A defroster nozzle warms the front side panes. Frost collects
+    // chiefly along their outer seal and above the lower weather strip.
+    float corner=smoothstep(.319,.496,abs(panel.x-.5))*(1.-smoothstep(.04,.31,panel.y));
+    float chilled=min(1.,.19+edge*.78+corner*.66);
+    if(front<.5)snow=clamp(.003+.38*edge+.065*chilled*smoothstep(.12,.37,fuzz),0.,.94);
     // Accumulation is strongest at the parked blades and the window seals.
     snow=clamp(snow+max(.0,.108-panel.y)*(1.-clean)*(2.3+5.6*noise),0.,.99);
     vec4 drop=texture2D(beads,panel);
@@ -139,7 +143,7 @@ const glass = `
     covered*=mix(1.,smoothstep(.046,.49,delay),clean);
     if(clean<.25)covered=drop.a;
     float pearl=(1.-clean)*smoothstep(.59,.72,powder+.21*fuzz);
-    snow=clamp(snow+pearl*.26,.0,.97);
+    snow=clamp(snow+pearl*mix(.113*chilled,.26,front),.0,.97);
     covered=clamp(covered*1.36,0.,1.);
     vec2 normal=(drop.rg*2.-1.)*covered;
     float rim=smoothstep(.41,.94,length(normal));
@@ -185,7 +189,7 @@ const glass = `
     opacity+=clamp(sparkle*.32,0.,.36);
     if(inside<.5){
       color=mix(color,ice,.61);
-      opacity=snow*.64+min(.24,drops*.3);
+      opacity=snow*mix(.46,.57,front)+min(.178,drops*mix(.117*chilled,.22,front));
     }
     gl_FragColor=vec4(max(color,vec3(0.)),clamp(opacity,0.,1.));
  }`;

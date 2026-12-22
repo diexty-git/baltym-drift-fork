@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 // Exercise the actual share button in a private room. Never post to a
 // messenger, touch the real clipboard, connect to the public plaza or send scores.
 import { chromium, webkit } from '@playwright/test';
@@ -92,6 +93,11 @@ async function open(role, path, imitateApp = false, mask = '') {
       const target = new URL(route.request().url().slice(mobileRoot.length), base).href;
       await route.fulfill({ response: await route.fetch({ url: target }) });
     });
+  if (role === 'preview')
+    p.on('console', (m) => {
+      if (m.type() === 'error' && !/Failed to load|Launch.*scheme|No longer/.test(m.text()))
+        console.log('Preview', m.text().slice(0, 256));
+    });
   p.on('pageerror', (e) => {
     errors.push(e.message);
     console.error(role, e.stack?.slice(0, 365));
@@ -115,7 +121,8 @@ async function open(role, path, imitateApp = false, mask = '') {
       }
       // Dummy boot links must never send a join to any live room.
       if (role === 'preview') Object.defineProperty(navigator, 'onLine', { value: false });
-      if (role === 'guest') localStorage.setItem('baltym-drift-v1', JSON.stringify({ name: 'Штурман' }));
+      if (role === 'guest')
+        localStorage.setItem('baltym-drift-v1', JSON.stringify({ name: 'Штурман', enrolled: true }));
       window.micRequests = 0;
       if (navigator.mediaDevices)
         navigator.mediaDevices.getUserMedia = async () => {
@@ -192,6 +199,7 @@ async function open(role, path, imitateApp = false, mask = '') {
     await p.route(/peerjs\.com/, (r) => r.abort());
     if (!wk) await p.routeWebSocket(method === 'http' ? /.*/ : /peerjs\.com/, (ws) => ws.close());
   }
+  if (!imitateApp) await returning(p);
   await p.goto(path, { waitUntil: 'commit' });
   return p;
 }
@@ -213,6 +221,21 @@ async function handoffLink(p, link) {
     false
   );
   return target;
+}
+// A messenger may expose neither storage nor a previous browser
+// profile. Confirm the first-visit form before expecting the invitation.
+async function enrollEmbedded(p) {
+  await p
+    .locator('.welcome')
+    .waitFor({ timeout: 26000 })
+    .catch(async (e) => {
+      console.log('Entry state', await p.evaluate(() => document.body.innerText.slice(0, 320)));
+      throw e;
+    });
+  await p.locator('#nickname').fill('Штурман');
+  await p.locator('#pilotCountry').selectOption('KZ');
+  await p.locator('#pilotPublish').selectOption('off');
+  await p.locator('#pilotForm [type=submit]').tap();
 }
 const ready = async (p) => {
   await p
@@ -236,6 +259,8 @@ try {
       'wait',
       'slow',
     ]) {
+      if (process.argv.some((s) => s.startsWith('--only=')) && !process.argv.includes('--only=' + scenario))
+        continue;
       const p = await open(
         'preview',
         scenario === 'old' ? url + '#room=RACER3&meet=1' : link,
@@ -267,6 +292,7 @@ try {
           await shot(p, scenario + '-options');
           if (scenario === 'quick') await p.locator('#arrival-lite').tap();
         }
+        await enrollEmbedded(p);
         await p.locator('#roomCode').waitFor();
         if (scenario === 'retry') {
           assert.equal(attempts, 2);
@@ -295,7 +321,10 @@ try {
       false,
       process.argv.includes('--away') || process.argv.includes('--light') ? 'canvas' : ''
     );
-    if (race) await press(host, 'online');
+    if (race) {
+      await press(host, 'online');
+      await press(host, 'online-code');
+    }
     await host.locator('#netName').fill('Лидер');
     await press(host, race ? 'host' : 'meet-private');
     await ready(host);
@@ -345,6 +374,7 @@ try {
       await handoffLink(guest, share.url);
       await guest.locator('#arrival-here').tap();
     }
+    if (here) await enrollEmbedded(guest);
     await ready(guest);
     console.log(
       'Automatic join',

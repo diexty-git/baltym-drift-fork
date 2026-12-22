@@ -188,7 +188,7 @@ const frag = `
     }
     if(surface<1.5)powder=max(powder,smoothstep(.87,1.,edge));
     float strata=clamp(.31+.77*(flake-.50)+.47*(h-.5)+.24*grain.b,.0,1.);
-    vec2 tilt=n*(.039+strata*.073)+tiny*(.022+.058*strata);
+    vec2 tilt=n*(.034+strata*.061)+tiny*(.019+.048*strata);
     vec3 iceN=normalize(vec3(tilt.x,1.,tilt.y));
     vec3 base=snowColor*mix(vec3(.075,.15,.274),vec3(.504,.65,.811),strata);
     base*=1.+.54*(grain.r-.5)+.33*(micro.r-.5);
@@ -200,21 +200,26 @@ const frag = `
     if(glints>.5 && (mirrorPower<.5 || towers>0 || held>.5))
       hull=chassisReflection(q,broken,shift);
     vec3 reflection=fogColor;
-    float polish=.428+.47*fres-.19*strata;
+    float polish=.504+.449*fres-.186*strata;
     if(mirrorPower>.5){
       vec2 st=(refl.xy+shift.xy)/max(refl.w+shift.z,.0001);
       // Ripple-free distortion fixed to the ice. Use the mip chain for
       // roughness instead of a separate full-screen blur on each frame.
-      st+=(iceN.xz+vec2(micro.r-.5,grain.r-.5)*.052)*vec2(.378,.615);
+      st+=(iceN.xz+vec2(micro.r-.5,grain.r-.5)*.034)*vec2(.286,.44);
       vec2 crop=min(st,1.-st);
       polish*=smoothstep(-.005,.033,min(crop.x,crop.y));
-      float lod=1.17+powder*1.68+strata*3.36+.48*grain.r;
+      float lod=1.58+powder*1.72+strata*3.07+.36*grain.r;
       reflection=textureLod(mirrorTex,clamp(st,.003,.997),lod).rgb;
     }
     vec3 R=reflect(-eye,iceN);
     float sunD=max(dot(R,sun),0.);
     float spec=pow(sunD,102.)*.47+pow(sunD,420.)*.86+pow(sunD,14.)*.136;
-    vec3 ice=mix(base,reflection,polish*mirrorPower);
+    // A translucent layer of air bubbles just below the polished
+    // surface diffuses bright skylight through the streaks of old snow.
+    float air=smoothstep(.24,.79,.44*strata+.37*flake+.19*h);
+    float blueHour=smoothstep(.19,.69,dusk)*(1.-smoothstep(.71,.98,dusk));
+    vec3 bloom=snowColor*(.09+.35*blueHour)*(.33+.94*air);
+    vec3 ice=mix(base,reflection,polish*mirrorPower)+bloom*(.86-.54*fres);
     ice+=sunTint*spec*(.5+micro.r*.44)*(1.05-.53*strata);
     float highlights=(grain.g+.35*micro.g);
     ice+=vec3(.31,.41,.47)*highlights*(1.+spec*.65-.82*dusk);
@@ -244,7 +249,7 @@ const frag = `
       ice*=1.-(lane*(.09+.19*skid)+chute*.21*straight)*(.68+.55*flake);
       powder*=1.-lane*.53-.31*chute;
     }
-    vec3 finalColor=mix(ice,diffuse,powder*mix(.86,1.,powder));
+    vec3 finalColor=mix(ice,diffuse*(1.+.139*blueHour),powder*mix(.87,1.,powder));
     if(surface>2.5){
       float foot=mod(q.x+11.,22.)-11.;
       float pool=length(vec2(foot,(q.y-136.)*.68));

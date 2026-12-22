@@ -1,3 +1,4 @@
+import { returning } from './returning.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -75,6 +76,7 @@ const box = async (selector) => {
   return [b.x + b.width / 2, b.y + b.height / 2];
 };
 try {
+  await returning(page);
   await page.goto(url + '#meet');
   await wait('.meetJoin');
   await tap('close');
