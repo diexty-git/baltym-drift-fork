@@ -163,11 +163,12 @@ export class RadioLink {
 }
 
 export class RadioRoom {
-  constructor({ url, code, host, arena, accept, lost }) {
+  constructor({ url, code, host, arena, common = false, accept, lost }) {
     this.url = url;
     this.code = code;
     this.host = host;
     this.arena = arena;
+    this.common = common;
     this.accept = accept;
     this.lost = lost;
     this.secret = random();
@@ -219,13 +220,24 @@ export class RadioRoom {
       this.link.send(hi);
     }
     const op = this.host ? 'open' : 'join';
+    // A direct host shares the invitation before HTTPS has necessarily
+    // registered it. Give early guests time to catch up with a slow open.
+    // Reuse the same identity for all attempts. Keep public host election
+    // short and leave time for the host's seat reply in the 15.4 s window.
+    const waits = this.common ? [530, 950] : [440, 830, 1320, 2080];
+    const deadline = performance.now() + 11900;
     let result;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      result = await this.post(op, this.link?.frame(performance.now()), false, optional ? 3200 : 5300);
-      if (this.closed || optional || result.status === 200 || [400, 403, 409, 429].includes(result.status))
-        break;
-      if (result.status !== 404 && attempt >= 1) break;
-      await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 530 : 950));
+    for (let attempt = 0; ; attempt++) {
+      const budget = Math.min(optional ? 3200 : 5300, deadline - performance.now());
+      if (budget < 400 && result) break;
+      result = await this.post(op, this.link?.frame(performance.now()), false, budget);
+      if (this.closed || result.status === 200 || (optional && this.common)) break;
+      const early = !this.host && result.status === 404;
+      const transient = result.status === 0 || result.status >= 500;
+      if (!early && (!transient || attempt > 0)) break;
+      const wait = waits[attempt];
+      if (!wait || performance.now() + wait + 400 > deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
       if (this.closed) return 'cancelled';
     }
     const { status, data } = result;
@@ -280,7 +292,9 @@ export class RadioRoom {
     // The next pose needn't wait an entire round trip behind this one.
     // Never queue more than two requests and ignore late replies. The
     // server applies monotonically increasing revisions independently.
-    if (start < this.until) this.schedule(125);
+    // Keep a stalled lobby poll from delaying the next heartbeat for a
+    // full timeout. Fast replies still replace this timer with normal pacing.
+    this.schedule(start < this.until ? 125 : 1750);
     const frames = this.host
       ? Object.fromEntries(Array.from(this.links, ([id, p]) => [id, p.frame(start)]))
       : this.link.frame(start);
@@ -289,7 +303,7 @@ export class RadioRoom {
     if (this.closed) return;
     if (sequence <= this.applied) return;
     if (status !== 200 || !data || (this.host && !Array.isArray(data.peers))) {
-      if (status === 410 || status === 400 || performance.now() - this.last > 13200) {
+      if (status === 410 || status === 400 || performance.now() - this.last > 17500) {
         this.running = false;
         clearTimeout(this.timer);
         this.lost(status === 410 ? 'closed' : 'network');

@@ -129,6 +129,78 @@ test('a new guest taking the same bay starts at sequence zero without inheriting
   );
 });
 
+test('a guest opening a fresh private invitation waits for a late host registration', async (t) => {
+  const waits = [];
+  t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
+    waits.push(delay);
+    queueMicrotask(callback);
+  });
+  const guest = new RadioRoom({ code: 'ABCDEF', host: false, arena: false });
+  const session = 'c'.repeat(24);
+  const data = { session, guest: 'via-' + 'f'.repeat(24) };
+  let joins = 0;
+  guest.post = async (op, frame) => {
+    if (op === 'leave') return {};
+    assert.equal(op, 'join');
+    assert.deepEqual(frame[2], [{ op: 'hi', name: 'Гость' }]);
+    return ++joins < 5 ? { status: 404 } : { status: 200, data };
+  };
+  assert.equal(await guest.begin({ op: 'hi', name: 'Гость' }), '');
+  assert.equal(joins, 5);
+  assert.equal(waits.length, joins - 1);
+  assert.ok(waits.reduce((total, delay) => total + delay, 0) < 5000);
+  assert.equal(guest.session, session);
+  guest.close();
+});
+
+test('private backup reuses its first identity, with no extra requests for a normal refusal', async (t) => {
+  const waits = [];
+  t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
+    waits.push(delay);
+    queueMicrotask(callback);
+  });
+  const setup = (common) =>
+    new RadioRoom({ code: common ? 'BALTYM' : 'ABCDEF', host: true, common, arena: common });
+  const host = setup(false);
+  const identities = [];
+  host.post = async () => {
+    identities.push(host.secret);
+    return identities.length === 1 ? { status: 0 } : { status: 200, data: { session: 'f'.repeat(24) } };
+  };
+  assert.equal(await host.begin(null, true), '');
+  assert.deepEqual(identities, [host.secret, host.secret]);
+  host.close();
+  const shared = setup(true);
+  shared.post = async () => ({ status: 0 });
+  assert.equal(await shared.begin(null, true), 'network');
+  const other = setup(false);
+  other.post = async () => ({ status: 409 });
+  assert.equal(await other.begin(null, true), 'unavailable-id');
+  assert.equal(waits.length, 1);
+});
+
+test('an unanswered lobby poll cannot block heartbeats, late packets stay bounded', async () => {
+  const room = new RadioRoom({ code: 'ABCDEF', host: true, lost: assert.fail });
+  const gaps = [];
+  const pending = [];
+  room.running = true;
+  room.last = performance.now() - 14400;
+  room.post = () => new Promise((resolve) => pending.push(resolve));
+  room.schedule = (time) => gaps.push(time);
+  const slow = room.poll();
+  assert.ok(gaps[0] < 2000);
+  const recovery = room.poll();
+  await room.poll();
+  assert.equal(room.inflight, 2);
+  pending[0]({ status: 0 });
+  await slow;
+  pending[1]({ status: 200, data: { peers: [] } });
+  await recovery;
+  assert.equal(room.applied, 2);
+  assert.equal(room.inflight, 0);
+  room.close();
+});
+
 test('cancelling a slow open releases its late claim exactly once', async () => {
   const r = new RadioRoom({ url: 'https://example.invalid/', code: 'ABCDEF', host: true, arena: false });
   let complete;

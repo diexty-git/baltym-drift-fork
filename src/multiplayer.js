@@ -344,6 +344,7 @@ export class Multiplayer {
       url,
       code,
       arena: meet,
+      common: this.common,
       host: isHost,
       accept: (conn) => {
         if (this.epoch === epoch && this.radio === radio) this.accept(conn, epoch);
