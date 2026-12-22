@@ -5,7 +5,7 @@ import { countryOptions } from './countries.js';
 import { mapSVG, distance } from './map.js';
 import { number, formatTime } from './math.js';
 import { current, stylePrice } from './profile.js';
-import { CARS, PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
+import { PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
 import { PLAZA_SIZE } from './plaza.js';
 import { TRACKS } from './tracks.js';
 import { LIGHTS, LIGHT_ICONS, LAPS, themeFor } from './rules.js';
