@@ -183,7 +183,7 @@ export class LightWorld {
     }
     if (history.length < 2) return;
     g.lineWidth = 0.18;
-    g.strokeStyle = this.theme === 3 ? '#a7d7f22b' : '#2b40532b';
+    g.strokeStyle = this.theme >= 3 ? '#a7d7f22b' : '#2b40532b';
     g.beginPath();
     for (const side of [-0.67, 0.67]) {
       let head = true;
@@ -203,8 +203,8 @@ export class LightWorld {
       h = innerHeight,
       g = this.g;
     if (!w || !h) return;
-    const dark = this.theme === 3,
-      ice = ['#97aaba', '#9db8ca', '#b7a6a9', '#253e57'][this.theme] || '#97aaba';
+    const dark = this.theme >= 3,
+      ice = ['#97aaba', '#9db8ca', '#b7a6a9', '#253e57', '#6888a8'][this.theme] || '#97aaba';
     const snow = dark ? '#647d99' : '#e8f4fc';
     const ink = dark ? '#94b7da' : '#f5fcff';
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);

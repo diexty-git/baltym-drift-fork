@@ -72,7 +72,8 @@ test('Motion persists car setup, angles and gaps without drivers’ names or voi
   assert.ok(Math.abs(car.x - 0.3) < 1e-5);
   assert.ok(Math.abs(others[0].z + 0.15) < 1e-5 && Math.abs(others[0].yaw) > 3.11);
   assert.equal(loaded.sample(0.05).others.length, 0);
-  assert.equal(Tape.restore({ ...data, theme: 4 }, TRACKS), null);
+  assert.equal(Tape.restore({ ...data, theme: 4 }, TRACKS).theme, 4);
+  assert.equal(Tape.restore({ ...data, theme: 5 }, TRACKS), null);
 });
 test('A long free session keeps a 180 s window in chronological order', () => {
   const t = new Tape(0, 1, 'solo', {}),

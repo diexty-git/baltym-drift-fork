@@ -82,7 +82,7 @@ export function winterCoat(b, maps) {
           float mask=rear*smoothstep(.042,.09,edge)*(1.-smoothstep(.44,.95,pixel));
           float heat=(1.-smoothstep(.05,.5,wire))*mask;
           float line=(1.-smoothstep(.012,.022+pixel*.59,wire))*mask;
-          snow=thaw*(.32+.43*salt)+.048*smoothstep(.55,.77,grit);
+          snow=thaw*( .217+.32*salt)+.048*smoothstep(.55,.77,grit);
           snow+=rear*(.017+salt*.084)*(.67+dust)*(1.-heat);
           outgoingLight=mix(outgoingLight,vec3(.24,.115,.067),line*.43);
           outgoingLight+=vec3(.035,.059,.08)*smoothstep(.28,.88,dust)*(1.-heat)*rear;
@@ -105,7 +105,7 @@ export function winterCoat(b, maps) {
           float wake=fan*smoothstep(.736,.812,abs(p.x))*(1.-smoothstep(.23,.48+.117*behind,p.y));
           float spray=texture2D(iceGrain,vec2(p.z*1.7,(p.y-.159*p.z)*8.)).r;
           snow=(grime*(.029+.151*grit)+frosting+gutter*.119+wheelSnow)*(.36+.88*salt);
-          snow+=wake*salt*smoothstep(.33,.66,spray)*.55;
+          snow+=wake*salt*smoothstep(.44,.74,spray)*.33;
           outgoingLight=mix(outgoingLight,outgoingLight*(.925+grit*.14),.43);
        `
        }
@@ -134,7 +134,7 @@ export function winterCoat(b, maps) {
            : kind === 'glass'
              ? `
           float rim=1.-smoothstep(.002,.102,min(y,1.-y));
-          outgoingLight*=.7+.28*rimLight;
+          outgoingLight*=.565+.29*rimLight;
           outgoingLight+=daylight*vec3(.106,.154,.22)*(.54*rimLight+.19*max(0.,reflected.y));
           outgoingLight*=1.-.31*rim;
           outgoingLight+=daylight*winterTint*silhouette*.17;
@@ -149,10 +149,17 @@ export function winterCoat(b, maps) {
           float shoulder=smoothstep(.62,.77,p.y)*(1.-smoothstep(.81,.882,p.y));
           float bodyAO=.23*archShade+.17*(1.-smoothstep(.21,.44,p.y))+.19*flank*shoulder*max(0.,-wn.y);
           vec3 pearl=vec3(.11,.146,.204)*(.26+rimLight)*(.49+.51*upward);
-          outgoingLight*=vec3(.94,.894,.886)*(1.-bodyAO)*(.81+.18*upward);
+          // Indirect bounce from the ice keeps coloured lacquer saturated in
+          // blue hour shadows, with the sky highlights confined to the clearcoat.
+          vec3 pigment=diffuseColor.rgb;
+          vec3 bounce=pigment*(.146+.158*dusk)*(.81+.19*flank)*(1.-.86*smoothstep(.71,1.,dusk));
+          vec3 untinted=outgoingLight;
+          vec3 coat=min(untinted,pigment*(.73+.33*upward)+.104+.25*rimLight);
+          outgoingLight=mix(untinted,coat,.717)*vec3(.995,.952,.93)+bounce;
+          outgoingLight*=(1.-bodyAO)*(.864+.136*upward);
           outgoingLight+=daylight*(pearl*(.14+rimLight*.43)+winterTint*(.24*silhouette+.026*horizon));
           outgoingLight*=1.-skyline*(.12+.31*rimLight);
-          snow*=.34+.66*smoothstep(.075,.28,salt);
+          snow*=.24+.45*smoothstep(.127,.56,salt);
         `
        }
        outgoingLight=mix(outgoingLight,frost*(.7+.43*grit),clamp(snow,0.,.69));
@@ -170,6 +177,17 @@ export function winterCoat(b, maps) {
            outgoingLight+=spot*warm*((.014+diffuseColor.rgb*.31)*normalLight+point*(1.-snow)*.79);
         }
        }
+       ${
+         kind === 'glass'
+           ? `
+          // Keep the sky visible on the pane even as a floodlight crosses it.
+          outgoingLight=outgoingLight/(1.+outgoingLight*(5.7-2.91*rimLight));`
+           : kind === 'paint'
+             ? `
+          vec3 excess=max(outgoingLight-pigment-.068-.15*rimLight,vec3(0.));
+          outgoingLight-=excess*excess/(excess+.09+.17*rimLight);`
+             : ''
+       }
        #include <opaque_fragment>
      `
         );
@@ -181,7 +199,7 @@ export function winterCoat(b, maps) {
       return;
     }
     const throwUp = clamp(s.off * 0.76 + s.spin * 0.43 + Math.abs(s.beta) * 0.46);
-    const amount = 0.18 + throwUp * clamp(s.speed / 9) * 0.77;
+    const amount = 0.111 + throwUp * clamp(s.speed / 9) * 0.572;
     coverage.value = damp(coverage.value, amount, amount > coverage.value ? 1.12 : 0.067, dt);
   };
 }
@@ -244,9 +262,9 @@ export function headlights(material, six, ice) {
      float beam=.21+.32*dusk+1.86*bulb;
      float seam=1.-smoothstep(.437,.518,rim);
      vec3 neutral=vec3(.72,.805,.87);
-     vec3 lamp=mix(neutral,diffuseColor.rgb,.24+.36*dusk)*plate;
+     vec3 lamp=mix(neutral,diffuseColor.rgb,.12+.23*dusk)*plate;
      lamp+=diffuseColor.rgb*beam*(.23+.67*reflector)+vec3(.58,.67,.71)*lip*.74;
-     lamp=lamp*(.29+.71*seam)+vec3(1.25,1.04,.72)*bulb;
+     lamp=lamp*(.29+.71*seam)+vec3(1.35,1.26,1.13)*bulb;
      vec3 blinker=diffuseColor.rgb*(.71+.27*rib.x+.12*rib.y+.43*bulb)*(.26+.74*seam);
      float glint=1.-smoothstep(.01,.036+fwidth(p.y),abs(p.y-.315+.11*p.x));
      outgoingLight=mix(lamp,blinker,marker)+vec3(.145,.19,.24)*(glint+.53*smoothstep(.28,.48,p.y))*seam;

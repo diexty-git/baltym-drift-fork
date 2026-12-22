@@ -33,37 +33,41 @@ export class Hud {
     this.view = -1;
     this.sweeping = false;
     this.root.innerHTML = `
-      <div class="raceInfo">
-        <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : run.convoy ? 'Колонна' : t.name}</b><span id="progress">0%</span></div>
-        ${meet ? '<button class="meetHit" data-action="meet-chat" aria-label="Общий чат · T"><i id="meetAlert" hidden></i></button>' : ''}
-        <div class="lapBar"><i id="lapFill"></i></div>
-        <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
+      <div class="raceColumn">
+        <div class="readout">
+          <div class="raceInfo">
+            <div class="trackTop"><b>${meet ? icon('chat') + ' Чат' : run.convoy ? 'Колонна' : t.name}</b><span id="progress">0%</span></div>
+            ${meet ? '<button class="meetHit" data-action="meet-chat" aria-label="Общий чат · T"><i id="meetAlert" hidden></i></button>' : ''}
+            <div class="lapBar"><i id="lapFill"></i></div>
+            <div class="lapInfo">${icon('timer')} <span id="timer">0:00.00</span><span id="gate"></span></div>
+          </div>
+          <div class="points">
+            <div class="scoreLine"><span id="total">0</span><small>очк.</small><b id="combo">×1,0</b></div>
+            ${
+              online || run.mode === 'pair'
+                ? `<div id="proximity" aria-label="Зазор, серия рядом и парный множитель">
+              ${icon('users')}<span id="gap">— м</span><span id="close">0,0 с</span><b id="pairBonus">×1,0</b>
+              <i id="closeFill"></i></div>`
+                : ''
+            }
+          </div>
+        </div>
+        <div class="mapBox"><canvas id="map" width="240" height="194"></canvas>${meet ? '<button class="openRadar" data-action="meet-list" aria-label="Карта и участники"></button>' : ''}</div>
+        <div class="meter">
+          <div class="digits"><span id="kmh">0</span><div><b id="gear">1</b><small>КМ/Ч</small></div></div>
+          <div class="tach"><i id="rpm"></i></div>
+          <div class="angle">${icon('steer')}<span>Угол</span><b id="angle">0°</b></div>
+        </div>
       </div>
       <div class="hudTools">${btn('wiper', 'wiper', 'Взмах дворников · B')}${btn('record', 'record', 'Записать заезд')}${online ? btn('micOff', 'mic', 'Включить микрофон') : ''}${btn('camera', 'camera', 'Сменить камеру')}${btn('reset', 'recover', run.convoy ? 'Собрать колонну на стоянке' : t.arena ? 'На стоянку' : 'Вернуть машину')}${btn(online ? 'home' : 'pause', online ? 'exit' : 'pause', online ? 'Выйти из заезда' : 'Пауза')}</div>
       ${t.arena ? `<button class="parkLook" id="parkLook" data-action="meet-look" aria-label="Обзор стоянки · O">${icon('orbit')}<span id="lookText">Обзор</span></button>` : ''}
       ${meet ? '<div id="goLights" role="img" aria-label="Сигнал старта" hidden><i></i><i></i><i></i><i></i></div>' : ''}
-      <div class="points">
-        <div class="scoreLine"><span id="total">0</span><small>очк.</small><b id="combo">×1,0</b></div>
-        ${
-          online || run.mode === 'pair'
-            ? `<div id="proximity" aria-label="Зазор, серия рядом и парный множитель">
-          ${icon('users')}<span id="gap">— м</span><span id="close">0,0 с</span><b id="pairBonus">×1,0</b>
-          <i id="closeFill"></i></div>`
-            : ''
-        }
-      </div>
       <div id="raceHint">
         <span id="prompt"></span>
         <div class="keyGuide"><b>W A S D</b> управление <b>Пробел</b> ручник <b>C</b> камера</div>
         <span class="padGuide">RT / R2 — газ · LT / L2 — тормоз · А / × — ручник</span>
         <span class="touchGuide">${t.arena ? 'Проведи пальцем для обзора · газ для выезда' : 'Удерживай газ, чтобы начать'}</span>
       </div>
-      <div class="meter">
-        <div class="digits"><span id="kmh">0</span><div><b id="gear">1</b><small>КМ/Ч</small></div></div>
-        <div class="tach"><i id="rpm"></i></div>
-        <div class="angle">${icon('steer')}<span>Угол</span><b id="angle">0°</b></div>
-      </div>
-      <div class="mapBox"><canvas id="map" width="240" height="194"></canvas>${meet ? '<button class="openRadar" data-action="meet-list" aria-label="Карта и участники"></button>' : ''}</div>
       <div id="rank"></div><div id="myCar" hidden aria-hidden="true"></div>
       <div id="countdown" hidden></div>`;
     this.nodes = Object.fromEntries([...this.root.querySelectorAll('[id]')].map((el) => [el.id, el]));
@@ -196,7 +200,7 @@ export class Hud {
       el.proximity.classList.toggle('active', run.closeTime > 0);
     }
     el.raceHint.hidden = run.started || clock > 0 || run.view === 7;
-    this.scorePanel.hidden = !run.started || (run.track.arena && c.parked);
+    this.scorePanel.hidden = !!(run.track.arena && c.parked);
     el.countdown.hidden = clock <= 0;
     if (clock > 0) setText(el.countdown, Math.ceil(clock));
     if (this.lastDraw < 0 || run.time - this.lastDraw > 1 / 28 || !run.started) {

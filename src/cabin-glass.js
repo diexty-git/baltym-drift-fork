@@ -131,7 +131,7 @@ export function dashboardGlass(cab, cluster, tint, maps) {
   for (const x of [-0.198, 0.198]) pane(x, 0.037);
   pane(0.24, 0.032, true);
   sheet.finish(cab, { renderOrder: 10 });
-  const minutes = [9 * 60 + 24, 13 * 60 + 18, 16 * 60 + 35, 22 * 60 + 48];
+  const minutes = [9 * 60 + 24, 13 * 60 + 18, 16 * 60 + 35, 22 * 60 + 48, 17 * 60 + 14];
   return (world) => {
     time.value = minutes[world.theme] * 60 + world.age;
   };

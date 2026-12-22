@@ -85,6 +85,15 @@ try {
   const backup = await state();
   await seek(0);
   await scene('front');
+  if (!lite) {
+    const toggle = p.locator('[data-action=replay-toggle]');
+    await p.touchscreen.tap(421, 172);
+    await p.locator('.director.duringPass').waitFor({ state: 'attached' });
+    assert.equal(await toggle.getAttribute('aria-label'), 'Пауза');
+    await p.touchscreen.tap(421, 172);
+    await p.locator('.director.duringPass').waitFor({ state: 'detached' });
+    assert.equal(await toggle.getAttribute('aria-label'), 'Продолжить');
+  }
   await seek(2.5);
   await scene('side');
   await p.setViewportSize({ width: 360, height: 800 });

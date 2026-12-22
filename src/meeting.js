@@ -1,7 +1,7 @@
 import { panel, action, tabs } from './menu.js';
 import { icon, iconButton as btn } from './icons.js';
 import { PLAZA, PLAZA_SIZE, VOICES } from './plaza.js';
-import { LIGHTS, themeFor } from './rules.js';
+import { LIGHTS, LIGHT_ICONS, themeFor } from './rules.js';
 import { sanitizeTalk, PUBLIC_CODE, CHAT_LIMIT } from './meetnet.js';
 import { VenueMap, radarHTML } from './meeting-map.js';
 import { roomCode, CODE } from './netcode.js';
@@ -108,7 +108,7 @@ export class Meeting {
        <label class="meetName">Твой ник<input id="netName" autocomplete="off" maxlength="14" value="${p.name}"></label>
        <div class="chooseSun" role="group" aria-label="Освещение при создании">${tabs(
          'meet-sun',
-         LIGHTS.map((s, i) => icon(['dawn', 'sun', 'dusk', 'moon'][i]) + s),
+         LIGHTS.map((s, i) => icon(LIGHT_ICONS[i]) + s),
          this.theme
        )}</div>
        ${action('meet-public', 'На общий лёд', 'users')}

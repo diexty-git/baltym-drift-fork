@@ -1,4 +1,5 @@
 import { CARS } from './specs.js';
+import { LIGHT_ICONS, nextLight } from './rules.js';
 import { icon, iconButton } from './icons.js';
 import { displayBuild, isClassic, applyBuild } from './profile.js';
 import { clamp, mod, wrap, damp, DEG } from './math.js';
@@ -53,7 +54,7 @@ export class Showroom {
         </div>
         <div class="inspectTools">
          <a class="iconBtn modelGallery" href="./models/#${car.id}" target="_blank" rel="noopener" aria-label="Открыть студию, сравнение кузовов и заезд №66" title="Студия и заезд №66">${icon('film')}</a>
-         ${iconButton(['dawn', 'sun', 'dusk', 'moon'][this.time], 'inspect-time', 'Сменить время суток')}
+         ${iconButton(LIGHT_ICONS[this.time], 'inspect-time', 'Сменить время суток')}
          ${iconButton('reset', 'inspect-reset', 'Вернуть камеру')}
         </div>
       </header>
@@ -87,7 +88,7 @@ export class Showroom {
       this.index = mod(this.index + (id === 'inspect-prev' ? -1 : 1), CARS.length);
       if (galleryHash(location.hash)) history.replaceState(null, '', '#' + CARS[this.index].id);
     } else if (id === 'inspect-time') {
-      this.time = (this.time + 1) % 4;
+      this.time = nextLight(this.time);
       this.world.setLocation(this.world.track, true, this.time);
     } else if (id === 'inspect-zoom') {
       this.scale(value * 0.24);

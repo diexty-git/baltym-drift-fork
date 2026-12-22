@@ -314,7 +314,7 @@ export function cluster(parent, makeMaterial, cfg, maps) {
     oil(pressure);
     brake.visible = state.hand > 0.11;
     warn.visible = state.rpm > 6350;
-    labels.mat.color.copy(day).lerp(tint.set(lampTint(world.opts.tint)), [0.38, 0.1, 0.68, 1][world.theme]);
+    labels.mat.color.copy(day).lerp(tint.set(lampTint(world.opts.tint)), [0.38, 0.1, 0.68, 1, 0.88][world.theme]);
     if (world.theme === 3) labels.mat.color.multiplyScalar(1.29);
     glass(world);
     odo(state.mileage ?? world.metres ?? 0);

@@ -1,6 +1,7 @@
 import { LOT_ID, PLAZA_SIZE } from './plaza.js';
 import { wrap, mix, clamp } from './math.js';
 import { STEP } from './physics.js';
+import { daylight } from './rules.js';
 import { vehicleSpec, cleanConfig } from './specs.js';
 
 const fields = [
@@ -35,6 +36,8 @@ const fields = [
 const stride = fields.length;
 const rearPhase = fields.indexOf('rearSpin');
 const rate = 40;
+export const WAKE_RATE = rate / 2;
+export const WAKE_FRAMES = 24;
 const sampleStep = Math.round(1 / (rate * STEP));
 const slots = 180 * rate + 1;
 function interpolated(key, a, b, k) {
@@ -152,6 +155,27 @@ export class Tape {
       );
     }
   }
+  // Replay only recent contacts after a seek, ending at the exact requested
+  // time. This advances no physics, recorded poses, lap timers or statistics.
+  wake(time, visit) {
+    const last = Math.floor(time * WAKE_RATE);
+    const step = 1 / WAKE_RATE;
+    for (let f = last - WAKE_FRAMES + 1; f <= last; f++) {
+      if (f < 0) {
+        const car = this.leadIn?.[WAKE_FRAMES + f];
+        if (car) visit(car, [], step);
+        continue;
+      }
+      if (f === 0 && !this.leadIn) continue;
+      const { car, others } = this.sample(f / WAKE_RATE);
+      visit(car, others, step);
+    }
+    const dt = time - last / WAKE_RATE;
+    if (dt > 0.00001) {
+      const { car, others } = this.sample(time);
+      visit(car, others, dt);
+    }
+  }
   sample(time) {
     const t = clamp(time * rate, 0, Math.max(0, this.count - 1)),
       j = Math.floor(t);
@@ -204,7 +228,7 @@ export class Tape {
       raw.version !== 1 ||
       !tracks[raw.track] ||
       !Number.isInteger(raw.track) ||
-      ![0, 1, 2, 3].includes(raw.theme) ||
+      daylight(raw.theme) < 0 ||
       !Number.isInteger(raw.count) ||
       raw.count < 2 ||
       raw.count > slots ||

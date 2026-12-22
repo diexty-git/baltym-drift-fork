@@ -12,12 +12,19 @@ export class Mirror {
     this.matrix = new T.Matrix4();
     this.dir = new T.Vector3();
     this.enabled = true;
+    this.restore = [];
+    this.dirty = true;
   }
   resize(w, h, high) {
     const ratio = Math.min(1, (high ? 1024 : 560) / Math.max(w, h));
-    this.rt.setSize(Math.max(2, Math.round(w * ratio)), Math.max(2, Math.round(h * ratio)));
+    const width = Math.max(2, Math.round(w * ratio)),
+      height = Math.max(2, Math.round(h * ratio));
+    if (this.rt.width !== width || this.rt.height !== height) {
+      this.rt.setSize(width, height);
+      this.dirty = true;
+    }
   }
-  draw(camera, hidden) {
+  draw(camera, hidden, extra) {
     if (!this.enabled) return;
     const cam = this.cam,
       look = this.dir;
@@ -34,11 +41,27 @@ export class Mirror {
     cam.updateMatrixWorld();
     this.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     this.matrix.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-    const skip = hidden.filter((o) => o && o.visible);
-    for (const o of skip) o.visible = false;
-    this.renderer.setRenderTarget(this.rt);
-    this.renderer.render(this.scene, cam);
-    this.renderer.setRenderTarget(null);
-    for (const o of skip) o.visible = true;
+    // Don't allocate a fresh list per pass. Restore the previous target
+    // and only objects which were visible when the pass began.
+    const restore = this.restore;
+    const target = this.renderer.getRenderTarget();
+    for (const o of hidden) {
+      if (!o?.visible) continue;
+      restore.push(o);
+      o.visible = false;
+    }
+    if (extra?.visible) {
+      restore.push(extra);
+      extra.visible = false;
+    }
+    try {
+      this.renderer.setRenderTarget(this.rt);
+      this.renderer.render(this.scene, cam);
+      this.dirty = false;
+    } finally {
+      this.renderer.setRenderTarget(target);
+      for (const o of restore) o.visible = true;
+      restore.length = 0;
+    }
   }
 }

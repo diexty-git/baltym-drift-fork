@@ -5,6 +5,7 @@ import { clamp, damp, DEG, smooth } from './math.js';
 import { Chase, lookSlip } from './chase.js';
 import { sprungPose } from './dimensions.js';
 import { loadMaps, lighting, WEATHER } from './sky.js';
+import { LakeLights } from './ice-lights.js';
 import { beamShadows } from './lights.js';
 import { makeIce } from './ice.js';
 import { createVehicle, parked } from './car.js';
@@ -44,6 +45,8 @@ export class World {
     this.overruns = 0;
     this.scene = new T.Scene();
     this.cam = new T.PerspectiveCamera(52, 1, 0.085, 1100);
+    this.lakeLights = new LakeLights();
+    this.closeLamps = this.lakeLights.local;
     this.mirror = new Mirror(this.renderer, this.scene);
     this.angle = -0.83;
     this.orbitTarget = this.angle;
@@ -126,19 +129,27 @@ export class World {
     this.sizeDirty = false;
     this.viewport = { width: w, height: h };
     const tier = this.performance;
-    const cap = [0.84e6, 1.62e6, 3.38e6][tier];
+    const autoPhone = this.mobile && this.quality === 'auto';
+    const cap = [0.84e6, 1.62e6, autoPhone ? 1.94e6 : 3.38e6][tier];
     const dpr = Math.max(
       0.55,
       Math.min(
         Math.max(devicePixelRatio, [1, 1.09, 1.36][tier]),
-        [1.22, 1.83, 2.35][tier],
+        [1.22, 1.83, autoPhone ? 2.08 : 2.35][tier],
         Math.sqrt(cap / (w * h))
       ) * this.resScale
     );
-    this.renderer.setDrawingBufferSize(w, h, dpr);
+    const canvas = this.renderer.domElement;
+    if (
+      canvas.width !== Math.floor(w * dpr) ||
+      canvas.height !== Math.floor(h * dpr) ||
+      dpr !== this.renderer.getPixelRatio()
+    )
+      this.renderer.setDrawingBufferSize(w, h, dpr);
     this.cam.aspect = w / h;
     this.cam.clearViewOffset();
     this.mirror.resize(w, h, tier === 2);
+    if (this.mirror.enabled !== tier > 0) this.mirror.dirty = true;
     this.mirror.enabled = tier > 0;
     this.px = h * dpr;
     this.mirrorSkip = 0;
@@ -359,6 +370,24 @@ export class World {
     if (v3.z < 0 || v3.z >= 1 || Math.abs(v3.x) > 0.95 || Math.abs(v3.y) > 0.97) return null;
     return { x: (v3.x * 0.5 + 0.5) * this.viewport.width, y: (0.5 - v3.y * 0.5) * this.viewport.height };
   }
+  wake(tape, time) {
+    const lite = this.performance === 0;
+    tape.wake(time, (car, others, dt) => {
+      // Bound the cost of a seek even if the recording is from a busy plaza.
+      let remaining = 3;
+      for (const obj of others) {
+        const geo = this.foes.get(obj.id);
+        if (!geo || (obj.x - car.x) ** 2 + (obj.z - car.z) ** 2 > 65 ** 2) continue;
+        this.spray.emit(obj, dt, lite ? 0.41 : 0.64, null, geo.center, geo.cfg.model, geo);
+        this.traces.push(obj, obj.id, geo.center);
+        if (!--remaining) break;
+      }
+      this.traces.push(car, 'self', this.driver.center);
+      this.spray.emit(car, dt, lite ? 0.57 : 1, null, this.driver.center, this.driver.cfg.model, this.driver);
+      this.spray.tick(dt, this.theme, false);
+      this.traces.tick(dt);
+    });
+  }
   render(dt, state = parked, others = [], mode = 0, garage = false, lookTime = dt) {
     // Resizing clears the drawing buffer. Apply automatic quality changes
     // only when we are about to fill it again, including when leaving pause.
@@ -377,20 +406,16 @@ export class World {
       this.film.update(this, state, others, mode, dt);
       this.lastMode = mode;
     } else this.follow(state, mode, mode === 3 ? lookTime : dt, others);
-    {
-      const list = (this.show ? this.pad : this.route).userData.lamps;
-      for (const light of list) light.d2 = (light.x - state.x) ** 2 + (light.z - state.z) ** 2;
-      list.sort((a, b) => a.d2 - b.d2);
-      this.closeLamps = list;
-      for (let i = 0; i < 2; i++) {
-        const pole = list[i],
-          v = this.maps.poles.value[i];
-        if (pole) v.set(pole.x, pole.h, pole.z);
-        else v.set(0, 120, 0);
-      }
-    }
+    // On medium alternate the lake and shadow passes. Reuse the projection
+    // of the captured surface and correct the cars for their motion.
+    const reset = this.first || this.mirror.dirty || this.opticalMode !== mode;
+    this.opticalMode = mode;
+    const refreshIce = tier > 0 && (reset || tier === 2 || ++this.mirrorSkip % 2 === 0);
+    this.ice.uniforms.mirrorPower.value = +this.mirror.enabled;
+    this.ice.uniforms.held.value = +(this.mirror.enabled && !refreshIce);
+    this.lakeLights.update((this.show ? this.pad : this.route).userData.lamps, state, cam, this.ice.uniforms);
     this.driver.update(state, cam, this.lighting.sun, mode === 3 && !this.show, dt, this);
-    this.ice.light(state, this.driver);
+    this.ice.light(state, this.driver, cam);
     const snow = this.show ? null : this.route.userData.snow;
     if (!this.show) {
       this.route.userData.bend?.(dt, state, others, this.first);
@@ -419,11 +444,11 @@ export class World {
         obj = geo.pose;
       geo.update(obj, cam, this.lighting.sun, false, dt, this);
       geo.lit = i < 3 && (!arena || geo.range < 65 ** 2);
-      if (geo.lit) this.ice.light(obj, geo, i + 1);
+      if (geo.lit) this.ice.light(obj, geo, cam, i + 1);
       if (arena && geo.range > (tier === 0 ? 66 : 95) ** 2) continue;
       const weight =
         (tier === 0 ? 0.41 : 0.64) * (arena ? 1 - 0.85 * smooth(21, 87, Math.sqrt(geo.range)) : 1);
-      this.spray.emit(obj, dt, weight, snow?.press(obj), geo.center, geo.cfg.model);
+      this.spray.emit(obj, dt, weight, snow?.press(obj), geo.center, geo.cfg.model, geo);
       this.traces.push(obj, obj.id, geo.center);
     }
     beamShadows(this.ice.uniforms);
@@ -443,23 +468,18 @@ export class World {
       tier === 0 ? 0.57 : 1,
       snow?.press(state),
       this.driver.center,
-      this.driver.cfg.model
+      this.driver.cfg.model,
+      this.driver
     );
-    this.spray.tick(dt, this.px, this.theme);
+    this.spray.tick(dt, this.theme);
     const r = this.renderer;
     r.info.reset();
-    this.sunShadow.draw(this, state, tier);
+    if (reset || tier !== 1 || !refreshIce || dt > 0.032 || this.eyes.active)
+      this.sunShadow.draw(this, state, tier);
     if (this.eyes.active) this.cabinLight.draw(this, state, tier);
-    // Stagger ice and rear updates on phones. Both keep their own previous
-    // view projection so the reflected world stays anchored between updates.
-    const refreshIce = tier > 0 && (this.first || tier === 2 || ++this.mirrorSkip % 2 === 0);
     if (refreshIce) {
-      const hidden = [...this.mirrorHidden];
-      // The driver cannot see their own reflection underneath the bonnet.
-      if (this.eyes.active) hidden.push(this.driver.group);
-      hidden.push(this.driver.shadow, this.driver.trail);
-      for (const car of visible) hidden.push(car.shadow, car.trail);
-      this.mirror.draw(cam, hidden);
+      const omit = this.eyes.active ? this.driver.group : this.show ? this.driver.shadow : null;
+      this.mirror.draw(cam, this.mirrorHidden, omit);
     }
     if (
       mode === 3 &&
@@ -475,18 +495,17 @@ export class World {
       rear.position.set(state.x - 0.64 * s, 1.276, state.z + 0.64 * c);
       rear.lookAt(rear.position.x - s * 15, 0.52, rear.position.z + c * 15);
       this.driver.group.visible = false;
+      this.ice.uniforms.glints.value = 0;
       this.ice.uniforms.mirrorPower.value = 0;
       // Snow close to the tail can fill a whole small mirror in a drift.
-      const spray = this.spray.material.uniforms,
-        height = spray.res.value;
+      const spray = this.spray.material.uniforms;
       spray.reflected.value = 1;
-      spray.res.value = this.rearBuffer.height * rear.projectionMatrix.elements[5] * 0.5;
       r.setRenderTarget(this.rearBuffer);
       r.render(this.scene, rear);
       r.setRenderTarget(null);
+      this.ice.uniforms.glints.value = 1;
       this.ice.uniforms.mirrorPower.value = this.mirror.enabled ? 1 : 0;
       this.driver.group.visible = true;
-      spray.res.value = height;
       spray.reflected.value = 0;
     }
     r.render(this.scene, cam);
@@ -515,11 +534,18 @@ export class World {
     const fps = this.frames / this.sampleTime;
     this.sampleTime = this.frames = 0;
     this.upgradeDelay = Math.max(0, this.upgradeDelay - 1);
-    this.lowFrames = fps < (this.auto ? 43 : 36) ? this.lowFrames + 1 : 0;
+    const target = this.mobile && this.auto ? 49 : this.auto ? 43 : 36;
+    this.lowFrames = fps < target ? this.lowFrames + 1 : 0;
     this.fastFrames = fps > 56 && !this.upgradeDelay ? this.fastFrames + 1 : 0;
     if ((this.lowFrames >= 2 || fps < 24) && (this.auto > 0 || this.resScale > 0.731)) {
-      if (this.auto > 0) this.auto--;
-      else this.resScale = Math.max(0.73, this.resScale - 0.09);
+      // A small drop in pixel count is less intrusive than losing real
+      // reflections for a long bend. Keep native-resolution touch targets.
+      if (this.mobile && this.auto > 0 && fps >= 36 && this.resScale > 0.83) {
+        this.resScale = Math.max(0.82, this.resScale - 0.09);
+      } else if (this.auto > 0) {
+        this.auto--;
+        this.resScale = this.auto === 0 ? 1 : Math.min(1, this.resScale + 0.06);
+      } else this.resScale = Math.max(0.73, this.resScale - 0.09);
       this.upgradeDelay = 10;
     } else if (this.fastFrames >= 6 && (this.auto < 2 || this.resScale < 0.999)) {
       if (this.resScale < 0.999) this.resScale = Math.min(1, this.resScale + 0.09);

@@ -77,7 +77,7 @@ export function lakeCamps(track, { plain, lit, shade }, theme) {
             col
           );
         window(plain, 0.161, 1.28, 1.78, graphite);
-        window(lit, 0.136, 1.329, 1.74, theme === 3 ? 0xffba5e : theme === 2 ? 0xffd99a : 0x8798a3);
+        window(lit, 0.136, 1.329, 1.74, theme >= 3 ? 0xffba5e : theme === 2 ? 0xffd99a : 0x8798a3);
       }
       const vent = corner(-0.7, 2.32, 0.65);
       plain.pipe(vent, corner(-0.7, 3.09, 0.65), 0.056 * k, graphite, 6);

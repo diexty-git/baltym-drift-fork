@@ -36,6 +36,7 @@ import { Music } from './music.js';
 import { Controller } from './gamepad.js';
 import { Controls } from './controls.js';
 import { Hud } from './hud.js';
+import { FrameRate } from './frame-rate.js';
 import { MotorAudio } from './audio.js';
 import * as menu from './menu.js';
 import { clamp, mod } from './math.js';
@@ -50,6 +51,7 @@ const ui = $('ui'),
   pad = $('controls'),
   loading = $('loading');
 const p = readProfile();
+const cadence = new FrameRate();
 const music = new Music();
 const stats = new Statistics(p);
 const ranking = new BoardPanel(stats, openDialog, toast);
@@ -141,6 +143,7 @@ function changeScreen(next) {
   screen = next;
   document.body.dataset.screen = screen;
   const driving = next === 'drive';
+  if (driving) cadence.reset();
   pad.hidden = !driving;
   controls.enable(driving);
   if (!driving) {
@@ -201,7 +204,9 @@ function switchMenu(dest = 'home') {
   if (network.active) network.leave();
   network.clearHash();
   if (
-    ['#practice', '#night', '#stats', '#clips', '#salon', '#meet', '#convoy', '#66'].includes(location.hash)
+    ['#practice', '#night', '#ice', '#stats', '#clips', '#salon', '#meet', '#convoy', '#66'].includes(
+      location.hash
+    )
   )
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
@@ -220,7 +225,7 @@ function dialog(kind) {
   else if (kind === 'settings') openDialog(kind, menu.settings(p));
   else if (kind === 'cabin') openDialog(kind, menu.cabinSettings(p, run?.view));
   else if (kind === 'how') openDialog(kind, menu.help());
-  else if (kind === 'pause') openDialog(kind, menu.paused(run));
+  else if (kind === 'pause') openDialog(kind, menu.paused(run, world, cadence.fps));
 }
 function closeDialog() {
   if (popup === 'stats' && location.hash === '#stats')
@@ -291,6 +296,8 @@ function startLinkedSession() {
   else if (location.hash === '#practice') start('practice', 1);
   else if (location.hash === '#salon')
     start('pair', 0, 0, 0, { lead: false, lapLimit: 0, daylight: 3, view: 3 });
+  else if (location.hash === '#ice')
+    start('pair', route66.id, 0, 0, { lead: false, lapLimit: 0, daylight: theme66, view: 0 });
   else if (location.hash === '#night') start('pair', 0, 0, 0, { lead: false, lapLimit: 0, daylight: 3 });
 }
 function start(
@@ -310,6 +317,7 @@ function start(
         ? new Lesson(track, current(p))
         : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
   if (track.arena && mode === 'online') network.place(run);
+  const handover = run.practice66 && (replays.isDemo ? replays.playing : demo66());
   run.view = course.view;
   stats.begin(run.practice66 ? null : run);
   run.odometer = stats.local().metres;
@@ -328,6 +336,7 @@ function start(
   world.traces.clear();
   world.route.userData.snow.clear();
   world.spray.reset();
+  if (handover) world.wake?.(handover, run.startFrameTime);
   if (mode === 'pair' && track.arena) {
     run.convoy = new Convoy(run.car, current(p));
     for (const { car, cfg } of run.convoy.fleet) world.introduce(car.id, cfg);
@@ -917,10 +926,13 @@ function frame(now) {
   const dt = clamp(raw, 0, 0.1);
   if (!document.hidden) {
     if (screen === 'drive') {
+      if (run.started) cadence.add(raw);
       tick(dt, now);
       world.adapt(raw);
-    } else if (screen === 'replay') replays.tick(dt, now, worldDirty, mutedByBlur);
-    else if (screen === 'inspect') world.render(dt);
+    } else if (screen === 'replay') {
+      replays.tick(dt, now, worldDirty, mutedByBlur);
+      if (replays.running) world.adapt(raw);
+    } else if (screen === 'inspect') world.render(dt);
     else if (menuMode) world.render(dt, undefined, [], 0, screen === 'garage');
     else if (worldDirty)
       world.render(0, run.car, coach ? [coach.car] : run.convoy?.cars || [], run.view ?? p.settings.camera);

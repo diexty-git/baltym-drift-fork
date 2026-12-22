@@ -904,6 +904,7 @@ button[data-action='mic'][aria-pressed='true'],
   color: white;
 }
 .director {
+  transition: opacity .16s;
   position: absolute;
   bottom: var(--hb);
   left: 50%;
@@ -920,6 +921,16 @@ button[data-action='mic'][aria-pressed='true'],
   gap: 6px;
   min-height: 46px;
   pointer-events: auto;
+}
+.director.duringPass:not(:focus-within) {
+  opacity:.07;
+  transition: opacity .68s 1s;
+}
+@media (hover:hover) {
+  .director.duringPass:not(:focus-within):hover {
+    opacity:1;
+    transition: opacity .16s;
+  }
 }
 #replayView {
   width: 91px;

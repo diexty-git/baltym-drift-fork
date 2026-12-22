@@ -92,7 +92,7 @@ export function spindrift(scene, ice) {
   return {
     mesh,
     update(tier, theme, show) {
-      density.value = [0.16, 0.23, 0.16, 0.29][theme] * (show ? 0.56 : 1);
+      density.value = [0.16, 0.23, 0.16, 0.29, 0.19][theme] * (show ? 0.56 : 1);
       geometry.setDrawRange(0, [30, 62, count][tier] * columns * 6);
     },
   };

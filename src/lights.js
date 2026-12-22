@@ -71,14 +71,14 @@ vec3 lightSpill(vec3 p, vec3 n, float ground) {
     float z=s-1.73;
     if(z>0.){
       float reach=19.+15.*dusk+9.*(bulb.y-1.);
-      float spread=.40+z*.184;
-      float delta=abs(x-.595-.034*z);
-      float lobe=1.-smoothstep(.18*spread,1.28*spread,delta);
+      float spread=.273+z*.158;
+      float delta=abs(x-.552-.026*z);
+      float lobe=1./(1.+1.62*delta*delta/(spread*spread));
       float fill=1.-smoothstep(.38,1.27+.38*z,x);
       float cutoff=1.-smoothstep(.61+.012*z,1.06+.028*z,p.y);
-      float core=(.69*lobe+.31*fill)*smoothstep(.0,1.72,z);
+      float core=(.74*lobe+.26*fill)*smoothstep(.0,1.24,z);
       float flood=core*(1.-smoothstep(3.2,reach,z))/(1.+(.011-.0076*dusk)*z*z);
-      float near=.24*fill*smoothstep(0.,.48,z)*(1.-smoothstep(.2,4.,z));
+      float near=.18*fill*smoothstep(0.,.48,z)*(1.-smoothstep(.2,4.,z));
       vec4 car=blocker[i];
       if(z>car.y){
         float ratio=car.y/z;
@@ -88,19 +88,17 @@ vec3 lightSpill(vec3 p, vec3 n, float ground) {
         cutoff*=1.-.91*occ*smoothstep(0.,.38+car.w*.6,z-car.y);
       }
       float facing=mix(.24+.89*max(0.,-dot(n.xz,lamp.zw)),1.,ground);
-      vec3 tint=mix(vec3(1.,.735,.459),vec3(.515,.82,1.),bulb.x);
-      power+=tint*bulb.y*(.26+.52*dusk)*cutoff*facing*(flood+near);
+      vec3 tint=mix(vec3(1.,.792,.558),vec3(.515,.82,1.),bulb.x);
+      power+=tint*bulb.y*(.21+.54*dusk)*cutoff*facing*(flood+near);
     } else if(s< -1.78 && s> -9. && x<4.){
       float back=-s-2.32;
       float stripe=abs(x-.605);
       float width=.41+max(0.,back)*.25;
-      float tail=1.-smoothstep(.02,width*1.68,stripe);
-      tail*=smoothstep(-.35,.34,back)*(1.-smoothstep(.1,2.85+1.9*bulb.z,back));
-      float glow=.22*tail+(.42+.47*bulb.z)*tail*tail;
-      float shine=(1.-smoothstep(.0,.23+abs(back)*.14,stripe))*
-         (1.-smoothstep(0.,4.9,abs(back)))*ground;
-      vec3 tint=vec3(1.,.025,.006)*(.057+.144*dusk+bulb.z*.59)+vec3(.74,.73,.57)*bulb.w;
-      power+=tint*(glow+.21*shine)*(1.-smoothstep(.28,1.36,p.y));
+      float tail=1.-smoothstep(.02,width*1.6,stripe);
+      tail*=smoothstep(-.25,.25,back)*(1.-smoothstep(.0,1.81+1.55*bulb.z,back));
+      float glow=.15*tail+(.32+.39*bulb.z)*tail*tail;
+      vec3 tint=vec3(1.,.032,.008)*(.047+.118*dusk+bulb.z*.48)+vec3(.74,.73,.57)*bulb.w;
+      power+=tint*glow*(1.-smoothstep(.28,1.36,p.y));
     }
   }
   return power;
@@ -142,58 +140,108 @@ export function receiveLamps(material, u) {
   return material;
 }
 
-// One pair of soft, camera-facing light shafts per car. Their edges fade out
-// inside the geometry. The snow surface and the car itself cut off the beams.
+// Both beam cones and the four lens halos share one submission. A cone is
+// a vertical slice facing the eye. The rendered body and surface still
+// occlude the light at its real depth, including through a tandem pass.
 export function shafts(parent, cfg, u) {
   const g = new T.BufferGeometry();
-  const [span, y, z] = dimensions(cfg.model).lamp;
-  const p = [];
-  for (const x of [-span, span])
-    for (const [side, t] of [
-      [-1, 0],
-      [1, 0],
-      [1, 1],
-      [-1, 1],
-    ])
-      p.push(x, side, t);
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const { lamp, tailLamp } = dimensions(cfg.model);
+  const points = [],
+    corners = [],
+    indices = [];
+  for (let part = 0; part < 3; part++) {
+    const [span, y, z] = part === 2 ? tailLamp : lamp;
+    for (const s of [-1, 1]) {
+      const base = points.length / 3;
+      for (const [a, b] of [
+        [-1, 0],
+        [1, 0],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        points.push(span * s, y, z + (part === 2 ? 0.039 : -0.053));
+        corners.push(a, b, part);
+      }
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  g.setAttribute('corner', new T.Float32BufferAttribute(corners, 3));
+  g.setIndex(indices);
   const m = new T.ShaderMaterial({
     uniforms: {
       dusk: u.dusk,
-      color: { value: new T.Color(cfg.lights === 1 ? 0xb4e3ff : 0xffd18f) },
+      color: { value: new T.Color([0xffe9c7, 0xb8e6ff, 0xffd38f][cfg.lights]) },
       power: { value: cfg.lights === 2 ? 1.24 : 1 },
+      brake: { value: 0 },
+      cones: { value: 1 },
     },
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     side: T.DoubleSide,
+    forceSinglePass: true,
     vertexShader: `
+      attribute vec3 corner;
       varying vec4 state;
+      varying float glowKind;
+      uniform float cones;
       void main(){
-        float t=position.z;
-        vec3 root=(modelMatrix*vec4(position.x,${y},${z - 0.043},1.)).xyz;
-        vec3 ray=normalize(mat3(modelMatrix)*vec3(position.x*.08,-.073,-1.));
+        glowKind=corner.z;
+        vec3 root=(modelMatrix*vec4(position,1.)).xyz;
+        vec3 ray=normalize(mat3(modelMatrix)*vec3(position.x*.056,-.061,-1.));
         vec3 view=normalize(cameraPosition-root);
-        vec3 across=cross(ray,view);
-        float facing=length(across);
-        vec3 p=root+ray*(t*13.)+across/max(.001,facing)*position.y*(.155+t*1.66);
-        state=vec4(position.y,t,p.y,facing);
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        vec4 mv;
+        if(glowKind<.5) {
+          float t=corner.y;
+          vec3 across=cross(ray,view);
+          float facing=length(across);
+          vec3 p=root+ray*(t*13.)+across/max(.001,facing)*corner.x*(.138+t*1.76);
+          state=vec4(corner.x,t,p.y,facing*cones);
+          mv=viewMatrix*vec4(p,1.);
+        }else{
+          bool back=glowKind>1.5;
+          vec2 xy=vec2(corner.x,corner.y*2.-1.);
+          float face=dot(view,ray)*(back?-1.:1.);
+          float direct=smoothstep(.015,.76,face);
+          state=vec4(xy,direct,face);
+          mv=viewMatrix*vec4(root,1.);
+          mv.xy+=xy*(back ? vec2(.499,.315) : vec2(.893,.496));
+          mv.z+=.023;
+        }
+        gl_Position=projectionMatrix*mv;
+        if(state.w<=.001)gl_Position=vec4(-2.,0.,0.,1.);
       }`,
     fragmentShader: `
-      uniform vec3 color;
-      uniform float power,dusk;
       varying vec4 state;
+      varying float glowKind;
+      uniform float dusk,brake,power;
+      uniform vec3 color;
       void main(){
-        float core=pow(max(0.,1.-abs(state.x)),2.1);
-        float fall=pow(max(0.,1.-state.y),3.6);
-        float a=core*fall*smoothstep(.0,.23,state.z)*smoothstep(.05,.48,state.w);
-        gl_FragColor=vec4(color,a*(.12+.29*dusk)*power);
+        float a;
+        vec3 hue=color;
+        if(glowKind<.5){
+          float core=max(0.,1.-abs(state.x));
+          float fall=1.-state.y;
+          float feather=core*core*fall*fall*fall;
+          a=feather*smoothstep(.0,.22,state.z)*smoothstep(.05,.48,state.w);
+          a*=(.092+.29*dusk)*power;
+        }else{
+          bool back=glowKind>1.5;
+          vec2 d=state.xy*vec2(1.56,1.);
+          float r2=dot(d,d);
+          float haze=(.57/(1.+19.*r2)+.43/(1.+160.*r2))*(1.-smoothstep(.3,1.,r2));
+          float streak=(1.-smoothstep(.09,.992,abs(state.x)))/(1.+1490.*d.y*d.y);
+          a=state.z*(haze+.195*streak);
+          if(back){
+            hue=vec3(1.,.031,.008);
+            a*=.148+.18*dusk+.713*brake;
+          }else a*=power*(.128+.574*dusk);
+        }
+        gl_FragColor=vec4(hue,a);
         #include <colorspace_fragment>
       }`,
   });
-  m.forceSinglePass = true;
   const haze = new T.Mesh(g, m);
   haze.frustumCulled = false;
   haze.renderOrder = 5;

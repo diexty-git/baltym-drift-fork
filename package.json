@@ -9,6 +9,8 @@
     "build": "vite build && node scripts/release.mjs",
     "test": "node --test tests/*.test.js",
     "test:browser": "node scripts/smoke.mjs",
+    "test:readout": "node scripts/readout.mjs",
+    "test:ice": "node scripts/ice-ride.mjs",
     "test:graphics": "node scripts/graphics.mjs",
     "test:cinema": "node scripts/cinema.mjs",
     "test:ride66": "node scripts/ride66.mjs",

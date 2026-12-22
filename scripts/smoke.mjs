@@ -67,6 +67,9 @@ async function mobile(engine) {
     await tap('tracks');
     await page.locator('[data-action=mode][data-value="1"]').tap();
     await page.locator('[data-action=laps]').getByText('∞').tap();
+    assert.equal(await page.locator('[data-action=daylight]').count(), 5);
+    await page.locator('[data-action=daylight]').filter({ hasText: 'Сумерки' }).tap();
+    assert.equal(await page.locator('[data-action=daylight][aria-pressed=true]').textContent(), 'Сумерки');
     await page.locator('[data-action=daylight]').filter({ hasText: 'Ночь' }).tap();
     assert.equal(await page.locator('[data-action=laps][aria-pressed=true]').textContent(), '∞');
     assert.equal(await page.locator('[data-action=daylight][aria-pressed=true]').textContent(), 'Ночь');

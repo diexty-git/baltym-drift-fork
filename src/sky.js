@@ -52,6 +52,18 @@ export const WEATHER = [
     dir: [-0.71, 0.263, 0.68],
     flakes: 0.67,
   },
+  {
+    name: 'Сумерки',
+    tint: 0x98bdd9,
+    fog: 0x526d89,
+    sun: 0xffe6ce,
+    power: 1.42,
+    top: 0xdceaff,
+    fill: 1.51,
+    snow: 0x9aafc8,
+    dir: [-0.59, 0.23, -0.78],
+    flakes: 0.36,
+  },
 ];
 
 function smallMap(name) {
@@ -125,6 +137,7 @@ export function lighting(scene, maps) {
       fogTint: { value: new T.Color() },
       warm: { value: 1 },
       night: { value: 0 },
+      twilight: { value: 0 },
     },
     vertexShader: `
       varying vec3 ray;
@@ -137,7 +150,7 @@ export function lighting(scene, maps) {
       uniform sampler2D panorama;
       varying vec3 ray;
       uniform vec3 uSun,tint,fogTint;
-      uniform float warm,night;
+      uniform float warm,night,twilight;
       float cellHash(vec2 p){
         vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
         a+=dot(a,a.yzx+33.33);
@@ -172,6 +185,14 @@ export function lighting(scene, maps) {
         sky+=mix(shine,vec3(.6,.75,1.),night)*((exp(-dl*8.)*.74+exp(-dl*29.)*.8)*warm + .17*exp(-dl*11.));
         sky+=disk*vec3(2.,1.27,.86);
         sky+=vec3(1.,.61,.26)*exp(-length(vec2(ang*1.7,(d.y-uSun.y)*25.))*1.6)*warm*.13;
+        if(twilight>.5) {
+          float band=1.-smoothstep(.012,.59,d.y);
+          vec3 blue=mix(vec3(.029,.082,.163),vec3(.158,.247,.338),band);
+          float cloud=dot(tex,vec3(.26,.61,.13));
+          sky=blue*(.65+.69*cloud)+tex*vec3(.054,.058,.062);
+          sky+=vec3(.29,.127,.052)*exp(-abs(d.y-.055)*12.)*exp(-dl*1.75);
+          sky=mix(sky,fogTint,.68*(1.-smoothstep(.0,.095,d.y)));
+        }
         if(night>.5) {
           float lift=1.-smoothstep(.03,.62,d.y);
           vec3 dark=mix(vec3(.002,.005,.019),vec3(.021,.05,.117),lift);
@@ -205,7 +226,7 @@ export function lighting(scene, maps) {
   const capture = new T.CubeCamera(0.15, 1100, cube);
   function set(theme = 0) {
     const info = WEATHER[theme];
-    scene.fog = new T.FogExp2(info.fog, [0.00365, 0.00451, 0.00372, 0.00515][theme]);
+    scene.fog = new T.FogExp2(info.fog, [0.00365, 0.00451, 0.00372, 0.00515, 0.00528][theme]);
     scene.background = new T.Color(info.fog);
     sun.set(...info.dir).normalize();
     key.color.set(info.sun);
@@ -218,8 +239,9 @@ export function lighting(scene, maps) {
     const u = skyMat.uniforms;
     u.tint.value.set(info.tint);
     u.fogTint.value.set(info.fog);
-    u.warm.value = [0.63, 0.18, 1.08, 0][theme];
+    u.warm.value = [0.63, 0.18, 1.08, 0, 0.08][theme];
     u.night.value = theme === 3 ? 1 : 0;
+    u.twilight.value = theme === 4 ? 1 : 0;
   }
   set(0);
   return { sun, set, sky, capture, cube };

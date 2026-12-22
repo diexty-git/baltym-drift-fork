@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Batch, matte, flat, canvasMap, sprite, plane, disposeGroup } from './geometry.js';
+import { Batch, matte, flat, canvasMap, disposeGroup } from './geometry.js';
 import { PAINT, cleanConfig, vehicleSpec } from './specs.js';
 import { makeWindscreen } from './windscreen.js';
 import { makeCockpit } from './cockpit.js';
@@ -16,7 +16,7 @@ import { AXLES, TRACK, dimensions, sprungPose } from './dimensions.js';
 import { decalAtlas } from './livery.js';
 import { receiveLamps, shafts } from './lights.js';
 import { WB } from './physics.js';
-import { clamp, smooth } from './math.js';
+import { smooth } from './math.js';
 
 function reflections(env, color, reflectivity, shine, props = {}) {
   const m = new T.MeshPhongMaterial({
@@ -62,6 +62,60 @@ export function contactTexture() {
   });
 }
 
+// One continuous ambient contact patch for the floor pan, four tyres and
+// the displaced soft shadow. All distances are in chassis metres, so the
+// front contact patches turn with the wheels even in a slow-motion replay.
+function underbody(chassis, size) {
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      sunShift: { value: new T.Vector3() },
+      steering: { value: new T.Vector4(1, 0, 1, 0) },
+    },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 q;
+      void main(){
+        q=position.xz;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 q;
+      uniform vec3 sunShift;
+      uniform vec4 steering;
+      float contact(vec2 p,vec2 halfSize,float blur){
+        vec2 d=max(vec2(0.),abs(p)-halfSize);
+        return 1.-smoothstep(.0,blur*blur,dot(d,d));
+      }
+      void main(){
+        vec2 floorPt=q-vec2(0.,${size.center});
+        float soft=contact(floorPt+sunShift.xy,vec2(.55,1.57),.88);
+        float ao=contact(floorPt,vec2(.382,1.485),.782);
+        float front=q.y-${'(' + AXLES[0] + ')'};
+        float rear=q.y-${AXLES[1]};
+        bool turn=abs(front)<abs(rear);
+        vec2 w=vec2(q.x-sign(q.x)*(turn?${TRACK[0]}:${TRACK[1]}),turn?front:rear);
+        if(turn){
+          vec2 sc=q.x<0.?steering.xy:steering.zw;
+          w=vec2(dot(sc,w),dot(vec2(-sc.y,sc.x),w));
+        }
+        vec2 tire=w*vec2(5.9,4.52);
+        float r2=dot(tire,tire);
+        float tyre=1./(1.+r2*r2);
+        float opacity=1.-(1.-.625*ao)*(1.-soft*sunShift.z)*(1.-.992*tyre);
+        gl_FragColor=vec4(mix(vec3(.009,.015,.031),vec3(.001,.002,.005),tyre),opacity);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const geo = new T.PlaneGeometry(3.92, 5.98);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, 0.018, size.center);
+  const shadow = new T.Mesh(geo, material);
+  shadow.renderOrder = 1;
+  chassis.add(shadow);
+  return shadow;
+}
+
 export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const group = new T.Group(),
     chassis = new T.Group(),
@@ -72,15 +126,19 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const env = maps.env;
   const size = dimensions(cfg.model);
   const panels = maps.coachwork?.[cfg.model];
-  const lampColor = cfg.lights === 1 ? 0xe0f7ff : 0xffc87a;
   const b = {
-    paint: new Batch(reflections(env, color, 0.084, 132, { specular: 0x596673 })),
+    paint: new Batch(reflections(env, color, 0.054, 125, { specular: 0x3c4a5b })),
     trim: new Batch(matte()),
     driver: new Batch(matte()),
     metal: new Batch(reflections(env, 0xffffff, 0.69, 117, { specular: 0x98a4ac })),
     size,
     glass: new Batch(
-      reflections(env, 0x14273a, 0.235, 154, { transparent: true, opacity: 0.728, depthWrite: true })
+      reflections(env, 0x122138, 0.157, 121, {
+        transparent: true,
+        opacity: 0.798,
+        depthWrite: true,
+        specular: 0x3c4752,
+      })
     ),
     decals: new Batch(
       matte({
@@ -153,39 +211,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   } else buildClose();
   let cockpit = null;
   const windscreen = low ? null : makeWindscreen(body, maps);
-  const shadow = plane(chassis, maps.contact, 2.91, 5.37, 0.016, 0.92, 0x111727);
-  shadow.position.z = size.center;
-  shadow.renderOrder = 1;
-  const trail = plane(chassis, maps.contact, 2.82, 5.24, 0.012, 0.26, 0x1c2b42);
-  trail.position.z = size.center;
-  const footprints = [];
-  const bulbs = [],
-    rearGlows = [];
-  for (const s of [-1, 1]) {
-    const [span, y, z] = size.lamp,
-      x = span * s;
-    const light = sprite(body, maps.glow, [x, y, z - 0.048], 1.03, lampColor, 0.62);
-    const streak = sprite(body, maps.glow, [x, y + 0.005, z - 0.057], 1.38, 0xffefc5, 0.46);
-    streak.scale.y = 0.145;
-    bulbs.push(light, streak);
-    rearGlows.push(
-      sprite(
-        body,
-        maps.glow,
-        [s * size.tailLamp[0], size.tailLamp[1], size.tailLamp[2] + 0.04],
-        0.83,
-        0xff3314,
-        0.27
-      )
-    );
-  }
-  for (const s of [-1, 1])
-    for (const [i, z] of AXLES.entries()) {
-      const footprint = plane(chassis, maps.contact, 0.61, 0.52, 0.021, 0.98, 0x030510);
-      footprint.position.set(TRACK[i] * s, 0.021, z);
-      footprint.renderOrder = 2;
-      footprints.push(footprint);
-    }
+  const shadow = underbody(chassis, size);
   group.name = 'ВАЗ-' + spec.id;
   const between = new T.Vector3();
   const car = {
@@ -194,10 +220,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     body,
     cfg,
     shadow,
-    trail,
-    bulbs,
     beams,
-    rearGlows,
     center: chassis.position.z,
     windscreen,
     update(s, camera, sun, inside = false, dt = 0, world = null) {
@@ -237,42 +260,24 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
       }
       wheelState?.(s, detailed.visible && !inside);
       if (detailed.visible && !inside) poseDriver?.(s);
-      between.normalize();
       const c = Math.cos(s.yaw),
-        a = Math.sin(s.yaw),
-        view = between.x * a - between.z * c;
+        a = Math.sin(s.yaw);
       const braking = Math.max(s.brake, s.hand);
       b.brakes.mat.color.set(braking > 0.19 ? 0xff4931 : 0xdc160d);
       b.reversing.mat.color.set(s.gear < 0 ? 0xfff9db : 0x8b9a9f);
       const twilight = maps.ice.dusk.value;
-      for (const l of bulbs) {
-        l.visible = !inside && view > 0.008;
-        l.material.opacity =
-          (l === bulbs[1] || l === bulbs[3] ? 0.085 + twilight * 0.52 : 0.163 + twilight * 0.64) *
-          clamp(view * 1.57);
-      }
-      beams.visible = !inside && (!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2);
-      if (crowd) {
-        for (const fp of footprints) fp.visible = detailed.visible;
-        trail.visible = detailed.visible;
-        shadow.visible = distance < 95 ** 2;
-        for (const l of bulbs)
-          l.visible = view > 0.01 && (detailed.visible || l === bulbs[0] || l === bulbs[2]);
-        for (const l of rearGlows) l.visible = view < -0.01;
-      }
-      const cast = world?.performance === 0;
-      trail.material.opacity = (cast ? 0.32 : 0.16) - 0.08 * twilight;
-      shadow.material.opacity = cast ? 0.84 : 0.72;
-      for (const l of rearGlows) {
-        l.visible = !inside && view < -0.008;
-        l.material.opacity = (0.2 + twilight * 0.17 + 0.59 * braking) * clamp(-view * 2);
-      }
-      const x = sun.x * c + sun.z * a,
-        z = -sun.x * a + sun.z * c;
-      trail.position.x = -x * 0.51;
-      trail.position.z = size.center - z * 0.51;
-      trail.scale.x = 1 + 0.25 * Math.abs(x);
-      trail.scale.y = 1 + 0.15 * Math.abs(z);
+      beams.visible = !inside && distance < 115 ** 2;
+      const haze = beams.material.uniforms;
+      haze.brake.value = braking;
+      haze.cones.value = +((!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2));
+      shadow.visible = distance < 95 ** 2 && !inside;
+      const dark = shadow.material.uniforms;
+      dark.sunShift.value.set(
+        0.47 * (sun.x * c + sun.z * a),
+        0.47 * (-sun.x * a + sun.z * c),
+        (world?.performance === 0 ? 0.38 : 0.16) - 0.092 * twilight
+      );
+      dark.steering.value.set(Math.cos(s.steerL), Math.sin(s.steerL), Math.cos(s.steerR), Math.sin(s.steerR));
     },
     dispose() {
       windscreen?.dispose();

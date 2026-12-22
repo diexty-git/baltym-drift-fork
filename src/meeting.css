@@ -971,13 +971,6 @@
     min-width: 33px;
     min-height: 35px;
   }
-  #hud.venueLive .points {
-    width: 154px;
-    left: 45%;
-  }
-  #hud.venueLive.inCabin .points {
-    left: 43.5%;
-  }
   #hud.venueLive .raceInfo {
     width: 132px;
   }

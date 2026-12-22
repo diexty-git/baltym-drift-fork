@@ -1,7 +1,7 @@
 import { CODE, ROOM_SIZE, roomCode, packet, validRoster, validState, RemoteDriver } from './netcode.js';
 import { nickname, current } from './profile.js';
 import { cleanConfig, CARS, PAINT } from './specs.js';
-import { courseRules, LIGHTS, LAPS, lapName, themeFor } from './rules.js';
+import { courseRules, LIGHTS, LIGHT_ICONS, nextLight, LAPS, lapName, themeFor } from './rules.js';
 import { TRACKS } from './tracks.js';
 import { panel, action } from './menu.js';
 import { icon } from './icons.js';
@@ -946,7 +946,7 @@ export class Multiplayer {
   nextCourse(id) {
     if (!this.isHost || this.live || !this.ready) return;
     if (id === 'lobby-day')
-      this.p.daylight = (themeFor(TRACKS[this.track], this.rules.daylight) + 1) % LIGHTS.length;
+      this.p.daylight = nextLight(themeFor(TRACKS[this.track], this.rules.daylight));
     else if (id === 'lobby-laps')
       this.p.lapLimit = LAPS[(LAPS.indexOf(this.rules.lapLimit) + 1) % LAPS.length];
     else this.track = (this.track + 1) % TRACKS.length;
@@ -1010,7 +1010,7 @@ export class Multiplayer {
       </div>
       <div class="line roomSetup roomRules">
         <button data-action="lobby-laps" aria-label="Сменить число кругов" ${!this.isHost || this.live ? 'disabled' : ''}>${icon('flag')}${lapName(this.rules.lapLimit)}${this.isHost && !this.live ? icon('next') : ''}</button>
-        <button data-action="lobby-day" aria-label="Сменить время суток" ${!this.isHost || this.live ? 'disabled' : ''}>${icon(['dawn', 'sun', 'dusk', 'moon'][themeFor(t, this.rules.daylight)])}${LIGHTS[themeFor(t, this.rules.daylight)]}${this.isHost && !this.live ? icon('next') : ''}</button>
+        <button data-action="lobby-day" aria-label="Сменить время суток" ${!this.isHost || this.live ? 'disabled' : ''}>${icon(LIGHT_ICONS[themeFor(t, this.rules.daylight)])}${LIGHTS[themeFor(t, this.rules.daylight)]}${this.isHost && !this.live ? icon('next') : ''}</button>
       </div>
       <div class="drivers">${rows.join('')}</div>
       ${this.voice.markup()}

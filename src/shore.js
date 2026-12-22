@@ -134,8 +134,8 @@ export function buildShore(maps, theme = 0) {
       );
   };
   root.userData.adjust = (theme) => {
-    forest.mat.color.set([0xecf6ff, 0xe7edf7, 0xffdfcb, 0x455b78][theme]);
-    facades.mat.color.set([0xf4eff0, 0xe9f4ff, 0xffe3d8, 0x657689][theme]);
+    forest.mat.color.set([0xecf6ff, 0xe7edf7, 0xffdfcb, 0x455b78, 0x6682a0][theme]);
+    facades.mat.color.set([0xf4eff0, 0xe9f4ff, 0xffe3d8, 0x657689, 0x839ab3][theme]);
   };
   const buildings = new Batch(matte()),
     lamps = new Batch(flat());

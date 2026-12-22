@@ -154,6 +154,10 @@
         background: #f3f8ffea;
         color: #0c1725;
       }
+      .scene[data-scene='pair'] .tag {
+        top: 49%;
+        transform: translateY(-50%);
+      }
       .line {
         position: absolute;
         inset: 0 auto 0 var(--split);
@@ -228,8 +232,9 @@
         }
         nav button {
           flex: 1;
-          padding: 0 4px;
-          font-size: 14px;
+          padding: 0 min(0.6vw, 4px);
+          min-width: 0;
+          font-size: clamp(11px, 3.4vw, 14px);
         }
         .scene {
           aspect-ratio: 1.05;
@@ -246,6 +251,11 @@
         }
         .scene.close #old {
           clip-path: inset(0 calc(100% - var(--split)) 0 0);
+        }
+      }
+      @media (orientation: landscape) and (max-width: 545px) {
+        .top h1 {
+          display: none;
         }
       }
       @media (orientation: landscape) and (max-height: 570px) {
@@ -277,7 +287,7 @@
         nav button {
           min-height: 42px;
           font-size: 13px;
-          padding: 0 9px;
+          padding: 0 clamp(2px, 1.11vw, 9px);
         }
         .scene {
           aspect-ratio: 2;
@@ -293,20 +303,22 @@
     <main>
       <header>
         <a class="brand" href="./"><img src="./mark.svg" alt="" />Балтым Дрифт</a>
-        <a class="play" id="launch" href="./#salon">Играть</a>
+        <a class="play" id="launch" href="./#66">Играть</a>
       </header>
       <div class="top">
         <h1>До и после</h1>
         <nav aria-label="Сцены">
-          <button data-scene="cabin" aria-pressed="true">Салон</button>
+          <button data-scene="lake" aria-pressed="true">Лёд</button>
+          <button data-scene="pair" aria-pressed="false">В паре</button>
+          <button data-scene="cabin" aria-pressed="false">Салон</button>
           <button data-scene="dawn" aria-pressed="false">Рассвет</button>
           <button data-scene="beams" aria-pressed="false">Фары</button>
         </nav>
       </div>
       <figure>
-        <div class="scene">
-          <img id="fresh" src="./compare/cabin-after.jpg" alt="Обновлённая графика" />
-          <img id="old" src="./compare/cabin-before.jpg" alt="Прежняя графика" />
+        <div class="scene" data-scene="lake">
+          <img id="fresh" src="./compare/lake-after.jpg" alt="Обновлённая графика" />
+          <img id="old" src="./compare/lake-before.jpg" alt="Прежняя графика" />
           <span class="tag">До</span><span class="tag after">После</span>
           <span class="line"></span>
           <span class="grip">
@@ -325,13 +337,15 @@
         </div>
         <div class="under">
           <figcaption aria-live="polite">
-            Под фонарями видны капли, следы щёток и иней у края стекла.
+            Один и тот же занос №66 на закате и в новых сумерках. Двигай ползунок, чтобы сравнить лёд и снег
+            за колёсами.
           </figcaption>
           <button id="zoom">Крупнее</button>
         </div>
       </figure>
       <footer>
-        <a href="./drift60.mp4">Парный заезд · 12 с</a><span>·</span><a href="./">Открыть игру</a>
+        <a href="./#ice">Заезд в сумерках</a><span>·</span><a href="./#66">За руль №66</a> <span>·</span
+        ><a href="./drift60.mp4">Видео · 12 с</a>
       </footer>
       <script>
         const scene = document.querySelector('.scene');
@@ -340,6 +354,14 @@
         const narrow = matchMedia('(max-width:680px) and (orientation:portrait)');
         const [beforeTag, afterTag] = document.querySelectorAll('.tag');
         const labels = {
+          lake: [
+            '66',
+            'Один и тот же занос №66 на закате и в новых сумерках. Двигай ползунок, чтобы сравнить лёд и снег за колёсами.',
+          ],
+          pair: [
+            'ice',
+            'Ночной парный заезд. Очки, зазор и бонус переехали в левый угол. Сравни свет фар и отражения фонарей.',
+          ],
           cabin: ['salon', 'Под фонарями видны капли, следы щёток и иней у края стекла.'],
           dawn: [
             'practice',
@@ -369,7 +391,7 @@
         };
         narrow.addEventListener('change', zoomLabel);
         zoomLabel();
-        let current = 'cabin';
+        let current = 'lake';
         for (const button of document.querySelectorAll('nav button')) {
           button.onclick = async () => {
             const key = (current = button.dataset.scene);
@@ -389,6 +411,12 @@
               document.querySelector('#old').src = pair[0].src;
               document.querySelector('#fresh').src = pair[1].src;
               document.querySelector('#launch').href = './#' + hash;
+              scene.dataset.scene = key;
+              if (key === 'pair' && narrow.matches) {
+                scene.classList.add('close');
+                zoomLabel();
+              }
+              history.replaceState(null, '', '#' + key);
               captionElement.textContent = caption;
               if (wipe.valueAsNumber < 5 || wipe.valueAsNumber > 95) {
                 wipe.value = 44;
@@ -400,6 +428,13 @@
             }
           };
         }
+        function readScene() {
+          const id = location.hash.slice(1);
+          if (!Object.hasOwn(labels, id) || current === id) return;
+          document.querySelector('nav button[data-scene="' + id + '"]').click();
+        }
+        window.addEventListener('hashchange', readScene);
+        readScene();
       </script>
     </main>
   </body>

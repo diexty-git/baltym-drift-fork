@@ -86,6 +86,6 @@ export class SunShadow {
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
     scene.overrideMaterial = material;
-    this.uniforms.penumbra.value.set((show ? 1.64 : 1.18) / size, [0.46, 0.38, 0.48, 0.19][world.theme]);
+    this.uniforms.penumbra.value.set((show ? 1.64 : 1.18) / size, [0.46, 0.38, 0.48, 0.19, 0.26][world.theme]);
   }
 }

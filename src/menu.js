@@ -5,7 +5,7 @@ import { current, stylePrice } from './profile.js';
 import { CARS, PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
 import { PLAZA_SIZE } from './plaza.js';
 import { TRACKS } from './tracks.js';
-import { LIGHTS, LAPS, themeFor } from './rules.js';
+import { LIGHTS, LIGHT_ICONS, LAPS, themeFor } from './rules.js';
 
 const action = (id, text, ic = 'go', cls = 'primary') =>
   `<button class="${cls} skew" data-action="${id}"><span>${text}</span>${ic ? icon(ic) : ''}</button>`;
@@ -82,7 +82,7 @@ export function routes(p, network = false) {
       )}</div>
       <div class="skyChoice" role="group" aria-label="Время суток">${tabs(
         'daylight',
-        LIGHTS.map((name, i) => icon(['dawn', 'sun', 'dusk', 'moon'][i]) + name),
+        LIGHTS.map((name, i) => icon(LIGHT_ICONS[i]) + name),
         themeFor(chosen, p.daylight)
       )}</div>
     </div>
@@ -252,10 +252,16 @@ export function lessonResult(run) {
     'short lessonResult'
   );
 }
-export function paused(run) {
+export function paused(run, world, fps = 0) {
+  const detail = world?.lite ? '2D' : ['Низкая', 'Средняя', 'Высокая'][world?.performance];
+  const automatic = world?.quality === 'auto' && !world.lite ? 'Авто · ' : '';
+  const pace =
+    detail && fps > 0
+      ? '<br><span class="frameRate">Графика · ' + automatic + detail + ' · <b>' + fps + ' FPS</b></span>'
+      : '';
   return panel(
     'Пауза',
-    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : (run.convoy ? 'Колонна' : run.track.name) + ' · ' + formatTime(run.track.arena ? run.drivingTime : run.time) + ' · ' + number(run.total) + ' очк.'}</p>
+    `<p class="helpText">${run.mode === 'practice' ? 'Тренировка · Помощь' : (run.convoy ? 'Колонна' : run.track.name) + ' · ' + formatTime(run.track.arena ? run.drivingTime : run.time) + ' · ' + number(run.total) + ' очк.'}${pace}</p>
     <div class="buttonStack">
     ${action('resume', 'Продолжить', 'play')}
     ${run.mode !== 'practice' && run.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}

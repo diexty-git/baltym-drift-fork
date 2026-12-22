@@ -7,7 +7,7 @@ import { flexibleCones } from './slalom.js';
 import { lakeCamps } from './ice-camp.js';
 import { receiveLamps } from './lights.js';
 import { Batch, canvasMap, matte, flat } from './geometry.js';
-import { random, TAU, clamp } from './math.js';
+import { random, TAU, clamp, smooth } from './math.js';
 import { bankMaterial, drift, SnowPack } from './snowbank.js';
 import { servicePark } from './start-area.js';
 import { logo } from './livery.js';
@@ -78,7 +78,7 @@ function setup(maps, theme, drivable = false) {
   const plain = new Batch(matte()),
     lit = new Batch(flat()),
     flags = new Batch(matte({ map: maps.flags })),
-    banner = new Batch(matte({ map: maps.gate })),
+    banner = new Batch(matte({ map: maps.gate, side: T.FrontSide, transparent: true, depthWrite: false })),
     hills = new Batch(bankMaterial(maps));
   flags.mat.onBeforeCompile = (shader) => {
     shader.uniforms.clock = maps.ice.clock;
@@ -96,7 +96,7 @@ function setup(maps, theme, drivable = false) {
   for (const batch of [plain, flags, banner]) receiveLamps(batch.mat, maps.ice);
   const shadows = new Batch(flat({ transparent: true, opacity: 0.27, depthWrite: false, map: maps.contact }));
   const wx = WEATHER[theme],
-    night = theme === 3;
+    night = theme >= 3;
   shadows.mat.forceSinglePass = true;
   function shade(x, z, w, l, y = 0.009) {
     const a = w * 0.5,
@@ -167,12 +167,13 @@ function setup(maps, theme, drivable = false) {
     shade(x, z, 1.44, 0.88);
   }
   function lamp(x, z, h = 7.8) {
-    root.userData.lamps.push({ x, z, h });
+    const cool = night && x < 0;
+    root.userData.lamps.push({ x, z, h, cool });
     plain.pipe([x, 0, z], [x, h, z], 0.088, dark, 7, 0.045);
     plain.box(x, h + 0.1, z, 1.64, 0.31, 0.34, black);
     plain.box(x, h + 0.276, z, 1.67, 0.054, 0.38, snow);
     for (const a of [-1, 1]) {
-      lit.box(x + a * 0.412, h - 0.04, z, 0.717, 0.222, 0.368, night ? 0xfff9e1 : 0xffebbf);
+      lit.box(x + a * 0.412, h - 0.04, z, 0.717, 0.222, 0.368, cool ? 0xe0eeff : night ? 0xfff9e1 : 0xffebbf);
       plain.pipe([x, h - 0.83, z], [x + a * 0.62, h, z], 0.026, dark, 5);
     }
     plain.box(x, 0.6, z, 0.47, 1.2, 0.47, red);
@@ -238,7 +239,7 @@ export function course(t, maps, theme = t.theme) {
         const p = at(s, side, 0.6);
         flag(p.x, p.z, p.yaw + (side === 1 ? 0 : Math.PI), 0.775, (i + 1) % 2);
       }
-      if (i % 2 === 0 || theme === 3) {
+      if (i % 2 === 0 || theme >= 3) {
         const a = at(s - 6, side, 3);
         lamp(a.x, a.z, 6.86 + rand() * 2.4);
       }
@@ -311,14 +312,34 @@ export function course(t, maps, theme = t.theme) {
     const q = at(-2, side, -0.14);
     tires(q.x, q.z, 1.28);
   }
-  plain.box(x, 5.915, z, 2 * r + 0.72, 1.52, 0.74, navy, [0, -gate.yaw, 0]);
+  // Keep the beam, green lamps and faces in a single draw. As a chase or
+  // overhead camera passes the gate, fade just the header above the track.
+  // Its two posts, finish line and the rear-view mirror are unaffected.
+  const fx = Math.sin(gate.yaw),
+    fz = -Math.cos(gate.yaw);
+  banner.mat.onBeforeRender = (_r, _scene, cam) => {
+    const eye = cam.position;
+    const gap = Math.abs((eye.x - x) * fx + (eye.z - z) * fz);
+    const height = smooth(1.9, 3.16, eye.y);
+    banner.mat.opacity = 1 - height * (1 - smooth(5.5, 11.8, gap));
+  };
+  const box = (...args) => {
+    const start = banner.uv.length;
+    banner.box(...args);
+    // Sample the middle of the white square in the first chequered row.
+    for (let i = start; i < banner.uv.length; i += 2) {
+      banner.uv[i] = 58 / 2048;
+      banner.uv[i + 1] = 1 - 19 / 256;
+    }
+  };
+  box(x, 5.915, z, 2 * r + 0.72, 1.52, 0.74, navy, [0, -gate.yaw, 0]);
   for (let side of [-1, 1]) {
     const p = (d, h) => v(d, h, -0.398 * side);
     banner.quad(p(-6 * side, 5.18), p(6 * side, 5.18), p(6 * side, 6.642), p(-6 * side, 6.642), 0xffffff);
     for (const d of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
         const q = p(d * (6.56 + i * 0.63), 5.946);
-        lit.box(...q, 0.31, 0.314, 0.04, 0x75e797);
+        box(...q, 0.31, 0.314, 0.04, 0x83ffaf, [0, -gate.yaw, 0]);
       }
     }
   }

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Batch, canvasMap } from './geometry.js';
 import { random, TAU } from './math.js';
 import { headlamps, lampUniforms, placeLight } from './lights.js';
+import { lakeUniforms, carGlints, glints, reflectionShift } from './ice-lights.js';
 import { sunOcclusion } from './sun-shadow.js';
 import { WEATHER } from './sky.js';
 
@@ -135,24 +136,7 @@ const frag = `
   uniform vec3 poles, rink, fixtures[2];
   uniform float clock;
 
-  // The virtual lamp is below the lake. Project its reflection onto the
-  // viewing ray, then broaden it along the ice according to surface roughness.
-  vec3 reflectedLamps(vec3 eye, vec3 N, float grit, float powder){
-    vec3 color=vec3(0.);
-    vec3 reflected=reflect(-eye,N);
-    for(int i=0;i<2;i++){
-      vec3 ray=fixtures[i]-p;
-      float d2=dot(ray,ray);
-      if(d2>1900.) continue;
-      float reach=1.-smoothstep(115.,1900.,d2);
-      float align=max(.0,dot(ray*inversesqrt(d2),reflected));
-      float tall=1./(1.+240.*(1.-align));
-      float glint=tall*(.27+1.92*tall)*(1.-powder*.88);
-      float wash=.159*(1.-smoothstep(47.,420.,d2))*(.93+.42*powder);
-      color+=vec3(1.,.621,.294)*reach*(wash+glint)*(.42+.86*grit);
-    }
-    return color*dusk;
-  }
+  ${glints}
 
   // Overlapping headlights can easily exceed the display's white point.
   // A smooth shoulder leaves the dark lake and the falloff of one beam
@@ -190,8 +174,12 @@ const frag = `
     vec3 micro=texture2D(scratches,mat2(.203,.174,-.174,.203)*q+vec2(.41,.09)).rgb;
     float edge=abs(vUv.x*2.-1.);
     float worn=texture2D(scratches,vUv*vec2(.92,1.26)).b;
-    float powder=smoothstep(.29,.77,.56*flake+.42*h+edge*.56-.21+tiny.y*.29);
-    if(surface>1.5)powder=smoothstep(.46,.76,flake*.34+.59*h+tiny.y*.32)*.72;
+    // Hoarfrost collects at the snowbank and in shallow hollows. A thin
+    // film remains translucent. Packed tyre lanes expose the darker ice.
+    float crust=.56*flake+.38*h+.045*grain.r+.03*micro.r+tiny.y*.21;
+    float bank=smoothstep(.49,.99,edge);
+    float powder=smoothstep(.458,.826,crust+.272*bank);
+    if(surface>1.5)powder=smoothstep(.405,.804,crust)*.87;
     float outside=0.;
     if(surface>2.5) {
       vec2 margin=abs(q)-rink.xy+rink.z;
@@ -199,24 +187,34 @@ const frag = `
       powder=mix(.68*powder+grain.b*.045,1.,smoothstep(-3.6,.5,outside+flake*1.2));
     }
     if(surface<1.5)powder=max(powder,smoothstep(.87,1.,edge));
-    float strata=clamp(.34+.81*(flake-.45)+.61*(h-.46)+.21*grain.b,.0,1.);
-    vec2 tilt=n*(.065+strata*.105)+tiny*(.034+.089*strata);
+    float strata=clamp(.31+.77*(flake-.50)+.47*(h-.5)+.24*grain.b,.0,1.);
+    vec2 tilt=n*(.039+strata*.073)+tiny*(.022+.058*strata);
     vec3 iceN=normalize(vec3(tilt.x,1.,tilt.y));
-    vec3 base=snowColor*mix(vec3(.271,.397,.514),vec3(.60,.705,.796),strata);
-    base*=1.+.35*(grain.r-.5)+.16*(micro.r-.5);
+    vec3 base=snowColor*mix(vec3(.075,.15,.274),vec3(.504,.65,.811),strata);
+    base*=1.+.54*(grain.r-.5)+.33*(micro.r-.5);
     float view=clamp(dot(eye,iceN),0.,1.);
     float fres=(1.-view)*(1.-view)*(1.-view);
+    vec2 broken=tilt*14.4+(vec2(grain.r,micro.r)-.5)*1.19;
+    vec4 hull=vec4(0.);
+    vec3 shift=vec3(0.);
+    if(glints>.5 && (mirrorPower<.5 || towers>0 || held>.5))
+      hull=chassisReflection(q,broken,shift);
     vec3 reflection=fogColor;
+    float polish=.428+.47*fres-.19*strata;
     if(mirrorPower>.5){
-      vec2 st=refl.xy/max(refl.w,.0001);
-      st+=(iceN.xz+vec2(micro.r-.5,grain.r-.5)*.015)*vec2(.225,.43);
-      float strength=.8+powder*1.93+strata*1.62+.31*grain.r;
-      reflection=textureLod(mirrorTex,clamp(st,.002,.998),strength).rgb;
+      vec2 st=(refl.xy+shift.xy)/max(refl.w+shift.z,.0001);
+      // Ripple-free distortion fixed to the ice. Use the mip chain for
+      // roughness instead of a separate full-screen blur on each frame.
+      st+=(iceN.xz+vec2(micro.r-.5,grain.r-.5)*.052)*vec2(.378,.615);
+      vec2 crop=min(st,1.-st);
+      polish*=smoothstep(-.005,.033,min(crop.x,crop.y));
+      float lod=1.17+powder*1.68+strata*3.36+.48*grain.r;
+      reflection=textureLod(mirrorTex,clamp(st,.003,.997),lod).rgb;
     }
     vec3 R=reflect(-eye,iceN);
     float sunD=max(dot(R,sun),0.);
     float spec=pow(sunD,102.)*.47+pow(sunD,420.)*.86+pow(sunD,14.)*.136;
-    vec3 ice=mix(base,reflection,(.307+.42*fres-.13*strata)*mirrorPower);
+    vec3 ice=mix(base,reflection,polish*mirrorPower);
     ice+=sunTint*spec*(.5+micro.r*.44)*(1.05-.53*strata);
     float highlights=(grain.g+.35*micro.g);
     ice+=vec3(.31,.41,.47)*highlights*(1.+spec*.65-.82*dusk);
@@ -246,7 +244,7 @@ const frag = `
       ice*=1.-(lane*(.09+.19*skid)+chute*.21*straight)*(.68+.55*flake);
       powder*=1.-lane*.53-.31*chute;
     }
-    vec3 finalColor=mix(ice,diffuse,powder);
+    vec3 finalColor=mix(ice,diffuse,powder*mix(.86,1.,powder));
     if(surface>2.5){
       float foot=mod(q.x+11.,22.)-11.;
       float pool=length(vec2(foot,(q.y-136.)*.68));
@@ -269,9 +267,14 @@ const frag = `
       finalColor*=1.-.29*lip;
     }
     finalColor*=shade;
-    if(dusk>.23)finalColor+=reflectedLamps(eye,iceN,grain.r,powder);
+    if(glints>.5){
+      float gloss=hull.w*(1.-.91*powder);
+      finalColor=mix(finalColor,hull.rgb,gloss*mix(.481+.24*fres,.09,mirrorPower));
+      vec3 gleam=iceGlints(q,broken,hull.w);
+      finalColor+=gleam*(.27+.89*grain.r+.53*micro.r)*(1.-.91*powder);
+    }
     vec3 litPool=lightSpill(vec3(q.x+.039*tiny.x, p.y,q.y+.039*tiny.y),iceN,1.);
-    finalColor+=litPool*(.54+.45*grain.r+.37*powder+.41*highlights+.23*flake);
+    finalColor+=litPool*(.246+.57*grain.r+.52*powder+.47*highlights+.315*flake);
     gl_FragColor=vec4(mix(exposeSnow(finalColor),fogColor,fog),1.);
     #include <colorspace_fragment>
   }`;
@@ -296,6 +299,7 @@ export function makeIce(maps, lighting, mirror, scene) {
     sunTint: { value: new T.Color() },
     haze: { value: 0.003 },
     ...lampUniforms(),
+    ...lakeUniforms(),
     ...maps.sunShadow.uniforms,
     poles: { value: new T.Vector3() },
     rink: { value: new T.Vector3() },
@@ -332,12 +336,12 @@ export function makeIce(maps, lighting, mirror, scene) {
     uniforms.fogColor.value.set(wx.fog);
     uniforms.haze.value = scene.fog.density;
     uniforms.sunTint.value.set(wx.sun).multiplyScalar(theme === 3 ? 0.34 : 1);
-    uniforms.dusk.value = [0.18, 0, 0.38, 1][theme];
-    uniforms.lightsOn.value = 0;
+    uniforms.dusk.value = [0.18, 0, 0.38, 1, 0.68][theme];
+    uniforms.lightsOn.value = uniforms.towers.value = 0;
     uniforms.poles.value.set(
-      track.spacing * (theme === 3 ? 1 : 2),
+      track.spacing * (theme >= 3 ? 1 : 2),
       track.half + 1.72,
-      theme === 3 ? 0.276 : theme === 2 ? 0.105 : 0.024
+      [0.024, 0.024, 0.105, 0.276, 0.183][theme]
     );
     road.visible = !showroom && !arena;
     if (road.visible) {
@@ -360,9 +364,18 @@ export function makeIce(maps, lighting, mirror, scene) {
       road.geometry = ribbon.make();
     }
   }
-  function light(car, vehicle, slot = 0) {
+  function light(car, vehicle, camera, slot = 0) {
     placeLight(uniforms, slot, car, vehicle.cfg, vehicle.center);
-    uniforms.mirrorPower.value = mirror.enabled ? 1 : 0;
+    carGlints(uniforms, slot, vehicle.cfg.model, camera.position, vehicle.cfg.paint);
+    if (mirror.enabled)
+      reflectionShift(
+        vehicle,
+        camera.position,
+        uniforms.carLight.value[slot],
+        mirror.matrix,
+        !uniforms.held.value,
+        uniforms.shifts.value[slot]
+      );
   }
   return { road, ground, set, light, uniforms };
 }

@@ -31,6 +31,7 @@ export class Replays {
     const touches = (this.touches = new Map());
     const interactive = () => this.active && (this.view === 4 || this.view === 6);
     canvas.addEventListener('pointerdown', (e) => {
+      if (this.active && this.isDemo && this.view === PASS_VIEW) return this.play(!this.running);
       if (!interactive()) return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
@@ -184,6 +185,7 @@ export class Replays {
       w.driver.windscreen.motor.reset();
       w.traces.clear();
       w.spray.reset();
+      this.needsWake = true;
       w.route.userData.snow.clear();
     }
   }
@@ -203,6 +205,9 @@ export class Replays {
         : this.view === PASS_VIEW
           ? 'Пролёт'
           : views[this.view];
+    this.playBtn
+      .closest('.director')
+      .classList.toggle('duringPass', this.isDemo && this.running && this.view === PASS_VIEW);
     $('replayView').title =
       this.view === 6 ? 'Проведи для поворота · два пальца или колесо для масштаба' : 'Сменить камеру';
     $('hud').classList.toggle('inCabin', this.view === 3);
@@ -214,6 +219,9 @@ export class Replays {
       this.cut(true);
     }
     this.running = on;
+    this.playBtn
+      .closest('.director')
+      .classList.toggle('duringPass', this.isDemo && on && this.view === PASS_VIEW);
     this.playBtn.innerHTML = icon(on ? 'pause' : 'play');
     this.playBtn.title = this.playBtn.ariaLabel = on ? 'Пауза' : 'Продолжить';
     if (on) {
@@ -252,6 +260,10 @@ export class Replays {
     this.dirty = false;
     const t = this.playing;
     this.time = Math.min(t.duration, this.time + step);
+    if (this.needsWake) {
+      this.needsWake = false;
+      this.world.wake?.(t, this.time);
+    }
     const { car, others } = t.sample(this.time);
     this.car = car;
     this.world.film.clock = this.time;

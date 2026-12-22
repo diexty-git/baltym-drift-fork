@@ -127,7 +127,11 @@ try {
       if (p !== host) assert.ok(await p.locator('[data-action=lobby-laps]').isDisabled());
     })
   );
-  console.log('Time of day and laps synchronized to four peers');
+  for (const light of ['Закат', 'Сумерки']) {
+    await host.locator('[data-action=lobby-day]').click();
+    await Promise.all(all.map((p) => p.locator('.roomRules').getByText(light).waitFor()));
+  }
+  console.log('Twilight and laps synchronized to four peers');
   await host.locator('[data-action=launch]').click();
   await Promise.all(all.map((p) => p.locator('#countdown').waitFor({ state: 'attached' })));
   await host.waitForTimeout(1450);
@@ -166,7 +170,7 @@ try {
   const drivers = slots.map((name) => all[Number(name.match(/\d+/)?.[0]) - 1]);
   await host.locator('[data-action=lobby-course]').click();
   for (let i = 0; i < 4; i++) await host.locator('[data-action=lobby-laps]').click();
-  for (let i = 0; i < 2; i++) await host.locator('[data-action=lobby-day]').click();
+  await host.locator('[data-action=lobby-day]').click();
   await Promise.all(all.map((p) => p.locator('.roomRules').getByText('Без лимита').waitFor()));
   await Promise.all(all.map((p) => p.locator('.roomRules').getByText('Ночь').waitFor()));
   await Promise.all(all.map((p) => p.locator('.roomSetup').getByText('Змейка').waitFor()));

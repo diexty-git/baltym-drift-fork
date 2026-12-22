@@ -43,11 +43,10 @@
   min-width: 27px;
   text-align: left;
 }
-#hud.inCabin .raceInfo,
-#hud.inCabin .points,
+#hud.inCabin .readout,
 #hud.inCabin .mapBox,
 #hud.inCabin .hudTools .iconBtn {
-  background-color: #070f1b91;
+  background: #070f1bab;
 }
 #hud.inCabin .mapBox {
   width: clamp(80px, 12vw, 131px);
@@ -69,10 +68,8 @@
 }
 @media (max-aspect-ratio: 19/20) {
   #hud.inCabin .meter {
-    left: var(--hl);
-    right: auto;
-    top: calc(var(--ht) + clamp(154px, 43vw, 192px));
-    bottom: auto;
+    position: relative;
+    inset: auto;
     padding: 5px;
   }
   #hud.inCabin .angle {
@@ -86,8 +83,9 @@
     top: calc(100% + 5px);
     right: 0;
   }
-  #hud.inCabin:has([data-action='mic']) .hudTools button[data-action='wiper'] {
-    right: 0;
+  #hud.inCabin #rank,
+  #hud.inCabin.venueLive .parkLook {
+    top: calc(var(--ht) + clamp(80px, 21vw + 10px, 104px));
   }
 }
 @media (min-aspect-ratio: 19/20) and (max-width: 835px) {
@@ -107,8 +105,11 @@
     grid-column: 1;
     grid-row: 2;
   }
-  #hud.inCabin #rank {
-    top: calc(var(--ht) + 77px);
+  #hud #rank,
+  #hud.inCabin #rank,
+  #hud.venueLive .parkLook,
+  #hud.inCabin.venueLive .parkLook {
+    top: calc(var(--ht) + 79px);
     right: var(--hr);
   }
   #hud.inCabin .meter {

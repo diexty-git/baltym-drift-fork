@@ -128,101 +128,122 @@ function powderMap() {
 
 export class Spray {
   constructor(scene, lights, capacity = 540) {
-    const geometry = new T.BufferGeometry(),
-      m = new T.ShaderMaterial({
-        ...layer,
-        uniforms: {
-          ...lights,
-          uMap: { value: powderMap() },
-          res: { value: 700 },
-          reflected: { value: 0 },
-          hue: { value: new T.Color() },
-        },
-        vertexShader: `
+    // Quads have a size in metres. Unlike GL point sprites they retain their
+    // scale under zoom and are independent of the phone's point-size limit.
+    const geometry = new T.InstancedBufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)
+    );
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const map = powderMap();
+    map.anisotropy = 1;
+    const m = new T.ShaderMaterial({
+      ...layer,
+      uniforms: {
+        ...lights,
+        uMap: { value: map },
+        reflected: { value: 0 },
+        hue: { value: new T.Color() },
+      },
+      vertexShader: `
         ${headlamps}
+        attribute vec3 dustCenter;
         attribute vec4 data;
-        uniform float res,reflected;
-        varying vec4 state;
-        varying vec3 ice,light;
-        void main(){
-          vec4 mv=modelViewMatrix*vec4(position,1.);
-          gl_Position=projectionMatrix*mv;
-          state=data;
-          light=lightSpill(position,vec3(0.,1.,0.),1.);
-          gl_PointSize=clamp(data.x*res/max(1.,-mv.z),1.,310.);
-          state.y*=smoothstep(.3,1.4,-mv.z)*mix(1.,.34*smoothstep(2.7,7.,-mv.z),reflected);
-          // World elevation across the billboard, including camera roll.
-          // Fade the plume before it intersects the flat ice.
-          float metric=gl_PointSize*2.*max(1.,-mv.z)/max(1.,res);
-          ice=vec3(position.y,metric*viewMatrix[1][0]/projectionMatrix[1][1],-metric*viewMatrix[1][1]/projectionMatrix[1][1]);
-        }`,
-        fragmentShader: `
-        varying vec4 state;
-        varying vec3 ice,light;
-        uniform sampler2D uMap;
+        uniform float reflected;
         uniform vec3 hue;
+        varying vec4 state;
+        varying vec3 tint;
+        varying vec2 tex;
         void main(){
-          vec2 v=(gl_PointCoord-.5);
-          float s=sin(state.z),c=cos(state.z);
-          vec2 t=mat2(c,-s,s,c)*v+.5;
-          float edge=length(v);
-          float alpha=texture2D(uMap,t).a*(1.-smoothstep(.32,.495,edge));
-          float elevation=ice.x+dot(v,ice.yz);
-          vec3 tint=hue;
-          if(state.w>1.5){
-            float veil=texture2D(uMap,vec2(.38,.61)+v*.78).a;
-            alpha=mix(alpha,veil*.61,.46)*(1.-smoothstep(.17,.49,edge));
-            tint=mix(hue,vec3(.64,.72,.81),.48);
-          }else if(state.w>.5) {
-            // A tumbling chip with two facets, softened over one pixel.
-            vec2 shard=t-.5;
-            float rim=max(abs(shard.x)*1.23+.48*abs(shard.y),abs(shard.y+.29*shard.x)*1.52);
-            alpha=1.-smoothstep(.28,.51,rim);
-            tint*=.61+.47*smoothstep(-.2,.12,shard.y-.7*shard.x);
+          vec4 mv=viewMatrix*vec4(dustCenter,1.);
+          float d=-mv.z;
+          float alpha=data.y*smoothstep(.66,2.8,d);
+          alpha*=mix(1.,.32*smoothstep(2.7,7.,d),reflected);
+          bool chip=data.w>.5&&data.w<1.5;
+          float s=sin(data.z),c=cos(data.z);
+          vec2 corner=position.xy;
+          tex=mat2(c,-s,s,c)*corner;
+          // Eddies spread along the ice and curl upward. Screen-space
+          // rotation is applied to the noise only, not the horizon.
+          vec2 scale=chip?vec2(1.):(data.w>1.5?vec2(1.19,.94):vec2(1.49,.84+.15*s));
+          vec2 offset=corner*scale*data.x;
+          mv.xy+=offset;
+          float h=dustCenter.y+dot(offset,viewMatrix[1].xy);
+          state=vec4(h,alpha,data.w,corner.y);
+          vec3 lamp=lightSpill(dustCenter,vec3(0.,1.,0.),1.);
+          tint=hue*(.829+.216*corner.y+.168*smoothstep(.05,.77,h))+lamp*.84;
+          if(chip)tint=hue*(1.03+.39*c)+lamp;
+          if(data.w>1.5)tint=mix(tint,vec3(.58,.66,.76),.38);
+          gl_Position=projectionMatrix*mv;
+          if(alpha<.003 || d<.55)gl_Position=vec4(-2.,0.,0.,1.);
+        }`,
+      fragmentShader: `
+        varying vec4 state;
+        varying vec3 tint;
+        varying vec2 tex;
+        uniform sampler2D uMap;
+        void main(){
+          vec3 color=tint;
+          float a;
+          if(state.z>.5 && state.z<1.5) {
+            // Opaque facets catch the floodlights independently as they tumble.
+            float rim=max(abs(tex.x)*1.22+.48*abs(tex.y),abs(tex.y+.29*tex.x)*1.41);
+            a=1.-smoothstep(.251,.492,rim);
+            color*=.69+.55*smoothstep(-.15,.12,tex.y-.7*tex.x);
           }else {
-            tint*=.65+.29*alpha+.11*smoothstep(.08,.8,elevation);
-            alpha*=smoothstep(.0,.11,elevation)*(1.-smoothstep(.73,1.96,elevation));
+            float cloud=texture2D(uMap,tex+.5).a;
+            float end=1.-smoothstep(.095,.246,dot(tex,tex));
+            a=cloud*end*smoothstep(.0,.099,state.x);
+            color*=.87+.19*cloud;
           }
-          gl_FragColor=vec4(tint+light*.71,state.y*alpha);
+          gl_FragColor=vec4(color,a*state.y);
           #include <colorspace_fragment>
         }`,
-      });
+    });
     this.material = m;
-    this.group = new T.Points(geometry, m);
+    this.group = new T.Mesh(geometry, m);
     this.group.frustumCulled = false;
     this.group.renderOrder = 8;
     scene.add(this.group);
     this.count = capacity;
     this.queue = Array.from({ length: capacity }, () => ({ alive: false }));
-    this.position = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
-    this.data = new T.BufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
-    geometry.setAttribute('position', this.position);
+    this.position = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+      T.DynamicDrawUsage
+    );
+    this.data = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+      T.DynamicDrawUsage
+    );
+    geometry.setAttribute('dustCenter', this.position);
     geometry.setAttribute('data', this.data);
-    this.index = 0;
-    this.fumes = new WeakMap();
+    this.reset();
   }
   reset() {
     for (const item of this.queue) item.alive = false;
+    this.index = 0;
+    this.rnd = random(23866);
     this.fumes = new WeakMap();
-    this.group.geometry.setDrawRange(0, 0);
+    this.emitters = new WeakMap();
+    this.group.geometry.instanceCount = 0;
   }
   particle() {
     const it = this.queue[this.index];
     this.index = (this.index + 1) % this.count;
     it.alive = true;
     it.age = 0;
-    it.rot = Math.random() * 6.28;
+    it.step = null;
+    it.rot = this.rnd() * 6.28;
     it.kind = 0;
     it.bounced = false;
     return it;
   }
   // Condensation leaves the actual pipe with some of the car's velocity.
   // Air drag and wind separate it from the car and make a rising idle plume.
-  exhaust(car, dt, weight, s, c, offset, model) {
+  exhaust(car, dt, weight, s, c, offset, model, source) {
     const rpm = clamp(((car.rpm || 900 + car.speed * 180) - 900) / 5200);
-    const amount = (this.fumes.get(car) || 0) + dt * (19 + 12 * rpm) * Math.sqrt(weight);
-    this.fumes.set(car, amount % 1);
-    const rnd = Math.random;
+    const amount = (this.fumes.get(source) || 0) + dt * (19 + 12 * rpm) * Math.sqrt(weight);
+    this.fumes.set(source, amount % 1);
+    const rnd = this.rnd;
     for (let i = 0; i < Math.floor(amount); i++) {
       const p = this.particle();
       const size = dimensions(model),
@@ -231,6 +252,7 @@ export class Spray {
         age = (dt * (i + rnd())) / Math.floor(amount);
       const flow = 1.44 + rpm * 1.4 + rnd() * 0.56;
       p.kind = 2;
+      p.step = age;
       p.x = car.x + x * c - z * s - car.vx * age;
       p.z = car.z + x * s + z * c - car.vz * age;
       p.y = 0.202 - size.tail * car.pitch + x * car.roll - 0.009 * (car.spec?.trim ?? 0);
@@ -244,7 +266,7 @@ export class Spray {
     }
   }
   scatter(hit, car, weight) {
-    const rnd = Math.random;
+    const rnd = this.rnd;
     const count = Math.min(27, Math.ceil((5 + hit.strength * 24) * weight));
     for (let i = 0; i < count; i++) {
       const p = this.particle(),
@@ -264,51 +286,65 @@ export class Spray {
       p.alpha = stone ? 0.97 : 0.47;
     }
   }
-  emit(car, dt, weight = 1, hit = null, offset = 0, model = 0) {
-    if (!dt) return;
+  emit(car, dt, weight = 1, hit = null, offset = 0, model = 0, source = car) {
+    if (dt <= 0 || weight <= 0) return;
     const sin = Math.sin(car.yaw),
       cos = Math.cos(car.yaw),
-      rnd = Math.random;
-    this.exhaust(car, dt, weight, sin, cos, offset, model);
+      rnd = this.rnd;
+    this.exhaust(car, dt, weight, sin, cos, offset, model, source);
     if (hit && car.speed > 0.92) this.scatter(hit, car, weight);
-    const drift = clamp(Math.abs(car.beta) * 1.28 + car.spin * 0.56 + car.hand * 0.8 + car.off * 0.94);
-    const speed = clamp(car.speed / 10);
-    const strength = speed * (0.052 + drift);
-    let count = 171 * strength * dt * weight;
-    count = Math.floor(count) + (rnd() < count % 1 ? 1 : 0);
+    const slide = clamp(Math.abs(car.beta) * 1.45 + car.hand * 0.65);
+    const loose = clamp(car.off);
+    const drift = clamp(slide * 0.74 + car.spin * 0.58 + loose * 0.94);
+    const strength = clamp(car.speed / 9) * (0.083 + drift);
+    if (!strength) return;
+    // Fractional emission and alternating tyres avoid clumps at 30 Hz and
+    // gaps at 120 Hz. A light plume is spread along the actual contact arc.
+    let stream = this.emitters.get(source);
+    if (!stream) {
+      stream = { tail: 0, phase: 0 };
+      this.emitters.set(source, stream);
+    }
+    const flow = 218 * strength * dt * weight;
+    const count = Math.floor(stream.tail + flow);
+    stream.tail += flow - count;
     for (let i = 0; i < count; i++) {
       const it = this.particle();
-      const side = rnd() < 0.5 ? 1 : -1,
-        rear = car.off < 0.09 || rnd() < 0.62;
-      const x = side * (TRACK[+rear] + 0.043),
-        z = AXLES[+rear] + 0.032 + offset;
-      const stone = rnd() < 0.245;
-      const kick =
-        (rear ? -car.v * 0.25 : side * car.off) * (rnd() * 0.35 + 0.79) + side * (0.6 + rnd() * 0.84);
-      const rpm = (car.spin * 4 + 1.23) * rnd();
-      // Distribute emission along the tyre's actual arc since the previous
-      // frame. This avoids clumps during a fast change of lock on a phone.
-      const k = ((i + rnd()) / count) * dt;
+      const sequence = stream.phase++;
+      const side = sequence % 2 ? 1 : -1;
+      // The driven axle throws a fan. On a bank the front tyres cut a
+      // second, shorter one. A sliding rear tyre also sheds ice sideways.
+      const rear = rnd() >= 0.063 * slide + 0.32 * loose;
+      const x = side * (TRACK[+rear] + 0.052 + 0.041 * rnd());
+      const z = AXLES[+rear] + 0.074 + offset;
+      const chip = sequence % 3 !== 0;
+      const demand = 0.41 + 0.59 * drift;
+      const kick = side * (0.58 + rnd() * 1.77) - (rear ? 0.117 : 0.036) * car.v;
+      const fling = (rear ? 2.7 + car.spin * 3.05 : 0.58) * (0.63 + 0.76 * rnd()) * demand;
+      const k = ((count - 1 - i + stream.tail) / flow) * dt;
       const yaw = car.yaw - (car.r || 0) * k;
       const c = Math.cos(yaw),
         s = Math.sin(yaw);
+      it.step = k;
       it.x = car.x + x * c - z * s - car.vx * k;
-      it.y = 0.089;
+      it.y = 0.064;
       it.z = car.z + x * s + z * c - car.vz * k;
-      it.vx = 0.19 * car.vx + kick * c - rpm * s;
-      it.vz = 0.19 * car.vz + kick * s + rpm * c;
-      it.vy = stone ? rnd() * 3.4 : 0.19 + rnd() * (0.28 + drift * 0.72);
-      it.size = stone ? 0.021 + rnd() * 0.049 : 0.31 + rnd() * 0.47;
-      it.grow = stone ? 0 : 1.24 + rnd() * 1.1;
-      it.ttl = stone ? 0.41 + rnd() * 0.44 : 0.66 + rnd() * 0.98;
-      it.alpha = stone ? 0.85 : 0.205 + rnd() * 0.34;
-      it.kind = stone ? 1 : 0;
+      it.vx = 0.5 * car.vx + kick * c - fling * s;
+      it.vz = 0.5 * car.vz + kick * s + fling * c;
+      it.vy = chip ? (1.28 + rnd() * 3.18) * demand : (0.78 + rnd() * 1.59) * demand;
+      it.size = chip ? 0.017 + 0.044 * rnd() ** 2 : 0.221 + 0.237 * rnd();
+      it.grow = chip ? 0 : (2.16 + 1.44 * rnd()) * demand;
+      it.ttl = chip ? 0.57 + rnd() * 0.45 : 0.81 + rnd() * 0.68;
+      it.alpha = chip ? 0.73 + 0.24 * rnd() : (0.196 + rnd() * 0.279) * demand;
+      it.kind = chip ? 1 : 0;
     }
   }
-  tick(dt, height, theme) {
+  tick(frameStep, theme, upload = true) {
     let count = 0;
     for (const it of this.queue) {
       if (!it.alive) continue;
+      const dt = it.step ?? frameStep;
+      it.step = null;
       it.age += dt;
       if (it.age > it.ttl || it.y < 0) {
         it.alive = false;
@@ -337,23 +373,26 @@ export class Spray {
         const drag = Math.exp(-dt * 1.51);
         it.vx = (it.vx - 0.78) * drag + 0.78;
         it.vz = (it.vz - 0.19) * drag + 0.19;
-        it.vy *= Math.exp(-dt * 0.89);
+        it.vy *= Math.exp(-dt * 2.24);
       }
+      if (!upload) continue;
       this.position.setXYZ(count, it.x, it.y, it.z);
       this.data.setXYZW(
         count,
         it.size + it.age * it.grow,
-        it.alpha * (1 - t) ** 1.55,
+        it.alpha * (1 - t) * (it.kind === 1 ? 1 : 1 - 0.43 * t),
         it.rot + (it.kind === 1 ? 8.9 : 0.56) * it.age,
         it.kind
       );
       count++;
     }
-    this.position.needsUpdate = true;
-    this.data.needsUpdate = true;
-    this.group.geometry.setDrawRange(0, count);
-    this.group.material.uniforms.res.value = height;
-    this.group.material.uniforms.hue.value.set([0xfff8ee, 0xf4fbff, 0xffe4cd, 0x94abcc][theme]);
+    if (!upload) return;
+    this.group.geometry.instanceCount = count;
+    if (count) {
+      this.position.needsUpdate = true;
+      this.data.needsUpdate = true;
+    }
+    this.group.material.uniforms.hue.value.set([0xfff8ee, 0xf4fbff, 0xffe4cd, 0x99b4dc, 0xd8ebff][theme]);
   }
 }
 

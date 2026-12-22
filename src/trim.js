@@ -125,7 +125,7 @@ export function interiorFinish(maps) {
         u.poleLight.value.set(x * cs + z * sn, pole.h, -x * sn + z * cs);
       } else u.poleLight.value.set(0, 120, 0);
       u.cold.value.copy(day).lerp(night, maps.ice.dusk.value);
-      u.glowColor.value.set(lampTint(world.opts.tint)).multiplyScalar([0.18, 0.04, 0.48, 1.18][world.theme]);
+      u.glowColor.value.set(lampTint(world.opts.tint)).multiplyScalar([0.18, 0.04, 0.48, 1.18, 0.86][world.theme]);
     },
   };
 }

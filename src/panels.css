@@ -120,6 +120,13 @@ h2 {
   font-weight: 600;
   font-size: 14px;
 }
+.frameRate {
+  font-variant-numeric: tabular-nums;
+  font-size: .94em;
+}
+.frameRate b {
+  color: #f1f7ff;
+}
 .options .helpText {
   margin-top: -8px;
 }
@@ -1031,7 +1038,12 @@ h2 {
 .skyChoice button.active .icon {
   color: var(--amber);
 }
-.skyChoice button:last-child.active .icon {
+.skyChoice button[data-value='3'],
+.chooseSun button[data-value='3'] {
+  order: 1;
+}
+.skyChoice button[data-value='3'].active .icon,
+.skyChoice button[data-value='4'].active .icon {
   color: #bad6ff;
 }
 @media (max-width: 460px) {
@@ -1052,7 +1064,7 @@ h2 {
     font-size: 13px;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 555px) {
   .skyChoice button .icon {
     display: none;
   }

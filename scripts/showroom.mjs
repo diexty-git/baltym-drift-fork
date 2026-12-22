@@ -144,7 +144,7 @@ try {
   await tap('inspect-zoom', 1);
   await check('zoom');
   await tap('inspect-reset');
-  for (let i = 1; i < 5; i++) {
+  for (let i = 1; i <= 5; i++) {
     await tap('inspect-time');
     await check('time' + i);
   }
@@ -193,7 +193,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     name,
-    '3 models, 4 light settings, orbit, zoom, 6 phone/tablet sizes, preview, reload, restore, race OK'
+    '3 models, 5 light settings, orbit, zoom, 6 phone/tablet sizes, preview, reload, restore, race OK'
   );
 } finally {
   await browser.close();
