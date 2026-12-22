@@ -20,6 +20,7 @@ import { fallingSnow, Tracks, Spray } from './effects.js';
 import { spindrift } from './spindrift.js';
 import { disposeGroup } from './geometry.js';
 import { inMirrors, OPTICS } from './visibility.js';
+import { alignedRatio } from './frame-rate.js';
 
 const v3 = new T.Vector3();
 
@@ -120,6 +121,8 @@ export class World {
     this.sampleTime = 0;
     this.lowFrames = this.fastFrames = this.upgradeDelay = 0;
     this.overruns = 0;
+    this.aligned = undefined;
+    this.trialFps = 0;
     this.sizeDirty = true;
   }
   resize(resetCamera = true) {
@@ -131,7 +134,7 @@ export class World {
     const tier = this.performance;
     const autoPhone = this.mobile && this.quality === 'auto';
     const cap = [0.84e6, 1.62e6, autoPhone ? 1.94e6 : 3.38e6][tier];
-    const dpr = Math.max(
+    let dpr = Math.max(
       0.55,
       Math.min(
         Math.max(devicePixelRatio, [1, 1.09, 1.36][tier]),
@@ -140,6 +143,15 @@ export class World {
       ) * this.resScale
     );
     const canvas = this.renderer.domElement;
+    if (resetCamera && this.trialFps) {
+      this.aligned = undefined;
+      this.trialFps = this.frames = this.sampleTime = 0;
+    }
+    const alignable = autoPhone && (tier === 1 || (tier === 0 && this.aligned));
+    this.alignment = alignable ? alignedRatio(devicePixelRatio, dpr, w * h, cap, tier === 0) : 0;
+    const snap = this.aligned && this.alignment;
+    if (snap) dpr = this.alignment;
+    canvas.classList.toggle('integerScale', !!snap && dpr < devicePixelRatio);
     if (
       canvas.width !== Math.floor(w * dpr) ||
       canvas.height !== Math.floor(h * dpr) ||
@@ -149,7 +161,7 @@ export class World {
     this.cam.aspect = w / h;
     this.cam.clearViewOffset();
     this.mirror.resize(w, h, tier === 2);
-    if (this.mirror.enabled !== tier > 0) this.mirror.dirty = true;
+    if (this.mirror.enabled !== (tier > 0)) this.mirror.dirty = true;
     this.mirror.enabled = tier > 0;
     this.px = h * dpr;
     this.mirrorSkip = 0;
@@ -519,6 +531,7 @@ export class World {
     this.overruns = dt >= 0.1 ? (this.overruns || 0) + 1 : 0;
     if (this.overruns >= 4 && (this.auto > 0 || this.resScale > 0.731)) {
       this.auto = 0;
+      this.trialFps = 0;
       this.resScale = 0.73;
       this.lowFrames = this.fastFrames = this.sampleTime = this.frames = 0;
       this.upgradeDelay = 6;
@@ -534,13 +547,28 @@ export class World {
     const fps = this.frames / this.sampleTime;
     this.sampleTime = this.frames = 0;
     this.upgradeDelay = Math.max(0, this.upgradeDelay - 1);
-    const target = this.mobile && this.auto ? 49 : this.auto ? 43 : 36;
+    // Test this path once, only after a sustained miss. Retain the
+    // sharper scaling only for a measured win on this device. A slow GPU
+    // that gains nothing goes straight back to standard filtering.
+    if (this.trialFps) {
+      this.aligned = fps >= 28 && fps > this.trialFps * 1.18;
+      this.trialFps = 0;
+      this.sizeDirty = true;
+    } else if (fps < 40 && this.alignment && this.aligned === undefined) {
+      this.trialFps = fps;
+      this.aligned = this.sizeDirty = true;
+      this.fastFrames = this.lowFrames = 0;
+      return;
+    }
+    const aligned = this.aligned && this.alignment;
+    const target = aligned ? 29 : this.mobile && this.auto ? 49 : this.auto ? 43 : 36;
     this.lowFrames = fps < target ? this.lowFrames + 1 : 0;
     this.fastFrames = fps > 56 && !this.upgradeDelay ? this.fastFrames + 1 : 0;
     if ((this.lowFrames >= 2 || fps < 24) && (this.auto > 0 || this.resScale > 0.731)) {
       // A small drop in pixel count is less intrusive than losing real
       // reflections for a long bend. Keep native-resolution touch targets.
-      if (this.mobile && this.auto > 0 && fps >= 36 && this.resScale > 0.83) {
+      if (aligned && this.auto === 0) return;
+      if (!aligned && this.mobile && this.auto > 0 && fps >= 36 && this.resScale > 0.83) {
         this.resScale = Math.max(0.82, this.resScale - 0.09);
       } else if (this.auto > 0) {
         this.auto--;

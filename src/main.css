@@ -156,8 +156,20 @@ hr {
   display: block;
   touch-action: none;
 }
+/* The adaptive renderer enables this only on a whole-pixel grid after
+   a slow sample. Text and touch controls always use the full display. */
+body[data-screen='drive'] #lake.integerScale,
+body[data-screen='replay'] #lake.integerScale {
+  image-rendering: pixelated;
+}
 #vignette {
   box-shadow: inset 0 0 12vmin #10263624;
+}
+/* Let the road fill the display. A blurred, full-screen inset shadow is
+   particularly expensive when compositing a 3× phone viewport. */
+body[data-screen='drive'] #vignette,
+body[data-screen='replay'] #vignette {
+  display: none;
 }
 body[data-screen='home'] #vignette {
   background:

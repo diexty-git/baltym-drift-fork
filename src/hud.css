@@ -4,8 +4,8 @@
   --hr: max(var(--edge), env(safe-area-inset-right));
   --ht: max(var(--edge), env(safe-area-inset-top));
   --hb: max(var(--edge), env(safe-area-inset-bottom));
-  text-shadow: 0 2px 7px #0614267d;
-  background: linear-gradient(#06162c5e, transparent 22%, transparent 70%, #0614285e);
+  /* Contrast lives behind the instruments, clear of the road. */
+  font-variant-numeric: tabular-nums;
 }
 .raceColumn {
   position: absolute;
@@ -37,7 +37,7 @@
   border-radius: 10px;
 }
 .readout {
-  background: linear-gradient(125deg, #091728d9, #0d1c30a8);
+  background: #0a1829c6;
 }
 .raceInfo {
   position: relative;
@@ -135,6 +135,7 @@
   display: inline-block;
 }
 #countdown {
+  text-shadow: 0 2px 5px #071528cb;
   font: clamp(58px, 11vh, 116px) var(--display);
   font-style: italic;
 }
@@ -144,12 +145,13 @@
   bottom: var(--hb);
   min-width: 152px;
   text-align: center;
+  text-shadow: 0 2px 1px #041328da;
 }
 .meter:before {
   content: '';
   position: absolute;
-  inset: -30% -50% -29%;
-  background: radial-gradient(ellipse at 50% 60%, #05162cba, transparent 68%);
+  inset: -12% -28% -19%;
+  background: radial-gradient(ellipse at 50% 58%, #05162cda 8%, #05162c85 39%, transparent 70%);
   z-index: -1;
 }
 .digits {
@@ -274,11 +276,9 @@
   height: var(--unit);
   color: white;
   border-radius: 22%;
-  background: linear-gradient(140deg, #1426409e, #06152aab);
+  background: #0b1a30ab;
   border: 1.7px solid #f1fbff86;
-  box-shadow:
-    0 5px 16px #06112131,
-    inset 0 0 20px #ffffff0a;
+  border-top-color: #f1fbffb8;
   touch-action: none;
 }
 #controls .pad button .icon {
@@ -321,9 +321,7 @@
 }
 #controls .gas.pressed {
   background: linear-gradient(to top, #ff7624 0 var(--pedal, 100%), #894535 var(--pedal, 100%) 100%);
-  box-shadow:
-    0 0 30px #ff410977,
-    inset 0 2px 8px #fff4;
+  border-color: #fff3def2;
 }
 #controls .gas span {
   font-size: calc(var(--unit) * 0.19);
@@ -671,9 +669,6 @@
 }
 
 /* Fixed-width telemetry keeps the road free of score banners. */
-#hud {
-  font-variant-numeric: tabular-nums;
-}
 #gate.wrong {
   color: #ffb96c;
 }

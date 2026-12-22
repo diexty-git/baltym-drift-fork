@@ -9,6 +9,8 @@ const args = process.argv.slice(2);
 const wk = args.includes('--webkit'),
   lite = args.includes('--lite');
 const url = args.find((k) => k.startsWith('https://'));
+const density = Number(args.find((k) => k.startsWith('--dpr='))?.slice(6) || 1);
+assert.ok([1, 2, 3].includes(density), '--dpr=1, --dpr=2 or --dpr=3');
 const server = url ? null : await preview({ preview: { host: '127.0.0.1', port: 4197, open: false } });
 let browser;
 try {
@@ -20,10 +22,19 @@ try {
     hasTouch: true,
     locale: 'ru-RU',
     viewport: { width: 844, height: 390 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: density,
     serviceWorkers: 'block',
   });
   p.setDefaultTimeout(36000);
+  // An ordinary paired run can upload anonymous checkpoints on the public
+  // site. Keep this disposable pilot out of the shared leaderboard.
+  await p.addInitScript(() => {
+    if (window !== top) return;
+    localStorage.setItem(
+      'baltym-results-v1',
+      JSON.stringify({ policy: 'off', key: '', tag: '', lastName: '', pending: [], local: {} })
+    );
+  });
   const issues = [];
   p.on('pageerror', (e) => issues.push(e.message));
   p.on('console', (m) => {
@@ -56,11 +67,17 @@ try {
   await shot('start');
   await p.keyboard.down('w');
   await p.locator('#raceHint').waitFor({ state: 'hidden' });
-  await p.waitForFunction(() => Number(document.getElementById('kmh')?.textContent) > 28);
-  await p.keyboard.down('d');
-  await p.waitForTimeout(940);
-  await shot('drive');
-  await p.keyboard.up('d');
+  if (args.includes('--sample')) {
+    await p.waitForFunction(() => Number(document.getElementById('kmh')?.textContent) > 14);
+    await sampleDrive(p);
+    await shot('drive');
+  } else {
+    await p.waitForFunction(() => Number(document.getElementById('kmh')?.textContent) > 28);
+    await p.keyboard.down('d');
+    await p.waitForTimeout(940);
+    await shot('drive');
+    await p.keyboard.up('d');
+  }
   await p.keyboard.up('w');
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForFunction(() => innerWidth === 390);
@@ -95,4 +112,68 @@ try {
 } finally {
   await browser?.close();
   await server?.close();
+}
+
+// Measure the app including composition and controls, without forcing a
+// synchronous framebuffer read. Keep phone emulation and real hardware apart.
+async function sampleDrive(p) {
+  const result = await p.evaluate(async () => {
+    const canvas = document.getElementById('lake');
+    const sizes = [],
+      times = [];
+    const turns = [
+      [1100, 'D', 1],
+      [1720, 'D', 0],
+      [3500, 'A', 1],
+      [4070, 'A', 0],
+      [5700, 'D', 1],
+      [6380, 'D', 0],
+      [7200, 'A', 1],
+      [7960, 'A', 0],
+      [9300, 'D', 1],
+      [9950, 'D', 0],
+      [11600, 'A', 1],
+      [12260, 'A', 0],
+      [13400, 'D', 1],
+      [14020, 'D', 0],
+    ];
+    let last, start, width;
+    await new Promise((resolve) => {
+      function tick(t) {
+        start ??= t;
+        const elapsed = t - start;
+        if (elapsed > 4500 && last !== undefined) times.push(t - last);
+        last = t;
+        if (width !== canvas.width) {
+          width = canvas.width;
+          sizes.push([Math.round(elapsed), width, canvas.height]);
+        }
+        while (turns.length && elapsed >= turns[0][0]) {
+          const [, letter, down] = turns.shift();
+          document.dispatchEvent(
+            new KeyboardEvent(down ? 'keydown' : 'keyup', {
+              code: 'Key' + letter,
+              key: letter.toLowerCase(),
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+        }
+        if (elapsed < 16500) requestAnimationFrame(tick);
+        else resolve();
+      }
+      requestAnimationFrame(tick);
+    });
+    times.sort((a, b) => a - b);
+    return {
+      dpr: devicePixelRatio,
+      sizes,
+      frames: times.length,
+      fps: Math.round((10000 * times.length) / times.reduce((s, t) => s + t, 0)) / 10,
+      p95ms: Math.round(10 * times[Math.floor(times.length * 0.95)]) / 10,
+      over50ms: times.filter((dt) => dt > 50).length,
+    };
+  });
+  console.log(wk ? 'WebKit' : 'Chromium', '844×390 emulation', JSON.stringify(result));
+  assert.ok(result.frames > 0 && result.fps > 0);
 }
