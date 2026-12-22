@@ -21,6 +21,7 @@ import {
   current,
   reward,
   upgrade,
+  swapEngine,
   buyStyle,
   stylePrice,
 } from './profile.js';
@@ -695,6 +696,15 @@ function dispatch(id, value) {
     current(p).paint = n;
     save();
     refreshGarage();
+    return;
+  }
+  if (id === 'engine-swap') {
+    if (swapEngine(p, n)) {
+      save();
+      sound.ping(510, 2);
+      toast('Двигатель установлен');
+      refreshGarage();
+    } else toast('Не хватает кредитов или двигатель уже установлен');
     return;
   }
   if (id === 'upgrade') {
