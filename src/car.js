@@ -9,6 +9,7 @@ import { winterWheel } from './tyres.js';
 import { wheels } from './wheels.js';
 import { shell } from './body.js';
 import { cabin } from './windows.js';
+import { poseRacer } from './racer.js';
 import { lamps } from './fascia.js';
 import { fitPanels } from './coachwork.js';
 import { AXLES, TRACK, dimensions, sprungPose } from './dimensions.js';
@@ -114,7 +115,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const detailed = new T.Group();
   body.add(detailed);
   const distant = outline(body, b, crowd ? maps.ice : null, true);
-  let pilot, wheelState;
+  let pilot, wheelState, poseDriver;
   const buildClose = () => {
     if (crowd) {
       const map = b.decals.mat.map;
@@ -129,7 +130,11 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     for (const batch of Object.values(b)) {
       if (!(batch instanceof Batch)) continue;
       const mesh = batch.finish(detailed);
-      if (batch === b.driver) pilot = mesh;
+      if (batch === b.driver) {
+        pilot = mesh;
+        poseDriver = poseRacer(mesh, batch.joints);
+        batch.joints = null;
+      }
       // Only the typed GPU attributes are used from here on. Keeping all
       // five JS construction arrays alive for every car wastes phone RAM.
       batch.p = batch.n = batch.col = batch.idx = batch.uv = null;
@@ -231,6 +236,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
         }
       }
       wheelState?.(s, detailed.visible && !inside);
+      if (detailed.visible && !inside) poseDriver?.(s);
       between.normalize();
       const c = Math.cos(s.yaw),
         a = Math.sin(s.yaw),

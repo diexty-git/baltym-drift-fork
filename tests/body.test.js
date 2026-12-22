@@ -8,6 +8,7 @@ import { AXLES, BASE, dimensions, sprungPose, SCREEN } from '../src/dimensions.j
 import { Batch } from '../src/geometry.js';
 import { shell } from '../src/body.js';
 import { cabin } from '../src/windows.js';
+import { poseRacer } from '../src/racer.js';
 import { lamps } from '../src/fascia.js';
 import { wheels, wheelGeo } from '../src/wheels.js';
 import { outline } from '../src/silhouette.js';
@@ -52,6 +53,34 @@ function near(a, b, tol = 1e-6) {
 const libraryFile = readFileSync(new URL('../src/coachwork.bin', import.meta.url));
 const payload = Uint8Array.from(gunzipSync(libraryFile)).buffer;
 const library = readPanels(payload);
+test('Helmet, column and gloves share one indexed batch and bounded movement', () => {
+  for (const low of [true, false]) {
+    const { driver } = build(0, low);
+    const pilot = driver.finish(new Group());
+    const drive = poseRacer(pilot, driver.joints);
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <beginnormal_vertex>\n#include <begin_vertex>',
+    };
+    pilot.material.onBeforeCompile(shader);
+    const joint = pilot.geometry.attributes.joint;
+    assert.equal(joint.count, pilot.geometry.attributes.position.count);
+    assert.equal(joint.getX(0), 0);
+    assert.ok(driver.joints.every(([i, id, w]) => joint.getX(i) === id && w >= 0 && w <= 1));
+    assert.ok(driver.joints.some(([, id, w]) => id === 3 && w > 0 && w < 1));
+    assert.ok(driver.joints.some(([, id]) => id === 1));
+    assert.equal(driver.joints.some(([, id]) => id === 2), !low);
+    drive({ steerL: -1.1, steerR: -1, beta: 1.2 });
+    const v = shader.uniforms.racerAngles.value;
+    near(v.x, 0.59);
+    near(v.y, 2.1 * 2.27);
+    near(v.z, 0.91);
+    drive({ steerL: 0.25, steerR: 0.28, beta: -0.5 });
+    assert.ok(v.x < 0 && v.y < v.z && v.z < 0);
+    drive({});
+    near(v.length(), 0);
+  }
+});
 test('Blender panel library rejects incomplete downloads, zero normals and invalid indices', () => {
   assert.ok(libraryFile.length < 230 * 1024);
   assert.throws(() => readPanels(payload.slice(0, -1)));

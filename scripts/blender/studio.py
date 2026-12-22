@@ -5,7 +5,7 @@ import math
 import bpy
 import hardware
 from mathutils import Matrix, Vector
-from press import assemble, rgb
+from press import assemble, rgb, zup
 
 
 def new_node(mat, key, x, y):
@@ -158,6 +158,21 @@ def chassis(data,scene,mats):
         obj=assemble(label+' · '+key,[p[i] for i in keep],faces,
                      [uv[i] for i in keep] if uv else None,[tint[i] for i in keep],
                      mats[key],cols[label])
+        if g.get('joints'):
+            # assemble() welds shared corners. Recover the nearest surviving
+            # index so that even seam vertices share the same hand influence.
+            from mathutils.kdtree import KDTree
+            lookup=KDTree(len(obj.data.vertices))
+            for v in obj.data.vertices:
+                lookup.insert(v.co,v.index)
+            lookup.balance()
+            names=['Helmet','Steering','Gloves']
+            groups=[obj.vertex_groups.new(name=n) for n in names]
+            for i,rig,weight in g['joints']:
+                _,index,distance=lookup.find(zup(p[i]))
+                if distance>.00005:
+                    raise ValueError('Unmapped joint in '+tag)
+                groups[rig-1].add([index],weight,'REPLACE')
         if key!='wheel':
             built.append(obj)
             continue
@@ -168,7 +183,7 @@ def chassis(data,scene,mats):
                     cols['Wheel'].objects.link(w)
                 w.name=('Front' if not i else 'Rear')+(' · L' if side<0 else ' · R')
                 w.location=(data['track'][i]*side,-axle,.299)
-                w.rotation_euler=(Matrix.Rotation((.014 if i else .066)*side,3,'Y') @
+                w.rotation_euler=(Matrix.Rotation(-(.014 if i else .066)*side,3,'Y') @
                                   Matrix.Rotation(math.pi if side<0 else 0,3,'Z')).to_euler()
                 w['axle']=i
                 w['side']=side

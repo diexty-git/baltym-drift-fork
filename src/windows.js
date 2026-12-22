@@ -2,6 +2,7 @@ import { mix, clamp } from './math.js';
 import { SCREEN, SIDE_GLASS, mirrorMount } from './dimensions.js';
 import { skin, bead, inset, frame, white, black, rubber, chrome } from './panels.js';
 import { portion } from './livery.js';
+import { racer } from './racer.js';
 
 function roofPanel({ paint, trim, metal, wagon, classic, size: d, low }) {
   const rear = d.roof;
@@ -401,15 +402,5 @@ export function cabin(b) {
   trim.box(0, 0.831, 1.259, 1.457, 0.076, 0.698, black);
   driver.box(0, 1.238, -0.192, 0.22, 0.064, 0.026, rubber);
   driver.pipe([0, 1.24, -0.192], [0, 1.343, -0.162], 0.014, black);
-  if (!low) {
-    driver.ring([-0.348, 0.93, -0.225], [0, 0.38, 1], 0.148, 0.014, black);
-    driver.pipe([-0.348, 0.93, -0.225], [-0.348, 0.782, -0.576], 0.035, black);
-    for (const dx of [-0.141, 0, 0.141]) {
-      const dy = dx ? -0.013 : -0.135;
-      driver.pipe([-0.348, 0.927, -0.233], [-0.348 + dx, 0.93 + dy, -0.225 - 0.38 * dy], 0.013, 0x3b4147, 5);
-    }
-  }
-  driver.pipe([-0.336, 1.004, -0.049], [-0.336, 1.201, -0.056], 0.115, 0xd0d6d7, 12, 0.102);
-  driver.pipe([-0.336, 1.2, -0.056], [-0.336, 1.235, -0.05], 0.102, 0xd0d6d7, 12, 0.061);
-  driver.box(-0.339, 1.131, -0.135, 0.186, 0.067, 0.088, black, null, low ? 0 : 0.027);
+  racer(driver, low);
 }

@@ -37,8 +37,8 @@ for (const [model, car] of CARS.entries()) {
     for (const key of batches) b[key] = new Batch();
     fn(b);
     for (const key of batches) {
-      const { p, n, col, uv, idx } = b[key];
-      if (idx.length) groups.push({ label, key, p, n, col, uv, idx });
+      const { p, n, col, uv, idx, joints } = b[key];
+      if (idx.length) groups.push({ label, key, p, n, col, uv, idx, joints });
     }
   }
   const wheel = wheelGeo(cfg.wheels, null, false, model);
