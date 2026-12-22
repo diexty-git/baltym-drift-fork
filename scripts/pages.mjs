@@ -59,7 +59,7 @@ try {
         p !== 'models/teaser.mp4' &&
         p !== 'models/physics.mp4' &&
         p !== 'models/assembly.mp4' &&
-        !/^models\/210[456]-(?:show|back|close|parts|engine|inside|open|game|before|face|old)\.jpg$/.test(
+        !/^models\/210[456]-(?:show|back|close|parts|engine|inside|boot|chassis|open|game|before|face|old)\.jpg$/.test(
           p
         ) &&
         !/^assets\/(?:coachwork|service-bay)-[\w-]+\.bin$/.test(p) &&

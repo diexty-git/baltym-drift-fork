@@ -287,6 +287,7 @@ export function makeWindscreen(body, maps) {
   let previousTheme;
   return {
     motor,
+    linkage: plane,
     pane,
     dispose() {
       copy?.dispose();

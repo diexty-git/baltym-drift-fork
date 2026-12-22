@@ -74,6 +74,21 @@ try {
   const screen = async (label) => {
     const width = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     assert.equal(width[0], width[1], 'overflow at ' + label);
+    if (label === 'assembly' || label === 'landscape-assembly' || label === 'build-narrow') {
+      const layout = await page.evaluate(() => {
+        const controls = Array.from(document.querySelectorAll('#tools>*'), (el) =>
+          el.getBoundingClientRect()
+        );
+        return {
+          inView: controls.every(
+            (r) => r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1
+          ),
+          singleLine: document.getElementById('count').getBoundingClientRect().height < 23,
+        };
+      });
+      assert.ok(layout.inView, 'Keep workshop controls in view at ' + label);
+      assert.ok(layout.singleLine, 'Do not wrap the angle counter at ' + label);
+    }
     if (shots)
       await page.screenshot({
         path: 'qa/catalogue-' + tag + '-' + label + '.jpg',
@@ -98,7 +113,7 @@ try {
     }
     await page.locator('[data-mode=parts]').tap();
     assert.equal(new URL(page.url()).hash, '#parts-' + id);
-    for (const [i, view] of ['parts', 'open', 'engine', 'inside'].entries()) {
+    for (const [i, view] of ['parts', 'open', 'engine', 'inside', 'boot', 'chassis'].entries()) {
       if (i) await page.locator('#next').tap();
       await page.waitForFunction(
         (suffix) => document.getElementById('photo').src.endsWith(suffix),
@@ -108,9 +123,10 @@ try {
       assert.equal(await page.locator('#photo').evaluate((p) => p.naturalWidth), 1920);
       assert.ok(
         (await page.locator('#jump').getAttribute('href')).endsWith(
-          '#' + ['assembly', 'parts', 'engine', 'doors'][i] + '-' + id
+          '#' + ['assembly', 'boot-parts', 'engine', 'doors', 'boot', 'chassis'][i] + '-' + id
         )
       );
+      assert.equal(new URL(page.url()).hash, '#' + view + '-' + id);
       if (i === 0 && id === '2105') await screen('assembly');
     }
     await page.locator('[data-mode=game]').tap();
@@ -132,6 +148,13 @@ try {
   await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-parts.jpg'));
   await waitImg();
   await screen('landscape-assembly');
+  await page.locator('#prev').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-chassis.jpg'));
+  await page.locator('[data-car="2106"]').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2106-chassis.jpg'));
+  assert.ok((await page.locator('#drive').getAttribute('href')).endsWith('#chassis-2106'));
+  await page.locator('#next').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2106-parts.jpg'));
   await page.locator('[data-car="2104"]').tap();
   await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2104-parts.jpg'));
   await page.locator('[data-mode=studio]').tap();

@@ -18,6 +18,12 @@ TARGET=ROOT/'src'/'coachwork.bin'
 SERVICE=ROOT/'src'/'service-bay.bin'
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 quick='--panels' in args
+# Assemble a self-contained candidate without overwriting the garage.
+if '--trial' in args:
+    LIB=TMP/'trial'
+    LIB.mkdir(parents=True,exist_ok=True)
+    TARGET=LIB/'coachwork.bin'
+    SERVICE=LIB/'service-bay.bin'
 
 
 def create(tag,model,panels,service,lights):
@@ -45,7 +51,7 @@ def create(tag,model,panels,service,lights):
     pack(extras,service,model,lights[0])
     objects+=extras
     if not quick:
-        studio.finish(data,scene,mats,objects,LIB,TMP,args)
+        studio.finish(data,scene,mats,objects,LIB,LIB if '--trial' in args else TMP,args)
     return objects
 
 

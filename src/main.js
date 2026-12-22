@@ -735,7 +735,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (world?.inspection) {
-    world.inspection.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    world.inspection.press(e);
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -755,7 +755,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
   canvas.addEventListener(name, (e) => {
-    world?.inspection?.pointers.delete(e.pointerId);
+    world?.inspection?.release(e);
     world?.parking.touches.delete(e.pointerId);
     drag = null;
   });
@@ -918,7 +918,8 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
-  if (menuMode && !worldDirty && !drag && raw < 0.031) {
+  const still = screen === 'inspect' && world.inspection?.still;
+  if ((menuMode || still) && !worldDirty && !drag && raw < 0.031) {
     requestAnimationFrame(frame);
     return;
   }

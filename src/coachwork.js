@@ -33,7 +33,8 @@ export function readPanels(bytes, service = false) {
       (service ? section < 40 || section > 66 : !section || section > 33) ||
       mask < 1 ||
       mask > 7 ||
-      flags >> 2 > (service ? 1 : 5) ||
+      flags >> 2 > (service ? 1 : 6) ||
+      (flags >> 2 === 6 && section !== 2 && section !== 23) ||
       (service && kind > 2)
     )
       throw new Error('Broken panel');
@@ -55,7 +56,7 @@ export function readPanels(bytes, service = false) {
     for (let i = 0; i < 3; i++) if (mask & (1 << i)) cars[i].push(part);
   }
   const required = service ? surfaces.slice(0, 3) : surfaces;
-  const joints = service ? [0, 1] : [0, 1, 2, 3, 4, 5];
+  const joints = service ? [0, 1] : [0, 1, 2, 3, 4, 5, 6];
   if (
     p !== v.byteLength ||
     cars.some(

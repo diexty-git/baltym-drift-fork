@@ -112,7 +112,7 @@ function windshields(b) {
       low,
       cfg,
       size: d,
-    } = piece(b, 0, back ? 'Rear screen' : 'Windscreen');
+    } = piece(b, back && b.wagon ? 6 : 0, back ? 'Rear screen' : 'Windscreen');
     const sign = back ? 1 : -1,
       foot = back ? d.rearFoot : SCREEN.z,
       header = back ? d.roof : SCREEN.z + SCREEN.run;
@@ -149,6 +149,8 @@ function windshields(b) {
           true
         );
     }
+    const split = back && wagon && b.workshop;
+    const pillar = split ? piece(b, 0, 'Tailgate reveal').paint : paint;
     // Steel surround behind the rubber seals, joining the pillars.
     for (const s of [-1, 1]) {
       const q = back && wagon ? 0.751 : 0.761;
@@ -156,13 +158,20 @@ function windshields(b) {
         [q * s, y0 - 0.023, foot + sign * 0.006],
         [0.669 * s, 1.305, header + sign * 0.034],
       ];
-      paint.quad(pt(s, -0.029, -0.009), pt(s, 1.031, -0.009), out[1], out[0], white);
+      const stile = split
+        ? [
+            [s * 0.708, 0.841, foot + 0.006],
+            [s * 0.613, 1.305, header + 0.034],
+          ]
+        : out;
+      paint.quad(pt(s, -0.029, -0.009), pt(s, 1.031, -0.009), stile[1], stile[0], white);
+      if (split) pillar.quad(stile[0], stile[1], out[1], out[0], white);
       const [a, c] = postEdge(d, back, wagon).map(([y, z]) => flank(s, y, z));
-      paint.quad(a, c, out[1], out[0], white);
+      pillar.quad(a, c, out[1], out[0], white);
       const heel = [s * 0.696, y0 - 0.043, foot + sign * 0.001];
-      paint.tri(a, out[0], heel, white);
-      paint.tri(out[0], heel, pt(s, 0, -0.009), white);
-      paint.tri(a, heel, flank(s, y0 - 0.041, foot - sign * 0.081), white);
+      pillar.tri(a, out[0], heel, white);
+      pillar.tri(out[0], heel, pt(s, 0, -0.009), white);
+      pillar.tri(a, heel, flank(s, y0 - 0.041, foot - sign * 0.081), white);
       if (!low)
         for (const [v, w] of [
           [0, 0.039],
@@ -188,7 +197,8 @@ function windshields(b) {
           trim.pipe(pt(0.928 * s, 0.121, 0.002), pt(0.928 * s, 0.714, 0.002), 0.0023, 0x5e4842, 4);
       }
       if (wagon) {
-        paint.face(band(-0.122, 0.012, 1.164, 1.163, -0.009), white);
+        if (split) paint.face(band(-0.122, 0.012, 1.034, 1.105, -0.009), white);
+        else paint.face(band(-0.122, 0.012, 1.164, 1.163, -0.009), white);
         trim.pipe(pt(-0.04, -0.025, 0.038), pt(0.419, 0.157, 0.043), 0.009, rubber, 7);
         trim.pipe(pt(0.071, 0.132, 0.027), pt(0.801, 0.163, 0.027), 0.0095, black, 6);
         trim.pipe(pt(-0.04, -0.025, 0.038), pt(-0.04, -0.024, 0.007), 0.019, black, 9);

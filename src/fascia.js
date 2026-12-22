@@ -279,8 +279,9 @@ function tail(b) {
       frame(metal, rear, 1.453, 0.235, 0.03, 0.011, 0.01, chrome, 4, 0.005);
       frame(metal, rear, 0.558, 0.148, 0.011, 0.005, 0.01, satin, 3, 0.018);
     } else if (!classic) {
-      frame(paint, rear, 0.654, 0.197, 0.017, 0.018, -0.019, 0xf1f2f3, 3, 0.002);
-      frame(paint, rear, 0.616, 0.169, 0.012, 0.007, -0.006, 0xd9dadc, 2, -0.013);
+      const recess = piece(b, 0, 'Rear apron').paint;
+      frame(recess, rear, 0.654, 0.197, 0.017, 0.018, -0.019, 0xf1f2f3, 3, 0.002);
+      frame(recess, rear, 0.616, 0.169, 0.012, 0.007, -0.006, 0xd9dadc, 2, -0.013);
     }
   }
   if (b.coachbuilt) return;
@@ -364,9 +365,9 @@ export function lamps(b) {
       b.metal.ring([0.442, 0.248, tip + 0.018], [0, 0, 1], 0.036, 0.008, 0xde321c, 14, 5);
     }
   } else nose(b);
-  tail(piece(b, 0, 'Rear trim'));
+  tail(piece(b, 6, 'Rear trim'));
   for (const front of [true, false]) {
     if (!b.coachbuilt) bumper(b, front);
-    plate(piece(b, 0, front ? 'Front plate' : 'Rear plate'), front);
+    plate(piece(b, !front && b.wagon ? 6 : 0, front ? 'Front plate' : 'Rear plate'), front);
   }
 }

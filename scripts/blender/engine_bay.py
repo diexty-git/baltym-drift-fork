@@ -107,14 +107,16 @@ def support(jig):
     wing.grid([[(x*u,y-h,z) for x,y,z in spans] for u,h in
                [(1.012,.076),(.992,.038),(.963,.032),(.943,.018),(.917,.017),(.89,.029),(.876,.037),(.876,.197)]],
                lambda i,j:[0x737881,0x9c9da2,0xbec5ce,WHITE,WHITE,0xa8adb5,0xb7b8c2,0x91979e][j])
-    samples=[(-1.594,.5),(-1.56,.52),(-1.442,.527),(-1.358,.608),(-1.223,.673),(-1.144,.698),
-             (-1.052,.687),(-.963,.656),(-.872,.571),(-.784,.548),(-.7,.595)]
+    # Roll the outer edge up clear of the tyre liner. The inner edge of
+    # the turret drops vertically, leaving the full wheel opening below.
+    samples=[(-1.594,.5),(-1.56,.52),(-1.442,.543),(-1.358,.617),(-1.223,.679),(-1.144,.698),
+             (-1.052,.691),(-.963,.655),(-.872,.605),(-.784,.557),(-.7,.595)]
     wing.grid([[(x,max(.282,y+h),z) for z,y in samples] for x,h in
-        [(.73,-.061),(.661,.008),(.591,.019),(.556,.012),(.521,-.018),(.483,-.099),(.451,-.167),(.448,-.326)]],
+        [(.73,-.004),(.661,.008),(.591,.019),(.556,.012),(.521,.002),(.483,-.099),(.451,-.167),(.448,-.326)]],
         lambda i,j:[0xb6b6b6,0xd0d3dc,0xe1e7e9,0xbfc5c6,0xadb2b7,0xb0b1b8,0x999da4,0x4d535d][j])
     # Strut hardware and concentric pressing on the double-wishbone mount.
-    pot=deck(.546,.62,-1.109)
-    wing.spin(pot,[(.124,-.11),(.123,.003),(.107,.061),(.093,.08),(.09,.085),(.084,.092),(.056,.092),
+    pot=deck(.511,.62,-1.109)
+    wing.spin(pot,[(.068,.053),(.112,.06),(.109,.068),(.093,.08),(.09,.085),(.084,.092),(.056,.092),
                    (.052,.087),(.023,.087)],0xd9dee5,20,True)
     rail.spin(pot,[(.031,.087),(.031,.095),(.026,.101)],RUBBER,16,True)
     bolt(clips,moved(pot,0,0,.1),.012)
@@ -156,7 +158,7 @@ def four(jig):
         curve(intake,[(.087,.624,z),(.171,.641,z),(.21,.631,blend(z,-1.074,.53)),(.203,.627,-1.071)],
               .018,STEEL,8,3)
         curve(exhaust,[(.097,.59,z),(.191,.559,z),(.261,.43,z+.022),(.223+.042*i,.357,-.874+.012*i),
-                       (.224+.04*i,.27,-.719)],.021,0x705548,8,3)
+                       (.194+.053*i,.27,-.719)],.021,0x705548,8,3)
     block(intake,deck(.19,.615,-1.068),.113,.132,.054,TIN,.014)
     block(cast,deck(.19,.666,-1.068),.091,.117,.04,BLACK,.012)
     for s in [-1,1]:
@@ -241,8 +243,9 @@ def electrical(jig):
     steel=jig.part('54  Ignition · distributor clips','metal')
     leads=jig.part('54  Ignition · HT leads','trim')
     relay=jig.part('55  Electrics · fuse and relay bank','trim')
+    fasteners=jig.part('55  Relay fasteners','metal')
     # Passenger-side battery in a diagonal clamping tray.
-    f=deck(.453,.518,-1.393,-.44)
+    f=deck(.405,.518,-1.402,-.44)
     block(clamps,f,.276,.193,.0204,STEEL,.014)
     block(battery,moved(f,0,0,.0196),.255,.173,.176,0x292f38,.012)
     block(battery,moved(f,0,0,.184),.262,.178,.021,BLACK,.012)
@@ -302,7 +305,7 @@ def electrical(jig):
         f=deck(.594,.645,-.812-i*.049)
         block(relay,f,.073,.043,.064,BLACK,.005)
         block(relay,moved(f,0,0,.0625),.067,.037,.007,IRON,.003)
-        bolt(steel,moved(f,.022,0,.068),.004)
+        bolt(fasteners,moved(f,.022,0,.068),.004)
         for q in [-1,1]:
             curve(loom,[f(-.032,q*.007,.039),f(-.059,q*.008,.026),(.521+i*.009,.704+q*.004,-.915+i*.012),(.458+i*.01,.737+q*.005,-.855+i*.006)],
                   .003,RED if q<0 else DARK,5)
@@ -347,7 +350,7 @@ def cooling(jig):
     collar(bands,(.109,.656,-1.344),(.113,.651,-1.331),.0235)
     curve(hose,[(.212,.363,-1.515),(.214,.372,-1.438),(.159,.408,-1.425),(.113,.476,-1.409),(.098,.476,-1.335)],.023,BLACK,9)
     # Coolant bottle up against the bulkhead, washer tank on the front apron.
-    for i,(x,y,z,w,l,h) in enumerate([(-.519,.585,-.984,.15,.179,.169),(-.504,.523,-1.383,.172,.142,.166)]):
+    for i,(x,y,z,w,l,h) in enumerate([(-.48,.637,-.958,.141,.15,.123),(-.469,.582,-1.411,.156,.137,.12)]):
         f=deck(x,y,z,.066 if i==0 else -.34)
         block(overflow,f,w,l,h*.67,0x80999f if not i else 0x738698,.036,3)
         block(overflow,moved(f,0,0,h*.654),w+.001,l+.001,h*.346,0xc6ccbf if not i else PLASTIC,.036,3)
@@ -359,9 +362,10 @@ def cooling(jig):
             clip.pipe([f(s*(w*.5+.003),.011,-.015),f(s*(w*.5+.005),.011,h-.033),
                        f(s*(w*.5-.009),.011,h)],.005,STEEL,6)
         block(clip,moved(f,0,0,-.01),w+.022,l*.5,.015,STEEL,.007)
-    curve(hose,[(-.487,.702,-1.049),(-.421,.695,-1.177),(-.369,.65,-1.394),
+    connections=jig.part('58  Reservoir hose and washer feed','trim')
+    curve(connections,[(-.487,.702,-1.049),(-.421,.695,-1.177),(-.369,.65,-1.394),
                 (-.287,.679,-1.461),(-.206,.711,-1.513),(-.187,.728,-1.529)],.0085,0x713734,8,4)
-    curve(hose,[(-.575,.661,-1.355),(-.617,.673,-1.322),(-.646,.731,-1.177),(-.649,.72,-.93),
+    curve(connections,[(-.575,.661,-1.355),(-.617,.673,-1.322),(-.646,.731,-1.177),(-.649,.72,-.93),
                 (-.609,.758,-.775)],.0046,BLACK,6)
 
 

@@ -251,14 +251,16 @@ export function lens(material) {
 
 // A warm parabolic reflector, fluted face and moulded corner markers. All
 // lenses stay in one draw call. Derivatives fade the flutes at race distance.
-export function headlights(material, six, ice) {
-  material.customProgramCacheKey = () => (six ? 'baltym-twins' : 'baltym-rect');
+export function headlights(material, six, ice, workshop = false) {
+  material.customProgramCacheKey = () => (six ? 'baltym-twins' : 'baltym-rect') + (workshop ? '-socket' : '');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.dusk = ice.dusk;
+    if (workshop) shader.uniforms.lightsOn = ice.lightsOn;
     shader.vertexShader =
       'varying vec2 lightUV;\n' +
       shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nlightUV=uv;');
     shader.fragmentShader =
+      (workshop ? 'uniform int lightsOn;\n' : '') +
       'varying vec2 lightUV;uniform float dusk;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -285,6 +287,14 @@ export function headlights(material, six, ice) {
      lamp+=diffuseColor.rgb*beam*(.23+.67*reflector)+vec3(.58,.67,.71)*lip*.74;
      lamp=lamp*(.29+.71*seam)+vec3(1.35,1.26,1.13)*bulb;
      vec3 blinker=diffuseColor.rgb*(.71+.27*rib.x+.12*rib.y+.43*bulb)*(.26+.74*seam);
+     ${
+       workshop
+         ? `if(lightsOn==0){
+       lamp=neutral*(.063+.46*plate)*(.3+.7*seam)+vec3(.105,.127,.14)*lip;
+       blinker*=.55;
+     }`
+         : ''
+     }
      float glint=1.-smoothstep(.01,.036+fwidth(p.y),abs(p.y-.315+.11*p.x));
      outgoingLight=mix(lamp,blinker,marker)+vec3(.145,.19,.24)*(glint+.53*smoothstep(.28,.48,p.y))*seam;
      #include <opaque_fragment>

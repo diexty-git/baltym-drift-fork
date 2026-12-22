@@ -19,6 +19,7 @@ function measure(model) {
   return {
     nose,
     tail,
+    estate,
     center: (nose + tail) / 2,
     length: tail - nose,
     // Ends of the steel skins. The bumpers and their guards project further.

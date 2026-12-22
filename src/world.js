@@ -235,7 +235,12 @@ export class World {
           if (parts) this.kitParts = parts;
           if (tools) this.kitTools = tools;
           if (!panels || !parts || !tools) return false;
-          this.workshop = { parts, furnish: tools.furnish, movingPanels: tools.movingPanels };
+          this.workshop = {
+            parts,
+            furnish: tools.furnish,
+            movingPanels: tools.movingPanels,
+            light: tools.workshopLight,
+          };
           return true;
         })
         .catch(() => false)
@@ -253,6 +258,7 @@ export class World {
     this.config = key;
     this.driver?.dispose();
     this.driver = createVehicle(this.scene, config, this.maps, false, false, kit);
+    if (this.inspection) this.mirror.dirty = true;
     this.mirrorSkip = 0;
   }
   prepareCabin(car, view) {
@@ -284,6 +290,20 @@ export class World {
   remove(id) {
     this.foes.get(id)?.dispose();
     this.foes.delete(id);
+  }
+  // On a tap only. Keep Three and all picking code out of the lite entry.
+  // Pick the visible steel/glass/wheel surface, never the contact shadow
+  // on the lake, the beam billboards, or the hidden long-distance mesh.
+  inspectAt(x, y) {
+    const { group, shadow, beams } = this.driver;
+    const meshes = [];
+    group.traverseVisible((o) => {
+      if (o.isMesh && o !== shadow && o !== beams && o.material.visible) meshes.push(o);
+    });
+    const ray = new T.Raycaster();
+    const { width, height } = this.viewport;
+    ray.setFromCamera({ x: (x * 2) / width - 1, y: 1 - (y * 2) / height }, this.cam);
+    return ray.intersectObjects(meshes, false)[0]?.point;
   }
   // Off-axis projection keeps the car clear of the garage's controls.
   showcase(dt, garage = false) {
@@ -458,7 +478,22 @@ export class World {
     // of the captured surface and correct the cars for their motion.
     const reset = this.first || this.mirror.dirty || this.opticalMode !== mode;
     this.opticalMode = mode;
-    const refreshIce = tier > 0 && (reset || tier === 2 || ++this.mirrorSkip % 2 === 0);
+    const parkedView = this.inspection?.still;
+    // In a settled inspection only flakes and vapour animate. Keep their
+    // reflection moving at low frequency, and refresh immediately on input.
+    const refreshIce =
+      tier > 0 &&
+      (reset ||
+        (parkedView
+          ? this.lastInspectionPose !== this.driver.swing?.revision ||
+            this.lastInspectionClose !== this.inspection.detailed ||
+            this.age - (this.lastInspectionIce ?? -1) >= 0.14
+          : tier === 2 || ++this.mirrorSkip % 2 === 0));
+    if (this.inspection && refreshIce) {
+      this.lastInspectionPose = this.driver.swing?.revision;
+      this.lastInspectionClose = this.inspection.detailed;
+      this.lastInspectionIce = this.age;
+    }
     this.ice.uniforms.mirrorPower.value = +this.mirror.enabled;
     this.ice.uniforms.held.value = +(this.mirror.enabled && !refreshIce);
     this.lakeLights.update((this.show ? this.pad : this.route).userData.lamps, state, cam, this.ice.uniforms);
@@ -522,7 +557,7 @@ export class World {
     this.spray.tick(dt, this.theme);
     const r = this.renderer;
     r.info.reset();
-    if (reset || tier !== 1 || !refreshIce || dt > 0.032 || this.eyes.active)
+    if (reset || tier !== 1 || !refreshIce || dt > 0.032 || this.eyes.active || this.inspection)
       this.sunShadow.draw(this, state, tier);
     if (this.eyes.active) this.cabinLight.draw(this, state, tier);
     if (refreshIce) {

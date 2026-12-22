@@ -1,7 +1,9 @@
 export { movingPanels } from './hinges.js';
+export { workshopLight } from './workshop-light.js';
 // Loaded only in the interactive garage. Door cards, returns and weather
 // seals follow the die dimensions, including the rising rear arch cutout.
 import { Color } from 'three';
+import { luggage } from './luggage.js';
 import { undercarriage } from './undercarriage.js';
 import { piece, doorId, limits, doorLevels } from './coach-doors.js';
 import { pressing } from './body.js';
@@ -122,6 +124,7 @@ export function furnish(b) {
     frontSeat(b, s, street);
   }
   undercarriage(b);
+  luggage(b, form, street);
   bench(b, street);
   dash(b, street);
   const { trim, metal } = piece(b, 0, 'Interior trim');
@@ -272,7 +275,7 @@ function frontSeat(b, s, street) {
 
 function bench(b, street) {
   const { trim, metal } = piece(b, 0, 'Rear cabin');
-  trim.box(0, 0.852, 1.284, 1.352, 0.062, 0.597, black, null, 0.019);
+  if (!b.wagon) trim.box(0, 0.852, 1.284, 1.352, 0.062, 0.597, black, null, 0.019);
   const material = b.classic ? 0x65453a : leather;
   if (street) {
     trim.box(0, 0.435, 0.717, 1.239, 0.154, 0.459, material, [-0.06, 0, 0], 0.057);
@@ -320,7 +323,6 @@ function bench(b, street) {
     }
     trim.pipe([-0.532, 1.264, 0.352], [0.532, 1.264, 0.352], 0.022, satin, 9);
   }
-  if (b.wagon) trim.box(0, 0.776, 1.704, 1.304, 0.081, 0.797, charcoal);
 }
 
 function aperture(b, s, rear, ys) {

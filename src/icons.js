@@ -1,5 +1,7 @@
 const paths = {
+  chassis: '<rect x="2" y="3" width="4" height="6" rx="1"/><rect x="18" y="3" width="4" height="6" rx="1"/><rect x="2" y="15" width="4" height="6" rx="1"/><rect x="18" y="15" width="4" height="6" rx="1"/><path d="M6 6h12M6 18h4m4 0h4M12 7v9"/><circle cx="12" cy="18" r="2"/>',
   layers: '<path d="m2.5 7 9.5-4 9.5 4-9.5 4zM2.5 12l9.5 4 9.5-4M2.5 17l9.5 4 9.5-4"/>',
+  boot: '<path d="M3 13h2l3-5h8l3 5h2v5H3zM7 13h10m-8 2h6M5 10 3 6l4-3h10l4 3-2 4M5 18v3h2v-3m10 0v3h2v-3"/>',
   bonnet:
     '<path d="m3 8 9-5m-9 9h7l4-4h4l3 5v4h-2M3 17H2v-5m6 5h6"/><circle cx="5.5" cy="17" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/>',
   doors: '<path d="M3 12 8 4h12v16H3zM5 12h15m-5 3h2"/>',

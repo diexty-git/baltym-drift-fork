@@ -18,7 +18,7 @@ def decks(jig, front=True):
         return
     six=jig.six
     tag='01  Bonnet' if front else '02  Boot'
-    joint=1 if front else 0
+    joint=1 if front else 6
     sheet=jig.part(tag+' · pressed sheet','paint', mirror=True, fine=True,joint=joint)
     lip=jig.part(tag+' · folded seam','trim',mirror=True, fine=True)
     points=jig.data['bonnet' if front else 'boot']
@@ -75,6 +75,23 @@ def decks(jig, front=True):
         lip.grid([[sample(t,u,-.003) for u in inner] for t in [.935,.941]],0x11181c)
         rows=[[sample(t,u) for u in inner] for t in ts if t<=.925]
         rows.append([sample(.934,u) for u in inner])
+    else:
+        # Fixed gutter and parcel shelf under the rear window. The centre
+        # panel, its rolled edges and rear return belong to the sixth pivot.
+        idx=cols.index(.938)
+        rail=jig.part('02  Deck · quarter return','paint',mirror=True,fine=True)
+        cols_in=cols[:idx+1]
+        rails=[r[idx+1:] for r in rows]
+        rail.grid(rails,WHITE)
+        outer=[r[-1] for r in rails]
+        rail.grid([outer,[(x+.001,y+.01,z) for x,y,z in outer]],WHITE)
+        rail.grid([[r[0] for r in rails],[(r[0][0]-.004,r[0][1]-.016,r[0][2]) for r in rails]],0x9eacbf)
+        sill=[[sample(t,u) for u in cols_in] for t in [.884,.935,.972,1.]]
+        rail.grid(sill,WHITE)
+        rail.grid([sill[0],[(x,y-.012,z) for x,y,z in sill[0]]],0x84929d)
+        lip.grid([[sample(t,u,-.003) for t in ts] for u in [.937,.941,.947]],BLACK)
+        rows=[[sample(t,u) for u in cols_in] for t in ts if t<.88]
+        rows.append([sample(.876,u) for u in cols_in])
     sheet.grid(rows,WHITE)
     sheet.grid([rows[0],[(x,y-.012,z+tip*.0018) for x,y,z in rows[0]]],0xd1d5db)
     edge=[r[-1] for r in rows]
@@ -82,11 +99,11 @@ def decks(jig, front=True):
         sheet.grid([edge,[(x-.001,y-.009,z) for x,y,z in edge]],0xacb2bd)
         sheet.grid([rows[-1],[(x,y-.012,z-.0018) for x,y,z in rows[-1]]],0xb8c2c8)
     else:
-        sheet.grid([edge,[(x+.001,y+.01,z) for x,y,z in edge]],WHITE)
-        lip.grid([[sample(t,u,.0016) for t in ts] for u in [.939,.944,.95]],0x291c21)
+        sheet.grid([edge,[(x-.001,y-.012,z) for x,y,z in edge]],0xa7b1b7)
+        sheet.grid([rows[-1],[(x,y-.014,z+.003) for x,y,z in rows[-1]]],0xa1aebb)
     if not front:
         gap=.88
-        lip.grid([[sample(t,u,.0016) for u in cols if u<=.938] for t in [gap-.003,gap+.003]],BLACK)
+        lip.grid([[sample(t,u,-.0028) for u in cols if u<=.938] for t in [gap-.005,gap+.005]],BLACK)
     if not front:
         return
     # Tapered intake slots, pressed cover and two washer jets.
@@ -345,7 +362,7 @@ def tail(jig):
         anchor.spin(shift(loc,a,v),[(.0041,.017),(.0041,.033)],SATIN,7,True)
     if wagon:
         # Tailgate weather seal below the glass and a return on the D post.
-        sill=jig.part('23  Tailgate · lower bead','trim')
+        sill=jig.part('23  Tailgate · lower bead','trim',joint=6)
         sill.grid([[rear(u,v,d) for u in [-.581,-.534,0,.534,.581]]
                    for v,d in [(.191,-.038),(.187,.002),(.181,.004),(.177,-.018)]],RUBBER)
 

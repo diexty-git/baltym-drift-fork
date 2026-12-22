@@ -89,9 +89,18 @@ function arch(b, form, sign, rear) {
   const lip = edge(1.13, 0.018);
   skin(classic ? metal : paint, [c, lip], { tint: () => (classic ? 0.64 : 0.77) });
   const inside = edge(1.16, 0.004);
-  skin(trim, [lip, inside, inside.map(([, y, z]) => [sign * 0.526, y + smooth(0.32, 0.45, y) * 0.09, z])], {
-    tint: (_p, _i, j) => [0.009, 0.004, 0.002][j],
-  });
+  // The arch liner on the service body sits directly below the stamped
+  // tub. A high, flat return here cuts through the reservoir brackets.
+  const deep = b.workshop && !rear;
+  const lining = inside.map(([, y, z]) => [
+    sign * 0.526,
+    y + smooth(0.32, 0.45, y) * (deep ? 0.005 : 0.09),
+    z,
+  ]);
+  const well = [lip, inside, lining];
+  if (deep)
+    well.push(lining.map(([x, y, z]) => [x - sign * 0.003, y - 0.013 - 0.153 * smooth(0.26, 0.58, y), z]));
+  skin(trim, well, { tint: (_p, _i, j) => [0.009, 0.004, 0.002, 0.003][j] });
   if (!low && classic) {
     if (b.coachbuilt)
       skin(metal, [edge(0.84, 0.021), edge(0.982, 0.024), edge(1.08, 0.021)], {
@@ -502,7 +511,8 @@ function valance(b, edge, front, top) {
     }
     skin(b.trim, [edge, edge.map(([x, y, z]) => [x, y + 0.006, z + 0.016])], { tint: () => 0.004 });
   }
-  skin(paint, rows, { tint: ([x, y]) => 0.69 + 0.31 * smooth(0.24, 0.53, y) });
+  if (!front && b.cutRear) b.cutRear(b, rows);
+  else skin(paint, rows, { tint: ([x, y]) => 0.69 + 0.31 * smooth(0.24, 0.53, y) });
   skin(paint, [rows[0], rows[0].map(([x, y, z]) => [x * 0.91, y + 0.003, z + (front ? 0.1 : -0.15)])], {
     tint: () => 0.34,
   });
@@ -515,7 +525,7 @@ function runningGear({ trim, metal, low, size: d, workshop }) {
     for (const side of [-1, 1]) trim.box(side * 0.367, 0.285, -1.074, 0.086, 0.094, 0.971, 0x1d232b);
   } else trim.box(0, 0.237, 0.221, 1.127, 0.121, 3.55, black);
   if (!workshop) trim.box(0, 0.46, -1.118, 1.196, 0.539, 0.965, black);
-  trim.box(0, 0.485, 1.696, 1.187, 0.48, 0.857, black);
+  if (!workshop) trim.box(0, 0.485, 1.696, 1.187, 0.48, 0.857, black);
   trim.box(
     0,
     workshop ? 0.34 : 0.408,
@@ -534,8 +544,8 @@ function runningGear({ trim, metal, low, size: d, workshop }) {
     2.028,
     black
   );
-  trim.box(0, 0.658, workshop ? 1.271 : 1.209, 1.361, 0.296, workshop ? 0.456 : 0.556, 0x14181b);
-  trim.box(0, 0.393, 1.894, 1.505, 0.297, 0.321, black);
+  if (!workshop) trim.box(0, 0.658, 1.209, 1.361, 0.296, 0.556, 0x14181b);
+  if (!workshop) trim.box(0, 0.393, 1.894, 1.505, 0.297, 0.321, black);
   if (!workshop)
     for (const z of AXLES) {
       trim.pipe([-0.694, 0.297, z], [0.694, 0.297, z], 0.038, 0x303741, 9);
@@ -546,6 +556,9 @@ function runningGear({ trim, metal, low, size: d, workshop }) {
           metal.pipe([s * 0.544, 0.226, z], [s * 0.57, 0.563, z], 0.024, satin, 7);
         }
     }
+}
+
+function silencer({ trim, metal, low, size: d }) {
   const { pipe: x, tail: z } = d;
   trim.pipe([x, 0.235, 1.681], [x, 0.231, z - 0.258], 0.081, 0x485058, 14);
   metal.pipe([x, 0.229, z - 0.319], [x, 0.211, z - 0.019], 0.034, 0x79828a, 16, 0.036, true);
@@ -601,5 +614,6 @@ export function shell(b) {
   valance(piece(b, 0, 'Front apron'), right, true, deck(b, form, true));
   valance(piece(b, 0, 'Rear apron'), right, false, b.wagon ? null : deck(b, form, false));
   runningGear(piece(b, 0, 'Running gear'));
-  spoilers(piece(b, 0, 'Rear spoiler'), form);
+  silencer(piece(b, 0, 'Silencer'));
+  spoilers(piece(b, 6, 'Rear spoiler'), form);
 }

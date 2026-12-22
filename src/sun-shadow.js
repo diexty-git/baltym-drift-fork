@@ -34,15 +34,18 @@ export class SunShadow {
     this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.25, 152);
     this.camera.layers.set(2);
     this.depthMaterial = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite: false });
+    this.light = new T.Vector3();
     this.uniforms = {
       localDepth: { value: depth },
       sunProjection: { value: new T.Matrix4() },
       penumbra: { value: new T.Vector2() },
+      panelBias: { value: 0 },
+      panelSun: { value: this.light },
     };
-    this.light = new T.Vector3();
     this.center = new T.Vector3();
   }
   disable() {
+    this.parked = null;
     this.uniforms.penumbra.value.y = 0;
   }
   draw(world, car, tier) {
@@ -51,11 +54,28 @@ export class SunShadow {
       return;
     }
     const { renderer, scene, show } = world;
+    // In the inspection scene the light and its shadow camera are fixed.
+    // Orbiting, pinching and focusing change only the viewing camera.
+    const still = show && world.inspection && world.driver?.swing;
+    if (
+      still &&
+      !world.first &&
+      this.parked === world.driver.group.id &&
+      this.version === still.revision &&
+      this.tier === tier &&
+      this.theme === world.theme
+    )
+      return;
+    this.parked = still ? world.driver.group.id : null;
+    this.version = still?.revision;
+    this.tier = tier;
+    this.theme = world.theme;
     const cam = this.camera,
       sun = world.lighting.sun;
     const size = tier === 2 ? 1280 : 768;
-    const extent = show ? 11 : tier === 2 ? 28 : 20;
+    const extent = still ? 7.25 : show ? 11 : tier === 2 ? 28 : 20;
     const px = (2 * extent) / size;
+    this.uniforms.panelBias.value = 1.78 * px;
     const m = this.uniforms.sunProjection.value;
     // Fix the light's orientation first, then snap the view centre to its texel
     // lattice. Little moving details stay steady when the follow camera turns.
@@ -86,6 +106,9 @@ export class SunShadow {
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
     scene.overrideMaterial = material;
-    this.uniforms.penumbra.value.set((show ? 1.64 : 1.18) / size, [0.46, 0.38, 0.48, 0.19, 0.26][world.theme]);
+    this.uniforms.penumbra.value.set(
+      (show ? 1.64 : 1.18) / size,
+      [0.46, 0.38, 0.48, 0.19, 0.26][world.theme]
+    );
   }
 }

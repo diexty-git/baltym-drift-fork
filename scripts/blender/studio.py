@@ -168,6 +168,8 @@ def chassis(data,scene,mats):
                      [uv[i] for i in keep] if uv else None,[tint[i] for i in keep],
                      mats[key],cols[label])
         obj['hinge']=g.get('hinge',0)
+        if g.get('running'):
+            obj['running']=True
         obj['interior']=g.get('interior',False)
         if g.get('travel'):
             obj['travel']=g['travel']
@@ -322,9 +324,13 @@ def studio_light(scene):
     scene.world=bpy.data.worlds.new('Polar studio')
     scene.world.color=(.025,.038,.061)
     floor=bpy.data.meshes.new('Continuous floor')
-    pts=[(-9,0),(4.5,0),(5.5,.057),(6.4,.36),(7.1,1.1),(7.45,2),(7.5,3),(7.5,11)]
-    floor.from_pydata([(x,y,z) for x,z in pts for y in [-36,36]],[],
-                      [(i,i+2,i+3,i+1) for i in range(0,2*len(pts)-2,2)])
+    # Sweep up continuously behind the rear view as well as along the
+    # long side. The previous set ended abruptly in the luggage camera.
+    pts=[(-14,0),(4.5,0),(5.5,.057),(6.4,.36),(7.1,1.1),(7.45,2),(7.5,3),(7.55,11)]
+    run=[(-36,0),(5.5,0),(7.3,0),(8.4,.11),(9.22,.45),(9.89,1.14),(10.27,2),(10.34,3),(10.38,11)]
+    n=len(run)
+    faces=[(k,k+n,k+n+1,k+1) for k in range(n*(len(pts)-1)) if k%n<n-1]
+    floor.from_pydata([(x,y,a+b) for x,a in pts for y,b in run],[],faces)
     bg=bpy.data.objects.new('Cyclorama',floor)
     col.objects.link(bg)
     mat,_=mat_base('Cyclorama · slate',(.047,.064,.095),.338,.24)
@@ -334,7 +340,7 @@ def studio_light(scene):
     area(col,'Key · linen',(-3,2.55,4.6),focus,5.7,2.4,745,(1,.893,.792))
     area(col,'Rim · ice',(1.65,-4.18,3.68),focus,5,.62,893,(.59,.74,1))
     area(col,'Chrome strip',(-3.7,-1.5,2.6),focus,.42,4.6,196,(.61,.8,1))
-    area(col,'Cove wash',(2.8,.2,1.39),(6.5,-2,1.48),5,3,713,(.52,.71,1))
+    area(col,'Cove wash',(2.85,.22,3.865),(6.5,-2,1.18),5,3,802,(.52,.71,1))
     area(col,'Front edge',(2.82,4.65,1.8),focus,2.8,.47,224,(1,.699,.456))
     primary=camera(col,'A  Front 3/4',(-5.79,4.99,2.24),(0,-.115,.685),53)
     camera(col,'B  Rear 3/4',(-5.66,-5.55,1.86),(0,-.348,.695),52)
@@ -343,6 +349,10 @@ def studio_light(scene):
     camera(col,'E  Bay',(-1.212,.456,2.54),(0,1.142,.764),45)
     camera(col,'F  Doors',(-3.62,-1.228,1.45),(-.58,-.14,.786),51)
     camera(col,'G  Exploded',(-7.95,5.95,5.077),(0,-.114,.805),47)
+    wagon=scene['model']=='2104'
+    rear=(-.589,-5.127,1.437) if wagon else (.726,-4.642,2.838)
+    camera(col,'H  Luggage',rear,(0,-1.913,.911 if wagon else .841),31 if wagon else 36)
+    camera(col,'I  Rolling chassis',(-4.366,2.813,2.868),(.061,-.072,.16),49)
     scene.camera=primary
     return col
 
@@ -371,6 +381,11 @@ def render(scene,path):
     assert 'FINISHED' in result
 
 
+def cutaway(scene,enabled):
+    for layer in scene.view_layers:
+        layer.use=(layer.name=='Шасси')==enabled
+
+
 def finish(data,scene,mats,objects,lib,tmp,args):
     rest=chassis(data,scene,mats)
     objects+=rest
@@ -384,6 +399,7 @@ def finish(data,scene,mats,objects,lib,tmp,args):
     assembly.rig(scene,data,objects)
     assembly.spread(scene,data)
     assembly.camera_cuts(scene)
+    assembly.chassis_layer(scene)
     bpy.context.view_layer.update()
     frame_view(scene,objects)
     lib.mkdir(exist_ok=True)
@@ -392,7 +408,7 @@ def finish(data,scene,mats,objects,lib,tmp,args):
     result=bpy.ops.wm.save_as_mainfile(filepath=str(path),compress=True,relative_remap=False)
     assert 'FINISHED' in result
     if '--render' in args:
-        # The individual stills use all seven cameras, independent of cuts.
+        # The individual stills use all nine cameras, independent of cuts.
         for marker in scene.timeline_markers:
             marker.camera=None
         use_gpu(scene)
@@ -401,8 +417,13 @@ def finish(data,scene,mats,objects,lib,tmp,args):
             angles=angles+['D','E','F'] if '--angles' in args else ['D','E','F']
         if '--parts' in args:
             angles=angles+['G'] if '--angles' in args or '--open' in args else ['G']
+        if '--boot' in args:
+            angles=angles+['H'] if any(arg in args for arg in ('--angles','--open','--parts')) else ['H']
+        if '--chassis' in args:
+            angles=angles+['I'] if any(arg in args for arg in ('--angles','--open','--parts','--boot')) else ['I']
         scene.render.use_persistent_data=True
         for index in angles:
-            scene.frame_set(194 if index=='G' else 84 if index in 'DF' else 37 if index=='E' else 1)
+            cutaway(scene,index=='I')
+            scene.frame_set(194 if index=='G' else 95 if index=='H' else 84 if index in 'DF' else 37 if index=='E' else 1)
             scene.camera=next(o for o in scene.objects if o.type=='CAMERA' and o.name[0]==index)
             render(scene,tmp/(data['id']+'-'+index+'.png'))

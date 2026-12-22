@@ -792,7 +792,7 @@
       };
       const modes = {
         studio: ['show', 'back', 'close'],
-        parts: ['parts', 'open', 'engine', 'inside'],
+        parts: ['parts', 'open', 'engine', 'inside', 'boot', 'chassis'],
         game: ['game', 'face'],
       };
       const sections = [
@@ -803,10 +803,10 @@
           'Собрать машину в 3D',
         ],
         [
-          'Двери и капот',
+          'Все панели открыты',
           'Капот откидывается вперёд. На каждой двери вместе с рамкой движутся стекло, обшивка, ручка и молдинг.',
-          'parts',
-          'Открыть машину в 3D',
+          'boot-parts',
+          'Открыть всё в 3D',
         ],
         [
           'Под капотом',
@@ -819,6 +819,18 @@
           'Поверни машину, чтобы рассмотреть обивки, приборы и руль. В осмотре можно переключаться между классическим и дрифтовым салонами.',
           'doors',
           'Заглянуть в салон в 3D',
+        ],
+        [
+          'Багажник',
+          'Под крышкой лежат запаска с ремнём, ключ и ящик с инструментами. У «четвёрки» дверь со стеклом поднимают два газовых упора.',
+          'boot',
+          'Открыть багажник в 3D',
+        ],
+        [
+          'Шасси без кузова',
+          'От мотора к заднему мосту идут коробка и двухсекционный кардан. В игре нажми «Разобрать», чтобы снять колёса и рассмотреть тормоза и подвеску.',
+          'chassis',
+          'Посмотреть шасси в 3D',
         ],
       ];
       const films = {
@@ -843,14 +855,14 @@
         rev = 0;
       const pick = () => {
         const key = location.hash.slice(1);
-        const parts = /^parts-(210[456])$/.exec(key);
-        car = parts ? parts[1] : owns(cars, key) ? key : '2105';
+        const parts = /^(parts|open|inside|engine|boot|chassis)-(210[456])$/.exec(key);
+        car = parts ? parts[2] : owns(cars, key) ? key : '2105';
         if (owns(films, key)) {
           clip = key;
           mode = 'film';
         } else if (parts) mode = 'parts';
         else if (mode !== 'game') mode = 'studio';
-        index = 0;
+        index = parts ? Math.max(0, modes.parts.indexOf(parts[1])) : 0;
         draw();
       };
       const src = (key) => car + '-' + key + '.jpg';
@@ -932,7 +944,10 @@
         if (mode === 'parts') {
           const [title, description, view, action] = sections[index];
           $('caption').textContent = 'ВАЗ-' + car + ' · ' + title;
-          $('copy').textContent = description;
+          $('copy').textContent =
+            index === 4 && car === '2104'
+              ? 'Пятая дверь поднимается вместе со стеклом, дворником и номером. По бокам проёма видны газовые упоры. За спинкой дивана лежат запаска и буксировочный ремень.'
+              : description;
           $('jump').textContent = action + ' →';
           $('drive').href = $('jump').href = '../#' + view + '-' + car;
         }
@@ -966,7 +981,7 @@
       }
       for (const btn of document.querySelectorAll('[data-car]'))
         btn.onclick = () => {
-          location.hash = (mode === 'parts' ? 'parts-' : '') + btn.dataset.car;
+          location.hash = (mode === 'parts' ? modes.parts[index] + '-' : '') + btn.dataset.car;
         };
       for (const btn of document.querySelectorAll('[data-mode]'))
         btn.onclick = () => {
@@ -988,6 +1003,7 @@
       function rotate(d) {
         const n = modes[mode].length;
         index = (index + d + n) % n;
+        if (mode === 'parts') history.replaceState(null, '', '#' + modes.parts[index] + '-' + car);
         draw();
       }
       $('prev').onclick = () => rotate(-1);

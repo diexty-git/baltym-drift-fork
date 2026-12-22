@@ -1,7 +1,8 @@
 // The detailed suspension and hub carriers are only exposed when the
 // body comes apart. These batches are part of the lazy showroom chunk.
-import { Color } from 'three';
+import { CatmullRomCurve3, Color, TubeGeometry, Vector3 } from 'three';
 import { piece } from './coach-doors.js';
+import { driveline } from './driveline.js';
 import { AXLES, TRACK } from './dimensions.js';
 import { TAU, mix } from './math.js';
 import { skin, bead, rubber, charcoal, satin, chrome } from './panels.js';
@@ -13,13 +14,15 @@ const axis = [1, 0, 0];
 function spring({ trim, metal }, x, z, start, stop, tone) {
   const path = [];
   // Closed end turns, deliberately tighter against the seats.
-  for (let i = 0; i <= 52; i++) {
-    const t = i / 52,
+  const steps = 84,
+    segments = 8;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps,
       angle = t * TAU * 5.25;
     const y = mix(start + 0.009, stop - 0.009, t - 0.078 * Math.sin(t * TAU));
     path.push(
-      Array.from({ length: 7 }, (_, j) => {
-        const a = (-TAU * j) / 6,
+      Array.from({ length: segments + 1 }, (_, j) => {
+        const a = (-TAU * j) / segments,
           r = 0.059 + 0.0082 * Math.cos(a);
         return [x + r * Math.cos(angle), y + 0.0082 * Math.sin(a), z + r * Math.sin(angle)];
       })
@@ -27,7 +30,7 @@ function spring({ trim, metal }, x, z, start, stop, tone) {
   }
   const base = trim.col.length,
     c = new Color(tone);
-  skin(trim, path, { tint: (_v, i) => 0.49 + 0.4 * Math.sin((-TAU * i) / 6) + 0.1 });
+  skin(trim, path, { tint: (_v, i) => 0.49 + 0.4 * Math.sin((-TAU * i) / segments) + 0.1 });
   for (let i = base; i < trim.col.length; i += 3) {
     trim.col[i] *= c.r;
     trim.col[i + 1] *= c.g;
@@ -37,6 +40,12 @@ function spring({ trim, metal }, x, z, start, stop, tone) {
   for (const y of [start, stop]) {
     trim.pipe(at(y - 0.008), at(y + 0.008), 0.073, iron, 16);
     metal.ring(at(y), [0, 1, 0], 0.073, 0.003, forging, 16, 4);
+  }
+  if (z === AXLES[1]) {
+    // The rear dampers sit outside the springs. A rubber bump stop
+    // projects down from each upper cup.
+    trim.pipe(at(stop - 0.075), at(stop), 0.026, rubber, 10, 0.038);
+    return;
   }
   trim.pipe(at(start), at(mix(start, stop, 0.56)), 0.022, 0x202226, 10);
   metal.pipe(at(mix(start, stop, 0.53)), at(stop), 0.011, chrome, 9);
@@ -118,21 +127,8 @@ function rear(b, s) {
 }
 
 export function undercarriage(b) {
-  const { trim, metal } = piece(b, 0, 'Transmission');
   const z = AXLES[1];
-  trim.box(0, 0.206, AXLES[0], 0.69, 0.115, 0.233, iron, null, 0.024);
-  trim.pipe([0, 0.278, -0.951], [0, 0.248, -0.446], 0.157, forging, 16, 0.087);
-  trim.pipe([0, 0.248, -0.446], [0, 0.24, -0.302], 0.084, iron, 12, 0.049);
-  trim.pipe([0, 0.24, -0.302], [0, 0.259, 0.466], 0.031, charcoal, 10);
-  trim.pipe([0, 0.259, 0.466], [0, 0.299, z - 0.11], 0.036, iron, 12);
-  for (const t of [-0.408, -0.295, 0.47, z - 0.151]) {
-    const y = t < 0 ? 0.245 : t < 1 ? 0.261 : 0.292;
-    metal.ring([0, y, t], [0, 0, 1], t < -0.4 ? 0.086 : 0.048, 0.007, 0x676f7a, 12, 5);
-  }
-  trim.pipe([0, 0.299, z - 0.19], [0, 0.299, z + 0.079], 0.054, forging, 16, 0.121);
-  trim.pipe([0, 0.299, z + 0.076], [0, 0.299, z + 0.129], 0.118, charcoal, 16, 0.073);
-  metal.ring([0, 0.299, z + 0.075], [0, 0, 1], 0.12, 0.005, 0x505964, 16, 5);
-  trim.pipe([-0.546, 0.298, z + 0.103], [0.531, 0.441, z + 0.11], 0.016, iron, 8);
+  driveline(b);
   for (const s of [-1, 1]) {
     front(b, s);
     rear(b, s);
@@ -140,21 +136,22 @@ export function undercarriage(b) {
   }
   const exhaust = piece(b, 0, 'Exhaust');
   const x = b.size.pipe;
-  bead(
-    exhaust.metal,
-    [
-      [0.195, 0.345, -1.071],
-      [0.229, 0.196, -0.697],
-      [0.208, 0.166, -0.116],
-      [0.208, 0.165, 0.558],
-      [0.231, 0.198, 0.92],
-      [x, 0.397, z - 0.01],
-      [x, 0.219, 1.749],
-    ],
-    0.027,
-    0x767d88,
-    9
-  );
+  // Continuous mandrel bends from the collector to the muffler. The
+  // centre section runs under the axle, clear of the prop and Panhard rod.
+  const route = [
+    [0.236, 0.199, -0.558],
+    [0.208, 0.166, -0.116],
+    [0.208, 0.165, 0.505],
+    [0.232, 0.17, 0.85],
+    [0.288, 0.184, 1.085],
+    [0.341, 0.18, z - 0.043],
+    [0.351, 0.186, z + 0.086],
+    [mix(x, 0.351, 0.37), 0.199, z + 0.234],
+    [x, 0.224, 1.66],
+    [x, 0.232, 1.753],
+  ].map((p) => new Vector3(...p));
+  const path = new CatmullRomCurve3(route);
+  exhaust.metal.add(new TubeGeometry(path, 42, 0.026, 10, false), 0x767d88);
   exhaust.trim.pipe([0.208, 0.166, -0.117], [0.208, 0.166, 0.505], 0.051, 0x494b52, 12);
   for (const a of [-0.108, 0.492])
     exhaust.metal.ring([0.208, 0.166, a], [0, 0, 1], 0.051, 0.003, satin, 12, 4);

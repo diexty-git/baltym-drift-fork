@@ -367,6 +367,7 @@ export function makeIce(maps, lighting, mirror, scene) {
   function light(car, vehicle, camera, slot = 0) {
     placeLight(uniforms, slot, car, vehicle.cfg, vehicle.center);
     carGlints(uniforms, slot, vehicle.cfg.model, camera.position, vehicle.cfg.paint);
+    if (vehicle.swing?.stripped || vehicle.swing?.separation) uniforms.lightsOn.value = 0;
     if (mirror.enabled)
       reflectionShift(
         vehicle,

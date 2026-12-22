@@ -240,6 +240,7 @@ export class Spray {
   // Condensation leaves the actual pipe with some of the car's velocity.
   // Air drag and wind separate it from the car and make a rising idle plume.
   exhaust(car, dt, weight, s, c, offset, model, source) {
+    if (source.swing?.separation) return;
     const rpm = clamp(((car.rpm || 900 + car.speed * 180) - 900) / 5200);
     const amount = (this.fumes.get(source) || 0) + dt * (19 + 12 * rpm) * Math.sqrt(weight);
     this.fumes.set(source, amount % 1);

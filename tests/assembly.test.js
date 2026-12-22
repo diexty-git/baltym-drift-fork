@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Group, MeshBasicMaterial, Matrix4, Vector3 } from 'three';
 import { cleanConfig, CARS } from '../src/specs.js';
-import { dimensions, TRACK, AXLES } from '../src/dimensions.js';
+import { dimensions, TRACK, AXLES, SCREEN } from '../src/dimensions.js';
 import { hinges, movingPanels, travel } from '../src/hinges.js';
+import { stays } from '../src/luggage.js';
 import { galleryHash } from '../src/showroom.js';
 import { readPanels, fitPanels } from '../src/coachwork.js';
 import { Batch } from '../src/geometry.js';
@@ -47,9 +48,33 @@ test('a workshop download cannot replace a vehicle or install on the wrong joint
 });
 test('inspection links are distinct from invites and unknown fragments', () => {
   for (const { id } of CARS)
-    for (const prefix of ['', 'assembly-', 'engine-', 'doors-', 'parts-'])
+    for (const prefix of [
+      '',
+      'assembly-',
+      'chassis-',
+      'chassis-assembly-',
+      'engine-',
+      'doors-',
+      'parts-',
+      'boot-',
+      'boot-engine-',
+      'boot-doors-',
+      'boot-parts-',
+    ])
       assert.ok(galleryHash('#' + prefix + id));
-  for (const invalid of ['#engine-', '2105', '#assembly-2107', '#room=2105', '#parts-2106-2104', '#66'])
+  for (const invalid of [
+    '#engine-',
+    '#boot-assembly-2105',
+    '#chassis-doors-2106',
+    '#boot-chassis-2104',
+    '#boot-boot-2106',
+    '#boot-',
+    '2105',
+    '#assembly-2107',
+    '#room=2105',
+    '#parts-2106-2104',
+    '#66',
+  ])
     assert.equal(galleryHash(invalid), false);
 });
 
@@ -94,42 +119,81 @@ function workshop(model, street) {
   fitPanels(b, extras[model]);
   assert.equal(b.driver.p.length, 0, 'pilot must not occupy garage seats');
   const root = new Group();
-  const pose = mount(root);
+  const linkage = new Group();
+  linkage.position.set(0, SCREEN.y, SCREEN.z);
+  linkage.rotation.x = Math.atan2(SCREEN.run, SCREEN.rise);
+  const pose = mount(root, linkage);
   root.updateMatrixWorld();
-  return { pose, root, joints: hinges(b.size) };
+  return { pose, root, linkage, joints: hinges(b.size) };
 }
 
 test('all workshop panels move rigidly and reassemble without accumulating vertex or joint errors', () => {
   for (let model = 0; model < 3; model++)
     for (const street of [true, false]) {
-      const { pose, root, joints } = workshop(model, street);
+      const { pose, root, joints, linkage } = workshop(model, street);
+      const park = linkage.position.clone();
+      const angle = linkage.rotation.x;
       const fixed = root.children.filter((o) => o.isMesh);
       assert.ok(fixed.length <= 8);
       const snapshot = fixed.map((ob) => ob.geometry.attributes.position.array.slice());
       const pivots = joints.slice(1).map((h) => root.getObjectByName(h.name));
-      assert.equal(new Set(pivots).size, 5);
+      assert.equal(new Set(pivots).size, 6);
       for (const pivot of pivots) {
         assert.ok(pivot.children[0].children.length >= 3);
         assert.ok(pivot.children[0].matrixWorld.equals(new Matrix4()));
       }
+      assert.equal(pose.revision, 0);
+      pose(0, 0);
+      assert.equal(pose.revision, 0);
       pose(1, 0);
+      assert.equal(pose.revision, 1);
+      pose(1, 0);
+      assert.equal(pose.revision, 1, 'stationary panels reuse their shadow map');
       root.updateMatrixWorld();
       close(pivots[0].rotation.x, joints[1].angle);
+      assert.deepEqual(linkage.position, park);
       for (const p of pivots.slice(1)) close(p.rotation.y, 0);
       pose(1, 1);
+      close(pivots[5].rotation.x, 0);
+      pose(1, 1, 0, 1);
+      assert.equal(pose.revision, 3);
       root.updateMatrixWorld();
       for (const [i, p] of pivots.entries()) {
         const j = joints[i + 1];
         close(p.rotation[j.axis], j.angle);
-        if (i) {
+        if (i && i < 5) {
           const end = new Vector3(...j.at);
           end.z += 0.7;
           end.applyMatrix4(p.children[0].matrixWorld);
           assert.ok(Math.abs(end.x) > 1.35);
         }
       }
+      const door = pivots[5].children[0];
+      const latch = new Vector3(0, model === 2 ? 0.455 : 0.769, model === 2 ? 2.273 : dimensions(model).rear);
+      assert.ok(latch.applyMatrix4(door.matrixWorld).y > 1.32);
+      assert.equal(
+        door.children.some((m) => m.material.name === 'glass'),
+        model === 2,
+        'only the estate lifts its rear glass'
+      );
       pose(0, 0);
-      for (const f of [0.15, 0.27, 0.78, 0.5, 1]) pose(0, 0, f);
+      const glass = fixed.find((m) => m.material.name === 'glass');
+      const windshield = glass.geometry.attributes.position;
+      const pane = Array.from({ length: windshield.count }, (_, i) => i).find(
+        (i) =>
+          Math.abs(windshield.getY(i) - SCREEN.y) < 1e-5 &&
+          Math.abs(windshield.getZ(i) - SCREEN.z) < 1e-5 &&
+          Math.abs(Math.abs(windshield.getX(i)) - SCREEN.half) < 1e-5
+      );
+      assert.ok(Number.isInteger(pane), 'locate the lower windscreen corner');
+      const anchor = new Vector3().fromBufferAttribute(windshield, pane);
+      for (const f of [0.15, 0.27, 0.78, 0.5, 1]) {
+        pose(0, 0, f);
+        const at = new Vector3().fromBufferAttribute(windshield, pane);
+        close(at.sub(anchor).distanceTo(linkage.position.clone().sub(park)), 0);
+        close(linkage.rotation.x, angle);
+      }
+      close(linkage.position.distanceTo(park.clone().add(new Vector3(...travel('Windscreen')))), 0);
       root.updateMatrixWorld();
       for (const [i, p] of pivots.entries()) {
         const j = joints[i + 1];
@@ -158,7 +222,79 @@ test('all workshop panels move rigidly and reassemble without accumulating verte
         assert.deepEqual(o.geometry.attributes.position.array, snapshot[i]);
       for (const p of pivots) assert.ok(p.children[0].matrixWorld.equals(new Matrix4()));
       for (const shift of pose.axles) close(shift, 0);
+      assert.deepEqual(linkage.position, park);
     }
+});
+
+test('chassis mode isolates running gear in the existing buffers and restores the complete shell', () => {
+  for (let model = 0; model < 3; model++)
+    for (const street of [true, false]) {
+      const { pose, root, linkage } = workshop(model, street);
+      const batches = root.children.filter((node) => node.isMesh);
+      const buffers = batches.map((node) => node.geometry);
+      const rest = buffers.map((g) => g.attributes.position.array.slice());
+      for (const f of [0, 0.26, 0.72, 1, 0]) {
+        pose(0, 0, f, 0, true);
+        assert.equal(pose.stripped, true);
+        assert.equal(linkage.visible, false);
+        assert.ok(root.children.filter((node) => node.isGroup).every((g) => !g.visible));
+        const seen = batches.filter((node) => node.visible);
+        assert.deepEqual(seen.map((m) => m.material.name).sort(), ['metal', 'trim']);
+        let tris = 0;
+        for (const { geometry: g } of seen) {
+          const { start, count } = g.drawRange;
+          tris += count / 3;
+          assert.equal(start % 3, 0);
+          assert.equal(count % 3, 0);
+          assert.ok(start > 0 && count > 0 && start + count <= g.index.count);
+          for (let j = start; j < start + count; j++) {
+            const i = g.index.array[j];
+            assert.ok(Math.abs(g.attributes.position.getX(i)) < 0.8);
+            assert.ok(Number.isFinite(g.attributes.position.getY(i)));
+          }
+        }
+        assert.ok(tris > 18000 && tris < 54000, 'running gear triangles ' + tris);
+        pose(0, 0, f);
+        assert.equal(linkage.visible, true);
+        assert.ok(root.children.every((node) => node.visible));
+        batches.forEach((mesh, i) => {
+          assert.equal(mesh.geometry, buffers[i]);
+          assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: Infinity });
+          if (f === 0) assert.deepEqual(mesh.geometry.attributes.position.array, rest[i]);
+        });
+      }
+    }
+});
+
+test('estate gas springs stay coaxial as the lid opens and unclip before disassembly', () => {
+  const { pose, root } = workshop(2, false);
+  const lower = root.getObjectByName(stays.barrels);
+  const upper = root.getObjectByName(stays.rods);
+  const hinge = root.getObjectByName('Tailgate').children[0];
+  const a = new Vector3(...stays.lower);
+  const b = new Vector3(...stays.upper);
+  const closed = b.clone().sub(a).normalize();
+  const open = (amount, spread = 0) => {
+    pose(0, 0, spread, amount);
+    root.updateMatrixWorld();
+    const line = upper.position.clone().sub(lower.position);
+    assert.ok(line.length() > 0.375 && line.length() < 0.564);
+    close(lower.position.distanceTo(a), 0);
+    for (const node of [lower, upper]) {
+      close(closed.clone().transformDirection(node.matrixWorld).distanceTo(line.clone().normalize()), 0);
+      assert.deepEqual(node.scale.toArray(), [1, 1, 1]);
+    }
+    const gap = upper.position.distanceTo(b.clone().applyMatrix4(hinge.matrixWorld));
+    if (spread === 1) assert.ok(gap > 0.7);
+    else close(gap, 0);
+    return line.length();
+  };
+  const rest = open(0);
+  for (let i = 1; i <= 24; i++) open(i / 24);
+  assert.ok(open(1) > rest + 0.17);
+  for (let i = 23; i >= 0; i--) open(i / 24);
+  close(open(0, 1), rest);
+  close(open(0), rest);
 });
 
 test('the calipers track the steering but cancel wheel spin on both axles and both sides', () => {

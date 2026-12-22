@@ -71,6 +71,7 @@ function underbody(chassis, size, workshop) {
       sunShift: { value: new T.Vector3() },
       steering: { value: new T.Vector4(1, 0, 1, 0) },
       shift: { value: new T.Vector3() },
+      stripped: { value: false },
     },
     transparent: true,
     depthWrite: false,
@@ -85,6 +86,7 @@ function underbody(chassis, size, workshop) {
       uniform vec3 sunShift;
       uniform vec4 steering;
       uniform vec3 shift;
+      ${workshop ? 'uniform bool stripped;' : ''}
       float contact(vec2 p,vec2 halfSize,float blur){
         vec2 d=max(vec2(0.),abs(p)-halfSize);
         return 1.-smoothstep(.0,blur*blur,dot(d,d));
@@ -95,6 +97,21 @@ function underbody(chassis, size, workshop) {
         float ao=contact(floorPt,vec2(.382,1.485),.782);
         float front=q.y-${'(' + AXLES[0] + ')'};
         float rear=q.y-${AXLES[1]};
+        ${
+          workshop
+            ? `
+        if(stripped){
+          // Local occlusion follows the two axles, gearbox and centre shaft.
+          // Only compile this code in the on-demand inspection shader.
+          float beam=contact(vec2(q.x,min(abs(front),abs(rear))),vec2(.56,.02),.34);
+          float motor=contact(vec2(q.x,front),vec2(.14,.29),.41);
+          float gear=contact(floorPt+vec2(0.,.26),vec2(.045,1.15),.3);
+          float diff=contact(vec2(q.x,rear),vec2(.09,.14),.28);
+          ao=max(max(beam*.58,motor*.86),max(gear*.49,diff*.77));
+          soft*=.26;
+        }`
+            : ''
+        }
         front-=shift.y;rear-=shift.z;
         bool turn=abs(front)<abs(rear);
         vec2 w=vec2(q.x-sign(q.x)*(shift.x+ (turn?${TRACK[0]}:${TRACK[1]})),turn?front:rear);
@@ -174,7 +191,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
   };
   if (panels && cfg.vinyl !== 2) b.printOnSteel = { value: b.decals.mat.map };
   const weathering = winterCoat(b, maps);
-  headlights(b.emissive.mat, b.classic, maps.ice);
+  headlights(b.emissive.mat, b.classic, maps.ice, b.workshop);
   lens(b.brakes.mat);
   lens(b.reversing.mat);
   for (const batch of [b.paint, b.trim, b.metal, b.glass, b.decals]) receiveLamps(batch.mat, maps.ice);
@@ -186,6 +203,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
   const detailed = new T.Group();
   body.add(detailed);
   const distant = outline(body, b, crowd ? maps.ice : null, true);
+  const windscreen = low ? null : makeWindscreen(body, maps);
   let pilot, wheelState, poseDriver, swing;
   const buildClose = () => {
     if (crowd) {
@@ -202,7 +220,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     if (mount) {
       workshop.furnish(b);
       fitPanels(b, workshop.parts[cfg.model]);
-      swing = mount(detailed);
+      swing = mount(detailed, windscreen.linkage);
     }
     for (const batch of Object.values(b)) {
       if (!(batch instanceof Batch)) continue;
@@ -230,7 +248,8 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     distant(true);
   } else buildClose();
   let cockpit = null;
-  const windscreen = low ? null : makeWindscreen(body, maps);
+  if (b.workshop)
+    workshop.light?.(chassis, [b.paint.mat, b.trim.mat, b.metal.mat, b.decals.mat], maps.sunShadow.uniforms);
   const shadow = underbody(chassis, size, b.workshop);
   group.name = 'ВАЗ-' + spec.id;
   const between = new T.Vector3();
@@ -284,16 +303,19 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
       const c = Math.cos(s.yaw),
         a = Math.sin(s.yaw);
       const braking = Math.max(s.brake, s.hand);
-      b.brakes.mat.color.set(braking > 0.19 ? 0xff4931 : 0xdc160d);
+      b.brakes.mat.color.set(swing?.separation ? 0x8d120e : braking > 0.19 ? 0xff4931 : 0xdc160d);
       b.reversing.mat.color.set(s.gear < 0 ? 0xfff9db : 0x8b9a9f);
       const twilight = maps.ice.dusk.value;
-      beams.visible = !inside && distance < 115 ** 2 && !swing?.separation;
+      beams.visible = !inside && distance < 115 ** 2 && !swing?.separation && !swing?.stripped;
       const haze = beams.material.uniforms;
       haze.brake.value = braking;
       haze.cones.value = +((!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2));
       shadow.visible = distance < 95 ** 2 && !inside;
       const dark = shadow.material.uniforms;
-      if (swing) dark.shift.value.fromArray(swing.axles);
+      if (swing) {
+        dark.shift.value.fromArray(swing.axles);
+        dark.stripped.value = swing.stripped;
+      }
       dark.sunShift.value.set(
         0.47 * (sun.x * c + sun.z * a),
         0.47 * (-sun.x * a + sun.z * c),

@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const dir = 'public/models';
 await mkdir(dir, { recursive: true });
-const names = ['show', 'back', 'close', 'open', 'engine', 'inside', 'parts'];
+const names = ['show', 'back', 'close', 'open', 'engine', 'inside', 'parts', 'boot', 'chassis'];
 for (const [i, id] of ['2105', '2106', '2104'].entries()) {
   for (const [index, out] of names.entries()) {
     const view = String.fromCharCode(65 + index);

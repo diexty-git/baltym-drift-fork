@@ -1,8 +1,38 @@
-"""Editable subassemblies with five pivots, no destructive join or rig bake."""
+"""Editable subassemblies with six pivots, no destructive join or rig bake."""
 from mathutils import Matrix, Vector
 import bpy
 from press import zup
 
+
+def lift_supports(pivot, data, objects, col):
+    """Track the two ball ends without stretching or baking any meshes.
+    A rotation-only follower leaves the stays closed when the lid lifts
+    out of its mounts on the exploded view.
+    """
+    def empty(name,at=(0,0,0)):
+        node=bpy.data.objects.new(name,None)
+        node.location=at
+        node.empty_display_size=.035
+        node.empty_display_type='PLAIN_AXES'
+        col.objects.link(node)
+        return node
+
+    swing=empty('Lift support · hinge',pivot.location)
+    swing.constraints.new('COPY_ROTATION').target=pivot
+    foot=empty('Lift support · lower',zup(data['lower']))
+    head=empty('Lift support · upper',Vector(zup(data['upper']))-swing.location)
+    head.parent=swing
+    for line,base,tip,axis in [('barrels',foot,head,'TRACK_Z'),('rods',head,foot,'TRACK_NEGATIVE_Z')]:
+        follow=empty('Lift support · '+line)
+        follow.constraints.new('COPY_LOCATION').target=base
+        aim=follow.constraints.new('DAMPED_TRACK')
+        aim.target=tip
+        aim.track_axis=axis
+        bpy.context.view_layer.update()
+        ob=next(ob for ob in objects if ob.name.startswith(data[line]))
+        ob.parent=follow
+        ob.matrix_parent_inverse=follow.matrix_world.inverted()
+        ob['stay']=line
 
 def rig(scene, data, objects):
     def group(name, parent=None):
@@ -25,6 +55,7 @@ def rig(scene, data, objects):
     doors=group('08  Openings · frame 1 closed  /  84 open')
     cabin=group('09  Cabin furnishing')
     running=group('10  Suspension and transmission')
+    cargo=group('11  Luggage compartment')
     pivots={}
     for i,hinge in enumerate(data['hinges']):
         if not hinge:
@@ -56,21 +87,39 @@ def rig(scene, data, objects):
             ob.matrix_parent_inverse=Matrix.Translation(-pivot.location)
         elif ob.get('service'):
             index=int(ob.name[:2])
-            key='body' if index<44 else 'engine' if index<52 else 'electric' if index<56 else 'cooling'
+            key='engine' if index in data['engineParts'] else 'body' if index<44 or index>=62 else 'electric' if index<56 else 'cooling'
             move(ob,service[key])
-        elif ob.name.startswith(('Front suspension','Rear suspension','Transmission','Running gear','Exhaust','Front disc','Rear drum')):
+        elif ob.get('running'):
             move(ob,running)
+        elif ob.name.startswith(('Boot floor','Boot gutters','Spare wheel','Tool case','Wheel brace','Recovery strap','Tailgate reveal','Tailgate strut','Rear seat catches')):
+            move(ob,cargo)
         elif ob.get('interior'):
             move(ob,cabin)
     scene.frame_start=1
     scene.frame_end=142
     scene.render.fps=30
-    for name,t in [('Closed',1),('Engine',37),('Doors',47),('Open',84),('Return',106),('Closed',142)]:
+    for name,t in [('Closed',1),('Engine',37),('Doors',47),('Open',84),('Boot',95),('Return',106),('Closed',142)]:
         scene.timeline_markers.new(name,frame=t)
     scene.frame_set(1)
     bpy.context.view_layer.update()
+    if data.get('stays'):
+        lift_supports(pivots[6][0],data['stays'],objects,group('11.1  Gas springs',cargo))
     scene['hinges']=len(pivots)
-    scene['inspection']='01 closed  /  37 bonnet  /  84 all doors  /  142 closed'
+    scene['inspection']='01 closed  /  37 bonnet  /  84 all doors  /  95 boot  /  142 closed'
+
+def chassis_layer(scene):
+    """A second view of the same joints and wheel instances. Keep it out
+    of the full-car render and normal animation until explicitly selected."""
+    layer=scene.view_layers.new('Шасси')
+    layer.use=False
+    for item in layer.layer_collection.children:
+        if item.name.startswith('07 '):
+            for child in item.children:
+                child.exclude=not child.name.startswith('7.2 ')
+        elif not item.name.startswith(('05 ','06 ','10 ')):
+            item.exclude=True
+    return layer
+
 
 def spread(scene,data):
     """Share every translation and its release phase with the game.
@@ -119,7 +168,7 @@ def spread(scene,data):
 def camera_cuts(scene):
     """Use the wider camera for the exploded view when playing the file."""
     cameras={ob.name[0]:ob for ob in scene.objects if ob.type=='CAMERA'}
-    sequence={1:'A',37:'E',47:'D',84:'F',106:'D',145:'G',262:'A'}
+    sequence={1:'A',37:'E',47:'D',84:'F',95:'H',106:'D',145:'G',262:'A'}
     for marker in scene.timeline_markers:
         if marker.frame in sequence:
             marker.camera=cameras[sequence[marker.frame]]

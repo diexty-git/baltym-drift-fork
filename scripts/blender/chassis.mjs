@@ -11,8 +11,9 @@ import { AXLES, TRACK, dimensions, mirrorMount, SCREEN } from '../../src/dimensi
 import { shell, pressing } from '../../src/body.js';
 import { cabin } from '../../src/windows.js';
 import { lamps } from '../../src/fascia.js';
+import { cutRear, stays } from '../../src/luggage.js';
 import { furnish } from '../../src/service.js';
-import { axleTravel, hinges, travel } from '../../src/hinges.js';
+import { axleTravel, hinges, powertrain, travel } from '../../src/hinges.js';
 import { wheelGeo } from '../../src/wheels.js';
 
 const dir = resolve('qa/coachwork');
@@ -36,6 +37,7 @@ for (const [model, car] of CARS.entries()) {
     wagon: model === 2,
     coachbuilt: true,
     workshop: true,
+    cutRear,
     printOnSteel: true,
   };
   const { height, sideAt } = pressing(b);
@@ -71,6 +73,7 @@ for (const [model, car] of CARS.entries()) {
             name,
             hinge,
             travel: travel(name),
+            running: powertrain(name),
             p,
             n,
             col,
@@ -141,8 +144,10 @@ for (const [model, car] of CARS.entries()) {
     axles: AXLES,
     track: TRACK,
     hinges: hinges(size),
+    stays: b.wagon ? stays : null,
     layout: Array.from({ length: 67 }, (_, i) => travel(i)),
     axleTravel,
+    engineParts: Array.from({ length: 67 }, (_, i) => i).filter(powertrain),
     groups,
     bonnet: stations(size.front, SCREEN.z + 0.025),
     boot: stations(size.rear, size.rearFoot - 0.043),
