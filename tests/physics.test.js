@@ -64,9 +64,59 @@ test('Four independent upgrades change the model', () => {
   assert.ok(engine.speed > drive(new Car(), 12, { gas: 1 }).speed);
 });
 
+
+test('VAZ-21004 has independent stage-based engine and gearbox physics', () => {
+  const stock = new Car({ model: 3, engine: 0 });
+  const stage1 = new Car({ model: 3, engine: 1 });
+  const stage2 = new Car({ model: 3, engine: 2 });
+  const stage3 = new Car({ model: 3, engine: 3 });
+  assert.equal(stock.spec.engine.label, 'Сток');
+  assert.equal(stage1.spec.engine.label, 'Stage 1');
+  assert.equal(stage2.spec.engine.label, 'Stage 2');
+  assert.equal(stage3.spec.engine.label, 'Stage 3');
+  assert.equal(stock.spec.gearbox, null); // Keep the original 2104 five-speed gearing.
+  assert.equal(stock.spec.hp, 135);
+  assert.equal(stage3.spec.hp, 209);
+  assert.equal(stage3.spec.engine.peakTorqueNm, 263);
+  for (const c of [stock, stage1, stage2, stage3]) {
+    drive(c, 7, { gas: 1 });
+    assert.ok(c.speed > 0);
+    assert.ok(c.rpm <= c.spec.engine.revLimit);
+    assert.ok(Number.isFinite(c.speed));
+  }
+  assert.ok(stage3.speed > stock.speed);
+});
+
+test('VAZ-21004 engine swaps use factory stock ratings and their own gearboxes', () => {
+  const stock = new Car({ model: 3, engineSwap: 0 });
+  const m57 = new Car({ model: 3, engineSwap: 1 });
+  const jz = new Car({ model: 3, engineSwap: 2 });
+  assert.equal(stock.spec.engine.name, 'Штатный 1.8');
+  assert.equal(stock.spec.hp, 135);
+  assert.equal(stock.spec.gearbox, null);
+  assert.equal(m57.spec.engine.name, 'M57 Bi-Turbo');
+  assert.equal(m57.spec.hp, 286);
+  assert.equal(m57.spec.engine.peakTorqueNm, 580);
+  assert.equal(m57.spec.engine.torqueRpm, 1750);
+  assert.equal(m57.spec.gearbox.ratios.length, 6);
+  assert.equal(jz.spec.engine.name, '2JZ-GTE');
+  assert.equal(jz.spec.hp, 280);
+  assert.equal(jz.spec.engine.peakTorqueNm, 451);
+  assert.equal(jz.spec.engine.torqueRpm, 3600);
+  assert.deepEqual(jz.spec.gearbox.ratios, [3.724, 2.246, 1.541, 1.205, 1, 0.818]);
+  drive(stock, 8, { gas: 1 });
+  drive(m57, 8, { gas: 1 });
+  drive(jz, 8, { gas: 1 });
+  assert.ok(Number.isFinite(stock.speed) && Number.isFinite(m57.speed) && Number.isFinite(jz.speed));
+  assert.ok(stock.rpm <= stock.spec.engine.revLimit);
+  assert.ok(m57.rpm <= m57.spec.engine.revLimit);
+  assert.ok(jz.rpm <= jz.spec.engine.revLimit);
+  assert.ok(new Car({ model: 3, engineSwap: 2, engine: 3 }).spec.hp > jz.spec.hp);
+});
+
 test('Long mixed input is finite in every car and assistance mode', () => {
   const rnd = random(57);
-  for (let model = 0; model < 3; model++)
+  for (let model = 0; model < 4; model++)
     for (let mode = 0; mode < 3; mode++) {
       const c = new Car({ model, rack: 3, engine: 3, tires: 3, springs: 3 });
       for (let i = 0; i < 410; i++) {

@@ -359,6 +359,28 @@ h2 {
   gap: clamp(8px, 1.2vw, 18px);
   border-bottom: 1px solid var(--hair);
 }
+.engineSwap {
+  flex-wrap: wrap;
+}
+.engineSwap .desc {
+  flex: 1 1 42%;
+}
+.swapChoices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  max-width: 100%;
+}
+.swapChoices .purchase {
+  min-width: 0;
+  font-size: 12px;
+}
+.swapChoices .purchase.active {
+  border-color: var(--accent);
+  color: #fff;
+  background: #8bc7ff24;
+}
 .part > svg {
   color: #deeaff;
   width: clamp(20px, 2.33vw, 36px);

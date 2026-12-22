@@ -1,6 +1,7 @@
 import { clamp } from './math.js';
 
 import { AXLES, BASE, dimensions } from './dimensions.js';
+import { engineSetup } from './vehicle-configs.js';
 
 export const CARS = [
   {
@@ -42,13 +43,13 @@ export const CARS = [
   {
     // Independent tuning profile; reuses the fully featured VAZ-2104 asset.
     id: '21004',
-    name: 'Четвёрка x M57',
-    motor: '3.0',
-    hp: 235,
+    name: 'Четвёрка 21004',
+    motor: '1.8',
+    hp: 135,
     mass: 1230,
     front: 0.506,
     inertia: 1530,
-    note: 'Отдельная сборка на базе универсала c мотором M57',
+    note: 'Штатный мотор; M57 и 2JZ доступны как свапы',
     color: 5,
     number: 4,
   },
@@ -83,10 +84,9 @@ export const PARTS = [
   },
   {
     key: 'engine',
-    title: 'Мотор',
-    desc: 'Мощность и отклик на газ',
-    levels: [0, 19, 43, 74],
-    unit: ' л.с.',
+    title: 'Двигатель',
+    desc: 'Сток, Stage 1, Stage 2 и Stage 3',
+    levels: ['Сток', 'Stage 1', 'Stage 2', 'Stage 3'],
     costs: [650, 1300, 2400],
     icon: 'engine',
   },
@@ -119,6 +119,7 @@ export const DEFAULT_CONFIG = {
   tires: 0,
   rack: 0,
   engine: 0,
+  engineSwap: 0,
   springs: 0,
   vinyl: 0,
   wheels: 0,
@@ -132,6 +133,7 @@ export function cleanConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
   const index = (n, max) => (Number.isInteger(n) ? clamp(n, 0, max) : 0);
   cfg.model = index(raw?.model, CARS.length - 1);
+  cfg.engineSwap = index(raw?.engineSwap, 1);
   cfg.number = clamp(index(raw?.number ?? 66, 99), 1, 99);
   cfg.paint = index(raw?.paint, PAINT.length - 1);
   for (const p of [...PARTS, ...STYLES]) cfg[p.key] = index(raw?.[p.key], p.levels.length - 1);
@@ -141,11 +143,13 @@ export function vehicleSpec(config) {
   const cfg = cleanConfig(config),
     car = CARS[cfg.model],
     shell = dimensions(cfg.model);
+  const engine = engineSetup(cfg.model, cfg.engineSwap, cfg.engine);
   return {
     ...car,
     bodyOffset: shell.center - AXLES[0] - BASE * (1 - car.front),
     bodyLength: shell.length,
-    hp: car.hp + PARTS[2].levels[cfg.engine],
+    hp: engine ? engine.hp : car.hp + [0, 19, 43, 74][cfg.engine],
+    ...(engine ? { engine, gearbox: engine.gearbox } : {}),
     mu: 0.674 + 0.049 * cfg.tires,
     lock: PARTS[1].levels[cfg.rack],
     rackRate: 265 + 30 * cfg.rack,

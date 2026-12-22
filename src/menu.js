@@ -5,7 +5,8 @@ import { countryOptions } from './countries.js';
 import { mapSVG, distance } from './map.js';
 import { number, formatTime } from './math.js';
 import { current, stylePrice } from './profile.js';
-import { CARS, PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
+import { PARTS, STYLES, PAINT, vehicleSpec } from './specs.js';
+import { ENGINE_SWAPS_21004, ENGINE_SWAP_COST } from './vehicle-configs.js';
 import { PLAZA_SIZE } from './plaza.js';
 import { TRACKS } from './tracks.js';
 import { LIGHTS, LIGHT_ICONS, LAPS, themeFor } from './rules.js';
@@ -102,11 +103,26 @@ const stage = (n) =>
   '<span class="stage">' +
   [1, 2, 3].map((i) => '<i class="' + (n >= i ? 'full' : '') + '"></i>').join('') +
   '</span>';
-const partValue = (p, index, c) =>
-  p.key === 'engine' ? CARS[c.model].hp + p.levels[index] + p.unit : p.levels[index] + (p.unit || '');
+const partValue = (p, index, c) => {
+  if (p.key !== 'engine') return p.levels[index] + (p.unit || '');
+  const spec = vehicleSpec(c);
+  return `${p.levels[index]} · ${spec.hp} л.с.${spec.engine ? ` · ${spec.engine.peakTorqueNm} Н·м` : ''}`;
+};
 function mechanical(p) {
   const cfg = current(p);
-  return PARTS.map((part) => {
+  const swap = cfg.model === 3
+    ? `<div class="part engineSwap">
+        ${icon('engine')}
+        <div class="desc"><b>Свап двигателя</b>
+          <span>${ENGINE_SWAPS_21004[cfg.engineSwap]?.name || ENGINE_SWAPS_21004[0].name}</span>
+          <small>${ENGINE_SWAPS_21004[cfg.engineSwap]?.description || ''}</small>
+        </div>
+        <div class="swapChoices">
+          ${ENGINE_SWAPS_21004.map((engine, index) => `<button data-action="engine-swap" data-value="${index}" class="purchase ${cfg.engineSwap === index ? 'active' : ''}" ${cfg.engineSwap === index ? 'disabled' : ''}>${engine.name}${cfg.engineSwap === index ? ' · УСТАНОВЛЕН' : index === 0 ? ' · БЕСПЛАТНО' : ' · ' + credits(ENGINE_SWAP_COST)}</button>`).join('')}
+        </div>
+      </div>`
+    : '';
+  return swap + PARTS.map((part) => {
     const lv = cfg[part.key],
       cost = part.costs[lv];
     return `<div class="part">
