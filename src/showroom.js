@@ -199,7 +199,7 @@ export class Showroom {
       <footer>
        <div class="inspectModel">
         ${iconButton('prev', 'inspect-prev', 'Предыдущая машина')}
-        <div><strong>ВАЗ-${car.id}</strong><span>${car.name} · ${i >= 2 ? 'универсал' : 'седан'}</span></div>
+        <div><strong>${car.brand ? car.brand + ' ' + car.id : 'ВАЗ-' + car.id}</strong><span>${car.name} · ${car.bodyStyle || (i >= 2 ? 'универсал' : 'седан')}</span></div>
         ${iconButton('next', 'inspect-next', 'Следующая машина')}
        </div>
        <button class="inspectAngle" data-action="inspect-angle" title="Сменить ракурс">
