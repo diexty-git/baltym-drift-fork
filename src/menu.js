@@ -118,7 +118,7 @@ function mechanical(p) {
           <small>${ENGINE_SWAPS_21004[cfg.engineSwap]?.description || ''}</small>
         </div>
         <div class="swapChoices">
-          ${ENGINE_SWAPS_21004.map((engine, index) => `<button data-action="engine-swap" data-value="${index}" class="purchase ${cfg.engineSwap === index ? 'active' : ''}" ${cfg.engineSwap === index ? 'disabled' : ''}>${engine.name}${cfg.engineSwap === index ? ' · УСТАНОВЛЕН' : ' · ' + credits(ENGINE_SWAP_COST)}</button>`).join('')}
+          ${ENGINE_SWAPS_21004.map((engine, index) => `<button data-action="engine-swap" data-value="${index}" class="purchase ${cfg.engineSwap === index ? 'active' : ''}" ${cfg.engineSwap === index ? 'disabled' : ''}>${engine.name}${cfg.engineSwap === index ? ' · УСТАНОВЛЕН' : index === 0 ? ' · БЕСПЛАТНО' : ' · ' + credits(ENGINE_SWAP_COST)}</button>`).join('')}
         </div>
       </div>`
     : '';
