@@ -186,7 +186,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false, w
     brakes: new Batch(flat({ color: 0xd62012 })),
     reversing: new Batch(flat({ color: 0xbfc5c8 })),
     classic: cfg.model === 1,
-    wagon: cfg.model >= 2,
+    wagon: cfg.model === 2 || cfg.model === 3,
     coachbuilt: !!panels,
     workshop: !!(workshop && panels && !low),
     low,
