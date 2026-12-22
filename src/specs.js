@@ -53,6 +53,21 @@ export const CARS = [
     color: 5,
     number: 4,
   },
+  {
+    // Experimental BMW E36 325i profile; temporarily reuses the 2106 sedan body asset.
+    id: 'E36',
+    brand: 'BMW',
+    bodyStyle: 'купе',
+    name: 'E36 325i',
+    motor: '2.5',
+    hp: 192,
+    mass: 1390,
+    front: 0.515,
+    inertia: 1660,
+    note: 'Рядная шестёрка M50 · задний привод',
+    color: 7,
+    number: 36,
+  },
 ];
 export const PAINT = [
   ['Пламя', 0xf03217],
@@ -133,7 +148,7 @@ export function cleanConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
   const index = (n, max) => (Number.isInteger(n) ? clamp(n, 0, max) : 0);
   cfg.model = index(raw?.model, CARS.length - 1);
-  cfg.engineSwap = index(raw?.engineSwap, 1);
+  cfg.engineSwap = index(raw?.engineSwap, 2);
   cfg.number = clamp(index(raw?.number ?? 66, 99), 1, 99);
   cfg.paint = index(raw?.paint, PAINT.length - 1);
   for (const p of [...PARTS, ...STYLES]) cfg[p.key] = index(raw?.[p.key], p.levels.length - 1);
