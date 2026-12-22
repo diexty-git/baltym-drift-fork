@@ -64,6 +64,29 @@ test('Four independent upgrades change the model', () => {
   assert.ok(engine.speed > drive(new Car(), 12, { gas: 1 }).speed);
 });
 
+
+test('VAZ-21004 has independent stage-based engine and gearbox physics', () => {
+  const stock = new Car({ model: 3, engine: 0 });
+  const stage1 = new Car({ model: 3, engine: 1 });
+  const stage2 = new Car({ model: 3, engine: 2 });
+  const stage3 = new Car({ model: 3, engine: 3 });
+  assert.equal(stock.spec.engine.label, 'Сток');
+  assert.equal(stage1.spec.engine.label, 'Stage 1');
+  assert.equal(stage2.spec.engine.label, 'Stage 2');
+  assert.equal(stage3.spec.engine.label, 'Stage 3');
+  assert.deepEqual(stock.spec.gearbox.ratios, [3.83, 2.2, 1.4, 1, 0.81]);
+  assert.equal(stock.spec.hp, 235);
+  assert.equal(stage3.spec.hp, 380);
+  assert.equal(stage3.spec.engine.peakTorqueNm, 800);
+  for (const c of [stock, stage1, stage2, stage3]) {
+    drive(c, 7, { gas: 1 });
+    assert.ok(c.speed > 0);
+    assert.ok(c.rpm <= c.spec.engine.revLimit);
+    assert.ok(Number.isFinite(c.speed));
+  }
+  assert.ok(stage3.speed > stock.speed);
+});
+
 test('Long mixed input is finite in every car and assistance mode', () => {
   const rnd = random(57);
   for (let model = 0; model < 3; model++)
