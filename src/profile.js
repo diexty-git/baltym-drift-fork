@@ -65,7 +65,7 @@ export function readProfile(store) {
       country: countryCode(data.country),
       credits: int(data.credits, 999999999, 650),
       dents: CARS.map((_, i) => cleanDents(data.dents?.[i])),
-      model: int(data.model, 2),
+      model: int(data.model, CARS.length - 1),
       track: int(data.track, 3),
       ...courseRules(data),
       mode: data.mode === 'pair' ? 'pair' : 'solo',
