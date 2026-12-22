@@ -1,5 +1,6 @@
 // Editable engine and gearbox data for the VAZ-21004 (model index 3).
-// Change the stage values here; the other three cars keep their legacy physics.
+// Edit hp, peakTorqueNm, torqueCurve, idleRpm, revLimit and shift points per stage.
+// Gear ratios and final drive are below. The other three cars keep legacy physics.
 export const ENGINE_STAGES_21004 = [
   {
     label: 'Сток',
