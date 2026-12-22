@@ -1,6 +1,7 @@
 import { clamp } from './math.js';
 
 import { AXLES, BASE, dimensions } from './dimensions.js';
+import { engineSetup, GEARBOX_21004 } from './vehicle-configs.js';
 
 export const CARS = [
   {
@@ -83,10 +84,9 @@ export const PARTS = [
   },
   {
     key: 'engine',
-    title: 'Мотор',
-    desc: 'Мощность и отклик на газ',
-    levels: [0, 19, 43, 74],
-    unit: ' л.с.',
+    title: 'Двигатель',
+    desc: 'Сток, Stage 1, Stage 2 и Stage 3',
+    levels: ['Сток', 'Stage 1', 'Stage 2', 'Stage 3'],
     costs: [650, 1300, 2400],
     icon: 'engine',
   },
@@ -141,11 +141,13 @@ export function vehicleSpec(config) {
   const cfg = cleanConfig(config),
     car = CARS[cfg.model],
     shell = dimensions(cfg.model);
+  const engine = engineSetup(cfg.model, cfg.engine);
   return {
     ...car,
     bodyOffset: shell.center - AXLES[0] - BASE * (1 - car.front),
     bodyLength: shell.length,
-    hp: car.hp + PARTS[2].levels[cfg.engine],
+    hp: engine ? engine.hp : car.hp + [0, 19, 43, 74][cfg.engine],
+    ...(engine ? { engine, gearbox: GEARBOX_21004 } : {}),
     mu: 0.674 + 0.049 * cfg.tires,
     lock: PARTS[1].levels[cfg.rack],
     rackRate: 265 + 30 * cfg.rack,
