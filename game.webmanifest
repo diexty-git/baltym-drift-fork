@@ -1,0 +1,16 @@
+{
+  "name": "Балтым Дрифт",
+  "short_name": "Балтым",
+  "lang": "ru",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101823",
+  "theme_color": "#101823",
+  "scope": "./",
+  "description": "Кольцевые заезды и парный дрифт на зимнем озере Балтым.",
+  "categories": ["games", "sports"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

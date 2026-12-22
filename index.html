@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta name="baltym-scene" content="assets/world-CWob1zPi.js" />
+    <meta name="baltym-workshop" content="assets/service-BZPbpJMj.js" />
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101823" />
+    <meta
+      name="description"
+      content="Зимний дрифт на Балтыме. Выбери Жигули, настрой подвеску и пройди четыре ледовые трассы в одиночку или в паре. Собирай друзей на открытой площадке до 20 машин."
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Балтым Дрифт — Жигули на льду</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <link rel="manifest" href="./game.webmanifest" />
+    <meta name="referrer" content="strict-origin" />
+    <style>html,
+body {
+  margin: 0;
+  background: #101823;
+  color: #fff;
+  height: 100%;
+  overflow: hidden;
+}
+#loading,
+#loading * {
+  box-sizing: border-box;
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  overflow: auto;
+  touch-action: pan-y;
+  padding: 18px;
+  background: radial-gradient(ellipse at 50% 0%, #203d58 0%, #101e30 57%, #0b1624);
+  font:
+    500 15px/1.42 system-ui,
+    sans-serif;
+  color: #fff;
+  text-align: center;
+}
+#loading[hidden],
+#loading [hidden] {
+  display: none !important;
+}
+#loading article {
+  margin: auto;
+  width: min(100%, 362px);
+}
+#loading .arrival-brand {
+  font-weight: 950;
+  font-style: italic;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  font-size: 23px;
+}
+.arrival-brand span {
+  color: #ff682e;
+}
+#loading p {
+  margin: 0;
+}
+#arrival-ticket {
+  margin-top: 20px;
+  padding: 16px 0 13px;
+  border: 1px solid #b7d7f43d;
+  background: #0c192991;
+  border-radius: 15px;
+}
+#arrival-title {
+  font-weight: 650;
+  color: #cbe6fe;
+}
+#arrival-code {
+  display: block;
+  letter-spacing: 0.12em;
+  font: bold 34px/1.3 monospace;
+  user-select: all;
+  -webkit-user-select: all;
+  -webkit-touch-callout: default;
+}
+#arrival-status {
+  color: #c0d7ee;
+  margin: 18px auto 0 !important;
+}
+#loading:not(.blocked):not(.handoff) #arrival-status:before {
+  content: '';
+  display: inline-block;
+  vertical-align: -2px;
+  width: 12px;
+  height: 12px;
+  margin-right: 9px;
+  border: 2px solid #ffffff4f;
+  border-top-color: #ff6e38;
+  border-radius: 50%;
+  animation: arrival-tick 0.9s infinite linear;
+}
+@keyframes arrival-tick {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#arrival-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+#loading button,
+#loading a {
+  font:
+    650 14px/1.2 system-ui,
+    sans-serif;
+  color: white;
+  cursor: pointer;
+  text-decoration: none;
+  border: 0;
+  border-radius: 9px;
+  background: #29425a;
+  display: grid;
+  align-items: center;
+  flex: 1 1 140px;
+  min-height: 45px;
+  padding: 10px;
+  touch-action: manipulation;
+}
+#loading #arrival-open {
+  background: #f95017;
+}
+#loading.handoff #arrival-ticket {
+  background: linear-gradient(120deg, #152e47, #101e31);
+  border: 1px solid #98cfff45;
+  border-top: 3px solid #ff6a2b;
+  box-shadow: 0 12px 26px #040d1833;
+}
+#loading.handoff #arrival-open {
+  position: relative;
+  flex: 1 1 100%;
+  background: linear-gradient(115deg, #ff631f, #eb3a10);
+  box-shadow: 0 5px 21px #eb480e36;
+  font-size: 17px;
+  min-height: 52px;
+  font-weight: 760;
+}
+#loading.handoff #arrival-open::after,
+#loading.handoff #arrival-open::before {
+  content: '';
+  position: absolute;
+  right: 18px;
+  top: calc(50% - 7px);
+}
+#loading.handoff #arrival-open::after {
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid;
+  border-top: 2px solid;
+}
+#loading.handoff #arrival-open::before {
+  height: 2px;
+  width: 17px;
+  background: currentColor;
+  transform-origin: right;
+  transform: rotate(-45deg);
+}
+#loading.handoff button,
+#loading.handoff a {
+  -webkit-tap-highlight-color: transparent;
+}
+#loading.handoff button:active,
+#loading.handoff a:active {
+  filter: brightness(1.2);
+}
+#loading.handoff #arrival-here {
+  background: #21405a;
+  border: 1px solid #7596b751;
+}
+#loading.handoff #arrival-copy {
+  background: #12263c;
+  border: 1px solid #7596b751;
+}
+#arrival-prefs {
+  flex-basis: 100%;
+  color: #bfd2e3;
+  font-size: 13px;
+}
+#arrival-prefs summary {
+  padding: 10px 0;
+  font-weight: 650;
+  color: #ffca88;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#arrival-path {
+  text-align: left;
+  background: #0e1c2d;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+#loading #arrival-lite {
+  background: #1d655f;
+}
+#arrival-link::selection {
+  background: #2d679b;
+  color: #fff;
+}
+#loading #arrival-link {
+  font-size: 16px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #081421;
+  color: #fff;
+  border: 1px solid #415977;
+  width: 100%;
+  -webkit-touch-callout: default;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#arrival-help {
+  font-size: 13px;
+  color: #b9cde1;
+  flex: 1 0 100%;
+  padding-top: 4px;
+}
+@media (max-height: 450px) and (min-width: 550px) {
+  #loading article {
+    width: min(100%, 510px);
+  }
+  #arrival-code {
+    font-size: 27px;
+  }
+  #arrival-ticket {
+    padding: 6px;
+    margin-top: 10px;
+  }
+  #arrival-status {
+    margin-top: 10px !important;
+  }
+  #arrival-tools {
+    margin-top: 10px;
+  }
+  #loading button,
+  #loading a {
+    flex-basis: 44%;
+    min-height: 40px;
+  }
+}
+</style>
+    
+    
+  </head>
+  <body>
+    <canvas id="lake" aria-label="Трёхмерная трасса на озере Балтым"></canvas>
+    <div id="vignette"></div>
+    <main id="ui"></main>
+    <section id="hud" hidden aria-label="Заезд"></section>
+    <div id="controls" hidden></div>
+    <div id="overlay"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <section id="loading" aria-label="Запуск игры">
+      <article>
+        <div class="arrival-brand">Балтым <span>Дрифт</span></div>
+        <div id="arrival-ticket" hidden>
+          <p id="arrival-title"></p>
+          <strong id="arrival-code"></strong>
+        </div>
+        <p id="arrival-status" role="status">Загружаем игру…</p>
+        <div id="arrival-tools" hidden>
+          <a id="arrival-open" hidden></a>
+          <button id="arrival-here" type="button" hidden>Играть здесь</button>
+          <button id="arrival-copy" type="button">Скопировать ссылку</button>
+          <input id="arrival-link" readonly aria-label="Ссылка на игру" hidden/>
+          <button id="arrival-retry" type="button" hidden>Загрузить заново</button>
+          <button id="arrival-lite" type="button" hidden>Лёгкий режим</button>
+          <a id="arrival-backup" hidden rel="noreferrer">Запасной вход</a>
+          <p id="arrival-help"></p>
+          <details id="arrival-prefs" hidden>
+            <summary>Как всегда открывать игру в браузере?</summary>
+            <p id="arrival-path"></p>
+          </details>
+        </div>
+        <noscript>Включи JavaScript или открой ссылку в Safari или Chrome.</noscript>
+      </article>
+    </section>
+    <script>(function(){function e(e){return e.origin===`https://ilyachet57-svg.github.io`&&/^\/baltym-drift\/(?:index\.html)?$/.test(e.pathname)?`https://baltym-drift-results.ilyachet57.chatgpt.site/play/`:e.origin===`https://baltym-drift-results.ilyachet57.chatgpt.site`&&/^\/play\/(?:index\.html)?$/.test(e.pathname)?`https://ilyachet57-svg.github.io/baltym-drift/`:``}var t=/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/,n={А:`A`,В:`B`,С:`C`,Е:`E`,Н:`H`,К:`K`,М:`M`,Р:`P`,Т:`T`,Х:`X`,У:`Y`};function r(e){let r=String(e||``).toUpperCase().replace(/[\s\u200b-\u200f\u2060-\u206f-]/g,``).replace(/[АВСЕНКМРТХУ]/g,e=>n[e]);return t.test(r)?r:``}function i(e){for(let t of[e.search,e.hash]){if(!t)continue;if(t=t.slice(1),/^room%3d/i.test(t))try{t=decodeURIComponent(t)}catch(e){continue}let e=new URLSearchParams(t.split(`#`)[0]),n=r(e.get(`room`));if(n)return{code:n,meet:e.get(`meet`)===`1`}}return{code:``,meet:!1}}function a(e,t,n){let i=e.origin+e.pathname,a=r(t);return a?i+`?room=`+a+(n?`&meet=1`:``):i}function o(e){try{var t;if(e!=null&&e.TelegramWebviewProxy)return!0;let n=e==null||(t=e.webkit)==null?void 0:t.messageHandlers;return!!(n!=null&&n.performAction&&n.contentInterface&&n.blobInterface)}catch(e){return!1}}function s(e,t){let n=()=>{e.hidden||e.prerendering||(r(),t())},r=()=>{e.removeEventListener(`visibilitychange`,n),e.removeEventListener(`prerenderingchange`,n)};return e.addEventListener(`visibilitychange`,n),e.addEventListener(`prerenderingchange`,n),n(),r}var c,l,u=e=>document.getElementById(e),d=u(`loading`),f=u(`arrival-status`),p=i(location),m=function(e,t=0,n=typeof window>`u`?void 0:window){let r=/iPad|iPhone|iPod/i.test(e)||/Macintosh/.test(e)&&t>1,i=/android/i.test(e);return{ios:r,android:i,inside:o(n)||/telegram|\bwv\b|instagram|FBAN|FBAV|VKApp|Line\//i.test(e)||r&&/AppleWebKit/i.test(e)&&!/Safari|CriOS|FxiOS|EdgiOS/i.test(e),name:r?`Safari`:i?`Chrome`:`браузере`}}(navigator.userAgent,navigator.maxTouchPoints),h=function(e,t,{framed:n=!1,preview:r=!1,standalone:a=!1}={}){if(!i(e).code)return`none`;if(n||r)return`manual`;let o=new URLSearchParams(e.search);return a||!t.inside||!t.ios&&!t.android||e.protocol!==`https:`||o.get(`play`)===`1`||o.get(`lite`)===`1`?`join`:o.get(`via`)===`browser`?`choice`:`handoff`}(location,m,{framed:window.top!==window,preview:/TelegramBot|Twitterbot|facebookexternalhit|WhatsApp.*crawler|Googlebot|bingbot|Slackbot|Discordbot/i.test(navigator.userAgent),standalone:navigator.standalone||((c=(l=window).matchMedia)==null?void 0:c.call(l,`(display-mode: standalone)`).matches)}),g=h===`handoff`||h===`choice`,_=p.code?a(location,p.code,p.meet):location.origin+location.pathname+(/^#(meet|rooms|graphics|repair|convoy|night|ice|66|practice|salon|stats|cars|clips)$/.test(location.hash)?location.hash:new URLSearchParams(location.search).get(`venue`)===`1`?`#meet`:``),v=function(e,t){let n=new URL(e);if(n.protocol!==`https:`)return``;let r=i(n),o=a(n,r.code,r.meet);return r.code&&(o+=`&via=browser`),!r.code&&n.hash===`#meet`&&(o+=`?venue=1`),t.ios?`x-safari-`+o:t.android?`intent://`+o.slice(8)+`#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=`+encodeURIComponent(o)+`;end`:``}(_,m),y=function(t){let n=e(t);if(!n)return``;let{code:r,meet:o}=i(t);return r?a(new URL(n),r,o):n+(/^#(meet|rooms|graphics|repair|convoy|night|ice|66|practice|salon|stats|cars|clips|(?:assembly-)?210[456])$/.test(t.hash)?t.hash:``)}(location),b=e=>u(e).hidden=!1,x=e=>{if(!d.hidden){if(b(`arrival-tools`),b(`arrival-retry`),b(`arrival-lite`),y){let e=u(`arrival-backup`);e.href=y,e.textContent=p.code?`Запасной вход · `+p.code:`Открыть запасной адрес`,e.hidden=!1,u(`arrival-help`).textContent=`На запасном адресе те же комнаты. Ник и гараж сохраняются отдельно.`}e&&(f.textContent=e,d.classList.add(`blocked`))}},S;function C(e){clearTimeout(S),x(e||`Не все файлы игры загрузились. Попробуй открыть ссылку ещё раз.`)}function w(e){d.classList.contains(`blocked`)||(f.textContent=e)}if(p.code&&(u(`arrival-title`).textContent=p.meet?`Встреча на льду`:`Приглашение в заезд`,u(`arrival-code`).textContent=p.code,b(`arrival-ticket`)),(m.inside||h===`manual`)&&b(`arrival-tools`),v&&(m.inside||!p.code)){let e=u(`arrival-open`);e.href=v,e.textContent=`Открыть в `+m.name,b(`arrival-open`)}u(`arrival-help`).textContent=m.inside&&(m.ios||m.android)?`Если открыл в Telegram, нажми ⋯ и выбери «Открыть в браузере» или скопируй ссылку в `+m.name+`.`:p.code?`При повторной загрузке код комнаты сохранится.`:`Скопируй ссылку и открой её в обычном браузере.`;var T=u(`arrival-copy`),E=u(`arrival-link`);E.value=_,E.onclick=()=>E.select(),T.onclick=async()=>{try{await navigator.clipboard.writeText(_),T.textContent=`Скопировано ✓`}catch(e){E.hidden=!1,E.focus(),E.select(),E.setSelectionRange(0,_.length),T.textContent=`Выделено для копирования`}};function D(e){let t=new URL(_);t.searchParams.set(`refresh`,Date.now().toString(36)),p.code&&m.inside&&t.searchParams.set(`play`,`1`),e&&t.searchParams.set(`lite`,`1`),location.replace(t.href)}u(`arrival-retry`).onclick=()=>D(!1);var O=u(`arrival-lite`),k;O.onclick=()=>k?k():D(!0);var A,j=new URL(location.href),M=j.searchParams.get(`retry`)===`1`;if(M){j.searchParams.delete(`retry`);try{history.replaceState(history.state,``,j.href)}catch(e){}}var N=e=>{let t=e.target;A&&t===A&&!M?(w(`Загрузка прервалась. Пробуем ещё раз…`),setTimeout(()=>{if(!d.hidden){if(!E.hidden)return C();j.searchParams.set(`retry`,`1`),location.replace(j.href)}},500)):(t===window||(t==null?void 0:t.tagName)===`SCRIPT`)&&C()},P=(e,t=!1)=>new Promise(n=>{let r=document.createElement(`link`);r.rel=`stylesheet`,r.media=`print`,r.href=t?e+`?refresh=1`:e;let i=setTimeout(()=>{var e;return(e=r.onerror)==null?void 0:e.call(r)},t?8e3:5200);r.onload=()=>{clearTimeout(i),r.onerror=r.onload=null,r.media=`all`,n(!0)},r.onerror=()=>{clearTimeout(i),r.onerror=r.onload=null,r.remove(),n(!t&&P(e,!0))},document.head.appendChild(r)});function F(e){d.classList.add(`handoff`);let t=u(`arrival-here`),n=u(`arrival-prefs`),r=u(`arrival-help`),i=r.textContent,a=m.name,o=m.ios?`Настройки → Конфиденциальность → Браузер → Открывать ссылки в…`:`Настройки → Настройки чатов → Встроенный браузер`;u(`arrival-path`).textContent=`В Telegram открой «`+o+`». Добавь `+location.hostname+` в список сайтов для внешнего браузера. Это касается всех ссылок с этого домена.`,b(`arrival-prefs`),b(`arrival-here`),f.textContent=`Игра сама подключит тебя к комнате.`,r.textContent=`Если `+a+` не открылся, нажми ⋯ и выбери «Открыть в браузере».`;let c;t.onclick=()=>{c==null||c(),t.disabled=!0,t.hidden=n.hidden=!0,d.classList.remove(`handoff`),r.textContent=i,j.searchParams.delete(`via`),j.searchParams.set(`play`,`1`);try{history.replaceState(history.state,``,j.href)}catch(e){}e()},h===`handoff`&&(c=s(document,()=>{j.searchParams.set(`via`,`browser`);try{history.replaceState(history.state,``,j.href)}catch(e){}try{location.assign(v)}catch(e){}}))}window.baltymArrival={manual:h===`manual`,start(e,t){let n=()=>{A||(w(p.code?`Готовим игру для входа в комнату…`:`Загружаем игру…`),S=setTimeout(()=>x(`Загрузка идёт дольше обычного. Можно открыть игру в другом браузере.`),9500),window.addEventListener(`error`,N,!0),this.ready=Promise.all(t.map(e=>P(e))).then(e=>e.every(Boolean)),A=document.createElement(`script`),A.type=`module`,A.crossOrigin=`anonymous`,A.src=e,document.head.appendChild(A))};g&&v?F(n):n()},fail:C,progress:w,async graphics(e){clearTimeout(S),d.classList.remove(`blocked`),u(`arrival-retry`).hidden=!0,w(`Загружаем 3D…`);let t,n=new Promise(e=>{k=()=>e(null),t=setTimeout(k,2e4)});S=setTimeout(()=>{w(`Можно подождать 3D или сразу поехать с видом сверху.`),b(`arrival-tools`),O.textContent=`Поехать с видом сверху`,b(`arrival-lite`)},3200);try{return await Promise.race([e,n])}finally{clearTimeout(S),clearTimeout(t),k=null,O.hidden=!0,O.textContent=`Лёгкий режим`,w(`Готовим лёд…`),S=setTimeout(()=>x(`Запуск затянулся. Можно выбрать лёгкий режим.`),9500)}},done(){clearTimeout(S),window.removeEventListener(`error`,N,!0),d.hidden=!0,delete window.baltymArrival}}})();
+window.baltymArrival.start("./assets/index-WScVe01i.js",["./assets/index-CgMBmlXN.css"]);</script>
+  </body>
+</html>
