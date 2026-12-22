@@ -8,37 +8,73 @@ const scope = 'https://game.test/baltym-drift/';
 const invite = scope + '?room=RACER3&meet=1';
 const cached = new Response('previous complete version');
 
+function install(files, request) {
+  const listeners = {};
+  const state = { attempts: [], stored: new Map(), ready: false };
+  runInNewContext(worker.replace("['ASSETS']", JSON.stringify(files)), {
+    self: {
+      registration: { scope },
+      addEventListener: (name, fn) => (listeners[name] = fn),
+      skipWaiting: () => (state.ready = true),
+    },
+    caches: {
+      open: async () => ({ put: async (url, response) => state.stored.set(url, await response.text()) }),
+      delete: async (key) => (state.removed = key),
+    },
+    URL,
+    fetch: async (url, options) => {
+      state.attempts.push(String(url));
+      assert.equal(options.cache, 'reload');
+      return request(new URL(url));
+    },
+    setTimeout: (fn) => fn(),
+  });
+  listeners.install({ waitUntil: (promise) => (state.result = promise) });
+  return state;
+}
+
 test('only the missing file is retried and an incomplete install never replaces a working copy', async () => {
   for (const persistent of [false, true]) {
-    const listeners = {};
-    const attempts = [];
-    let removed,
-      ready = false,
-      result;
-    const add = async ({ url }) => {
-      attempts.push(url);
-      if (url.endsWith('.woff') && (persistent || attempts.length === 2)) throw new Error('503');
-    };
-    runInNewContext(worker.replace("['ASSETS']", "['index.html', 'font.woff']"), {
-      self: {
-        registration: { scope },
-        addEventListener: (name, fn) => (listeners[name] = fn),
-        skipWaiting: () => (ready = true),
-      },
-      caches: {
-        open: async () => ({ add }),
-        delete: async (key) => (removed = key),
-      },
-      URL,
-      Request,
-      setTimeout: (fn) => fn(),
+    const s = install(['index.html', 'font.woff'], (url) => {
+      if (url.pathname.endsWith('.woff')) {
+        if (persistent || !url.search) throw new Error('503');
+        return new Response('glyphs');
+      }
+      return new Response('<html></html>');
     });
-    listeners.install({ waitUntil: (promise) => (result = promise) });
-    if (persistent) await assert.rejects(result, /503/);
-    else await result;
-    assert.deepEqual(attempts, [scope + 'index.html', scope + 'font.woff', scope + 'font.woff']);
-    assert.equal(ready, !persistent);
-    assert.equal(removed, persistent ? 'baltym-drift:' + scope + ':BUILD_ID' : undefined);
+    if (persistent) await assert.rejects(s.result, /503/);
+    else {
+      await s.result;
+      assert.equal(s.stored.get(scope + 'font.woff'), 'glyphs');
+      assert.equal(s.stored.size, 2);
+    }
+    assert.deepEqual(s.attempts, [scope + 'index.html', scope + 'font.woff', scope + 'font.woff?refresh=1']);
+    assert.equal(s.ready, !persistent);
+    assert.equal(s.removed, persistent ? 'baltym-drift:' + scope + ':BUILD_ID' : undefined);
+  }
+});
+
+test('a stale 200 with old bundle names cannot replace an offline 3D release', async () => {
+  const files = ['index.html', 'assets/index-a.js', 'assets/index-b.css', 'assets/world-c.js'];
+  const current = '<html><canvas id="lake"></canvas>' + files.slice(1).join(' ') + '</html>';
+  for (const persistent of [false, true]) {
+    const state = install(files, (url) => {
+      if (!url.pathname.endsWith('index.html')) return new Response('file');
+      const outOfDate = persistent || !url.search;
+      return new Response(outOfDate ? current.replace('world-c', 'world-old') : current);
+    });
+    if (persistent) {
+      await assert.rejects(state.result, /version changed/);
+      assert.equal(state.removed, 'baltym-drift:' + scope + ':BUILD_ID');
+      assert.equal(state.stored.has(scope + 'index.html'), false);
+    } else {
+      await state.result;
+      assert.equal(state.stored.get(scope + 'index.html'), current);
+      assert.equal(state.stored.size, files.length);
+    }
+    assert.equal(state.ready, !persistent);
+    assert.equal(state.attempts.length, files.length + 1);
+    assert.equal(state.attempts.at(-1), scope + 'index.html?refresh=1');
   }
 });
 

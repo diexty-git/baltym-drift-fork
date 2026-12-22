@@ -23,6 +23,28 @@ try {
   if (parent) git(['fetch', '--no-tags', 'origin', ref]);
   stage(['read-tree', '--empty']);
   stage(['add', '-f', '--all', '--', '.']);
+  // Old HTML and the just-activated worker can coexist while Pages
+  // changes over. Retain exactly one previous set of content-hashed
+  // dependencies, without adding them to new clients' offline downloads.
+  if (parent && git(['ls-tree', '--name-only', parent, '--', 'sw.js']) === 'sw.js') {
+    const worker = git(['show', parent + ':sw.js']);
+    const match = worker.match(/const files = (\[[^\n]*\]);/);
+    const same = worker === readFileSync(join(dist, 'sw.js'), 'utf8').trim();
+    const assets = same
+      ? git(['ls-tree', '-r', '--name-only', parent, '--', 'assets/']).split('\n')
+      : match
+        ? JSON.parse(match[1])
+        : [];
+    const current = new Set(stage(['ls-files']).split('\n'));
+    const missing = assets.filter(
+      (path) => /^assets\/[\w.-]+-[\w-]{8}\.(?:js|css|bin|woff2?)$/.test(path) && !current.has(path)
+    );
+    for (const path of missing) {
+      const blob = git(['rev-parse', parent + ':' + path]);
+      stage(['update-index', '--add', '--cacheinfo', '100644,' + blob + ',' + path]);
+    }
+    if (missing.length) console.log('Retained ' + missing.length + ' previous assets for open tabs');
+  }
   const paths = stage(['ls-files']).split('\n');
   if (
     !paths.includes('sw.js') ||

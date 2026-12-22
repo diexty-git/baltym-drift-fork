@@ -950,14 +950,27 @@ function restartLight() {
   location.replace(url.href);
   return true;
 }
+async function loadWorld() {
+  try {
+    return await import('./world.js');
+  } catch {
+    // Some embedded browsers remember one failed import until the tab
+    // closes. Retry the same release once, keeping its entry singleton,
+    // room code and the user's choice of the overhead view intact.
+    const name = document.querySelector('meta[name="baltym-scene"]')?.content;
+    if (!/^assets\/world-[\w-]+\.js$/.test(name) || navigator.onLine === false) return null;
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const url = new URL(name, location.href);
+    url.searchParams.set('retry', '1');
+    return import(/* @vite-ignore */ url.href).catch(() => null);
+  }
+}
 async function boot() {
   const arrival = window.baltymArrival;
   arrival?.progress('Готовим лёд…');
   const params = new URLSearchParams(location.search);
   const graphics =
-    params.get('lite') !== '1' && window.WebGL2RenderingContext
-      ? import('./world.js').catch(() => null)
-      : null;
+    params.get('lite') !== '1' && window.WebGL2RenderingContext ? loadWorld() : null;
   if (arrival?.ready && !(await arrival.ready))
     return arrival.fail('Не удалось загрузить интерфейс. Попробуй ещё раз или открой ссылку в браузере.');
   if (params.get('venue') === '1' && !inviteCode()) {

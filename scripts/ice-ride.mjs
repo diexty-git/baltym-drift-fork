@@ -36,6 +36,19 @@ try {
     );
   });
   const issues = [];
+  const recovery = args.includes('--retry-scene');
+  const requests = [];
+  if (recovery) {
+    assert.ok(!lite, 'Scene recovery requires 3D');
+    // A cached 404 for one content-hashed module must not put a capable
+    // phone into the overhead renderer for the entire session.
+    await p.route(/\/world-[\w-]+\.js(?:\?|$)/, (route) => {
+      const url = new URL(route.request().url());
+      requests.push(url.search);
+      if (!url.search) return route.fulfill({ status: 404, body: 'Not ready' });
+      return route.continue();
+    });
+  }
   p.on('pageerror', (e) => issues.push(e.message));
   p.on('console', (m) => {
     if (/shader error|gl_invalid|failed to compile|invalid_operation/i.test(m.text()))
@@ -61,6 +74,11 @@ try {
   const base = url || server.resolvedUrls.local[0];
   await p.goto(base + (lite ? '?lite=1' : '') + '#ice', { waitUntil: 'domcontentloaded' });
   await p.locator('#proximity').waitFor();
+  if (recovery) {
+    assert.deepEqual(requests, ['', '?retry=1']);
+    assert.equal(await p.locator('body.lightMode').count(), 0);
+    assert.equal(new URL(p.url()).hash, '#ice');
+  }
   const initial = await p.locator('.raceInfo').innerText();
   assert.match(initial, /Змейка/);
   assert.match(initial, /∞/);

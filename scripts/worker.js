@@ -13,13 +13,28 @@ self.addEventListener('install', (event) => {
       // One transient response (even a secondary font) used to cancel the
       // entire install. Retry only that file and keep the old version active
       // until the new copy is complete.
+      const entry = files.filter((name) => /^assets\/(index|world)-[\w-]+\.(css|js)$/.test(name));
       const store = async (url) => {
-        const download = () => cache.add(new Request(url, { cache: 'reload' }));
+        const download = async (source) => {
+          const response = await fetch(source, { cache: 'reload' });
+          if (!response.ok) throw new Error('Incomplete game download');
+          if (url === index) {
+            // The CDN can still serve the previous HTML with status 200.
+            // Only activate a complete shell for this exact release.
+            const page = await response.clone().text();
+            if (!page.includes('</html>') || !entry.every((name) => page.includes(name)))
+              throw new Error('Game version changed during install');
+          }
+          await cache.put(url, response);
+        };
         try {
-          await download();
+          await download(url);
         } catch {
           await new Promise((resolve) => setTimeout(resolve, 500));
-          await download();
+          // A fresh request still goes into the canonical cache slot.
+          const retry = new URL(url);
+          retry.searchParams.set('refresh', '1');
+          await download(retry);
         }
       };
       try {

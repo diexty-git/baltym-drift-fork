@@ -61,6 +61,19 @@ const assets = (await readdir(output, { recursive: true, withFileTypes: true }))
       .slice(output.length + 1)
   )
   .sort();
+// The browser remembers failed dynamic imports by URL. Publish the exact
+// hashed scene URL for a single retry without bundling a second copy of it.
+const scenes = assets.filter((name) => /^assets\/world-[\w-]+\.js$/.test(name));
+if (scenes.length !== 1) throw new Error('Missing scene chunk');
+const index = join(output, 'index.html');
+const html = await readFile(index, 'utf8');
+if (!html.includes('<head>')) throw new Error('Missing document head');
+await writeFile(
+  index,
+  html
+    .replace(/\s*<meta name="baltym-scene"[^>]*>/g, '')
+    .replace('<head>', '<head>\n    <meta name="baltym-scene" content="' + scenes[0] + '" />')
+);
 const hash = createHash('sha256').update(template);
 let bytes = 0;
 for (const name of assets) {
