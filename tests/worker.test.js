@@ -8,24 +8,33 @@ const scope = 'https://game.test/baltym-drift/';
 const invite = scope + '?room=RACER3&meet=1';
 const cached = new Response('previous complete version');
 
-function install(files, request) {
+function install(files, request, lengths = []) {
   const listeners = {};
-  const state = { attempts: [], stored: new Map(), ready: false };
-  runInNewContext(worker.replace("['ASSETS']", JSON.stringify(files)), {
+  const state = { attempts: [], stored: new Map(), ready: false, redirects: new Map() };
+  const source = worker
+    .replace("['ASSETS']", JSON.stringify(files))
+    .replace("['FILE_SIZES']", JSON.stringify(lengths));
+  runInNewContext(source, {
     self: {
       registration: { scope },
       addEventListener: (name, fn) => (listeners[name] = fn),
       skipWaiting: () => (state.ready = true),
     },
+    Headers,
+    Response,
     caches: {
-      open: async () => ({ put: async (url, response) => state.stored.set(url, await response.text()) }),
+      open: async () => ({
+        put: async (url, response) => {
+          state.redirects.set(url, response.redirected);
+          state.stored.set(url, await response.text());
+        },
+      }),
       delete: async (key) => (state.removed = key),
     },
     URL,
     fetch: async (url, options) => {
       state.attempts.push(String(url));
-      assert.equal(options.cache, 'reload');
-      return request(new URL(url));
+      return request(new URL(url), options);
     },
     setTimeout: (fn) => fn(),
   });
@@ -33,9 +42,52 @@ function install(files, request) {
   return state;
 }
 
+test('offline installation reuses immutable files, limits transfers and replaces a truncated response', async () => {
+  const files = Array.from({ length: 24 }, (_, i) => 'assets/pack' + i + '-a7234bcd.js');
+  const late = files[0];
+  const order = [];
+  let active = 0,
+    peak = 0;
+  const s = install(
+    files,
+    async (url, opts) => {
+      order.push([url.pathname, url.search, opts.cache]);
+      peak = Math.max(peak, ++active);
+      await new Promise((resolve) => setImmediate(resolve));
+      active--;
+      return new Response(url.pathname.endsWith(late) && !url.search ? 'cut' : 'okay');
+    },
+    files.map(() => 4)
+  );
+  await s.result;
+  assert.ok(peak >= 2 && peak <= 4);
+  assert.equal(order.filter((r) => r[2] === 'force-cache').length, 24);
+  assert.equal(order.filter((r) => r[1] && r[2] === 'reload').length, 1);
+  assert.equal(s.stored.get(scope + late), 'okay');
+  assert.equal(s.stored.size, 24);
+  assert.ok(s.ready);
+});
+
+test('a same-origin directory redirect is saved as a usable offline document', async () => {
+  const html = '<html><main id="lake">Лёд</main></html>';
+  const make = (url) => {
+    const r = new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    Object.defineProperties(r, { redirected: { value: true }, url: { value: url } });
+    return r;
+  };
+  const state = install(['index.html'], () => make(scope));
+  await state.result;
+  assert.equal(state.stored.get(scope + 'index.html'), html);
+  assert.equal(state.redirects.get(scope + 'index.html'), false);
+  const external = install(['index.html'], () => make('https://portal.test/'));
+  await assert.rejects(external.result, /Unexpected game origin/);
+  assert.equal(external.ready, false);
+});
+
 test('only the missing file is retried and an incomplete install never replaces a working copy', async () => {
   for (const persistent of [false, true]) {
-    const s = install(['index.html', 'font.woff'], (url) => {
+    const s = install(['index.html', 'font.woff'], (url, options) => {
+      assert.equal(options.cache, 'reload');
       if (url.pathname.endsWith('.woff')) {
         if (persistent || !url.search) throw new Error('503');
         return new Response('glyphs');

@@ -1,6 +1,7 @@
 import { nickname } from './profile.js';
 
-export const RESULTS_SITE = 'https://baltym-drift-results.ilyachet57.chatgpt.site';
+import { RESULTS_SITE, sameService } from './hosts.js';
+export { RESULTS_SITE };
 const STORAGE = 'baltym-results-v1';
 const zeros = () => ({
   runs: 0,
@@ -53,7 +54,7 @@ export function snapshot(r, id, model, finished) {
 }
 export function endpoint() {
   if (import.meta.env?.DEV) return import.meta.env.VITE_RESULTS_URL || 'http://127.0.0.1:8796/api/v1';
-  if (location.origin === 'https://ilyachet57-svg.github.io') return RESULTS_SITE + '/api/v1';
+  if (sameService(location.origin)) return RESULTS_SITE + '/api/v1';
   return import.meta.env?.VITE_RESULTS_URL || '';
 }
 async function api(url, body, keepalive = false) {
@@ -64,7 +65,7 @@ async function api(url, body, keepalive = false) {
       signal: request.signal,
       cache: 'no-store',
       credentials: 'omit',
-      referrerPolicy: 'no-referrer',
+      referrerPolicy: 'origin',
       ...(body
         ? {
             method: 'POST',

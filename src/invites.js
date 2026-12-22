@@ -1,5 +1,7 @@
 // The room identifier must survive a messenger dropping the URL fragment.
 // A code is still enough to enter, including through a v1 (#room=…) link.
+import { otherGame } from './hosts.js';
+
 const alphabet = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 const similar = { А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', К: 'K', М: 'M', Р: 'P', Т: 'T', Х: 'X', У: 'Y' };
 export function cleanCode(value) {
@@ -40,6 +42,17 @@ export function inviteLink(loc, code, meet) {
   const base = loc.origin + loc.pathname;
   const valid = cleanCode(code);
   return valid ? base + '?room=' + valid + (meet ? '&meet=1' : '') : base;
+}
+// No arbitrary URL, tracking parameters, local profile or score credential
+// should cross to the alternate address. Only keep known game destinations.
+export function backupLink(loc) {
+  const base = otherGame(loc);
+  if (!base) return '';
+  const { code, meet } = readInvite(loc);
+  if (code) return inviteLink(new URL(base), code, meet);
+  const known =
+    /^#(meet|rooms|graphics|repair|convoy|night|ice|66|practice|salon|stats|cars|clips|(?:assembly-)?210[456])$/;
+  return base + (known.test(loc.hash) ? loc.hash : '');
 }
 export function cleanAddress(loc) {
   const url = new URL(loc.href);

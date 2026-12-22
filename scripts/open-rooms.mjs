@@ -7,6 +7,8 @@ import { mkdir } from 'node:fs/promises';
 
 const server = await preview({ preview: { host: '127.0.0.1', open: false, port: 4205 } });
 const root = server.resolvedUrls.local[0];
+const withMirror = process.argv.includes('--mirror');
+const mirror = 'http://127.0.0.1:8796/play/';
 const shots = process.argv.includes('--shots'),
   wk = process.argv.includes('--webkit'),
   mixed = process.argv.includes('--mixed');
@@ -77,7 +79,9 @@ async function tab(name, first = false, hash = '#rooms', direct = false, index =
     },
     { name, first, direct }
   );
-  await p.goto(root + '?lite=1' + hash);
+  const address = withMirror && pages.length > 1 ? mirror : root;
+  await p.goto(address + '?lite=1' + hash);
+  if (withMirror && pages.length > 1) assert.equal(new URL(p.url()).pathname, '/play/');
   if (first) {
     await p.locator('#nickname').fill(name);
     await p.locator('#pilotCountry').selectOption('RU');

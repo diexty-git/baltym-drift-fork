@@ -2,12 +2,12 @@
 // The host still owns the roster, rules, chat, collisions and start times.
 // The service sees short-lived game packets and sealed call setup only.
 // No audio, plaintext SDP or ICE data is sent through the backup server.
-import { RESULTS_SITE } from './stats.js';
+import { RESULTS_SITE, sameService } from './hosts.js';
 import { validState } from './netcode.js';
 
 export const viaRadio = (id) => typeof id === 'string' && /^via-[a-f0-9]{24}$/.test(id);
 export function radioEndpoint() {
-  if (location.origin === 'https://ilyachet57-svg.github.io') return RESULTS_SITE + '/api/radio';
+  if (sameService(location.origin)) return RESULTS_SITE + '/api/radio';
   if (import.meta.env?.VITE_RADIO_URL) return import.meta.env.VITE_RADIO_URL;
   return ['127.0.0.1', 'localhost'].includes(location.hostname) ? 'http://127.0.0.1:8796/api/radio' : '';
 }
@@ -245,7 +245,7 @@ export class RadioRoom {
         method: 'POST',
         credentials: 'omit',
         cache: 'no-store',
-        referrerPolicy: 'no-referrer',
+        referrerPolicy: 'origin',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify(request),
         keepalive: keep,

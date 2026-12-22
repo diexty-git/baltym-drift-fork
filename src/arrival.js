@@ -1,6 +1,14 @@
 // Built into the opening HTML. No chunk, font, web storage or canvas is
 // required to see an invitation, copy it or switch to the system browser.
-import { readInvite, inviteLink, externalLink, browserChoice, inviteMode, whenVisible } from './invites.js';
+import {
+  backupLink,
+  readInvite,
+  inviteLink,
+  externalLink,
+  browserChoice,
+  inviteMode,
+  whenVisible,
+} from './invites.js';
 
 const by = (id) => document.getElementById(id);
 const shell = by('loading');
@@ -20,18 +28,26 @@ const url = invite.code
   ? inviteLink(location, invite.code, invite.meet)
   : location.origin +
     location.pathname +
-    (/^#(meet|rooms|graphics|convoy|night|ice|66|practice|salon|stats|cars|clips)$/.test(location.hash)
+    (/^#(meet|rooms|graphics|repair|convoy|night|ice|66|practice|salon|stats|cars|clips)$/.test(location.hash)
       ? location.hash
       : new URLSearchParams(location.search).get('venue') === '1'
         ? '#meet'
         : '');
 const other = externalLink(url, platform);
+const backup = backupLink(location);
 const show = (id) => (by(id).hidden = false);
 const slow = (msg) => {
   if (shell.hidden) return;
   show('arrival-tools');
   show('arrival-retry');
   show('arrival-lite');
+  if (backup) {
+    const link = by('arrival-backup');
+    link.href = backup;
+    link.textContent = invite.code ? 'Запасной вход · ' + invite.code : 'Открыть запасной адрес';
+    link.hidden = false;
+    by('arrival-help').textContent = 'На запасном адресе те же комнаты. Ник и гараж сохраняются отдельно.';
+  }
   if (msg) {
     status.textContent = msg;
     shell.classList.add('blocked');

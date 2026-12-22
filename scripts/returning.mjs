@@ -3,7 +3,12 @@
 export async function returning(page) {
   await page.addInitScript(() => {
     if (window !== top) return;
-    if (location.origin === 'https://ilyachet57-svg.github.io' && !localStorage.getItem('baltym-results-v1'))
+    if (
+      ['https://ilyachet57-svg.github.io', 'https://baltym-drift-results.ilyachet57.chatgpt.site'].includes(
+        location.origin
+      ) &&
+      !localStorage.getItem('baltym-results-v1')
+    )
       localStorage.setItem(
         'baltym-results-v1',
         JSON.stringify({

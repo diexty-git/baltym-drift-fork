@@ -3,6 +3,9 @@
 const prefix = 'baltym-drift:' + self.registration.scope + ':';
 const version = prefix + 'BUILD_ID';
 const files = ['ASSETS'];
+const lengths = ['FILE_SIZES'];
+const sizeByURL = new Map(files.map((file, i) => [new URL(file, self.registration.scope).href, lengths[i]]));
+const immutable = (url) => /\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css|bin|woff2?)$/.test(url);
 const urls = new Set(files.map((path) => new URL(path, self.registration.scope).href));
 const index = new URL('index.html', self.registration.scope).href;
 // Detailed under-bonnet geometry is requested only by the showroom.
@@ -20,16 +23,51 @@ self.addEventListener('install', (event) => {
       const entry = files.filter((name) => /^assets\/(index|world)-[\w-]+\.(css|js)$/.test(name));
       const store = async (url) => {
         const download = async (source) => {
-          const response = await fetch(source, { cache: 'reload' });
-          if (!response.ok) throw new Error('Incomplete game download');
-          if (url === index) {
-            // The CDN can still serve the previous HTML with status 200.
-            // Only activate a complete shell for this exact release.
-            const page = await response.clone().text();
-            if (!page.includes('</html>') || !entry.every((name) => page.includes(name)))
-              throw new Error('Game version changed during install');
+          // The tab has usually fetched the hashed game files already.
+          // Reuse that exact download. A cold retry always uses the network.
+          const reuse = source === url && immutable(url);
+          const control = typeof AbortController === 'function' ? new AbortController() : null;
+          const limit = control && setTimeout(() => control.abort(), 22000);
+          try {
+            const response = await fetch(source, {
+              cache: reuse ? 'force-cache' : 'reload',
+              signal: control?.signal,
+              priority: 'low',
+            });
+            if (response.status !== 200) throw new Error('Incomplete game download');
+            // Check the decoded length (the compressed HTTP size may differ).
+            // A truncated 200 must not replace the last usable offline copy.
+            const expected = sizeByURL.get(url);
+            if (
+              Number.isInteger(expected) &&
+              url !== index &&
+              (await response.clone().arrayBuffer()).byteLength !== expected
+            )
+              throw new Error('Incomplete game asset');
+            if (url === index) {
+              // The CDN can still serve the previous HTML with status 200.
+              // Only activate a complete shell for this exact release.
+              const page = await response.clone().text();
+              if (!page.includes('</html>') || !entry.every((name) => page.includes(name)))
+                throw new Error('Game version changed during install');
+              // Static hosts can redirect index.html to the directory URL.
+              // A navigation cannot use that redirected response offline.
+              // Cache the checked HTML at its canonical key with no redirect
+              // history, preserving policy headers but not transport lengths.
+              if (response.redirected) {
+                if (new URL(response.url).origin !== new URL(index).origin)
+                  throw new Error('Unexpected game origin');
+                const headers = new Headers(response.headers);
+                for (const key of ['content-encoding', 'content-length', 'transfer-encoding'])
+                  headers.delete(key);
+                await cache.put(url, new Response(page, { headers }));
+                return;
+              }
+            }
+            await cache.put(url, response);
+          } finally {
+            if (limit) clearTimeout(limit);
           }
-          await cache.put(url, response);
         };
         try {
           await download(url);
@@ -42,7 +80,23 @@ self.addEventListener('install', (event) => {
         }
       };
       try {
-        await Promise.all([...urls].filter((url) => !onDemand(url)).map(store));
+        // Keep room for the first invitation, drivers and voice setup on a
+        // small connection. Failed installs cannot evict the previous build.
+        const queue = [...urls].filter((url) => !onDemand(url));
+        let next = 0,
+          failure;
+        const copy = async () => {
+          while (!failure && next < queue.length) {
+            const url = queue[next++];
+            try {
+              await store(url);
+            } catch (e) {
+              failure = e || new Error('Download failed');
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, queue.length) }, copy));
+        if (failure) throw failure;
       } catch (error) {
         await caches.delete(version);
         throw error;

@@ -1,4 +1,5 @@
 import { returning } from './returning.mjs';
+import { otherGame } from '../src/hosts.js';
 import { setupVoice, checkVoice, drivingVoice, leftVoice } from './voice-check.mjs';
 const voiceTest = process.argv.includes('--voice');
 const mixed = process.argv.includes('--mixed');
@@ -21,6 +22,8 @@ const b = await chromium.launch({
   ],
 });
 const url = process.argv[2] || 'http://127.0.0.1:4175/';
+const alternate = process.argv.includes('--mirror') ? otherGame(new URL(url)) : '';
+if (process.argv.includes('--mirror')) assert.ok(alternate, 'Expected one of the two published game URLs');
 const pages = [],
   errors = [];
 async function open(i, hash = '') {
@@ -77,7 +80,9 @@ async function open(i, hash = '') {
       'Пилот ' + (i + 1)
     );
   await returning(p);
-  await p.goto(url + hash, { waitUntil: 'domcontentloaded' });
+  const source = alternate && i % 2 ? alternate : url;
+  await p.goto(source + hash, { waitUntil: 'domcontentloaded' });
+  assert.equal(new URL(p.url()).origin, new URL(source).origin);
   if (!hash) {
     await p.locator('.home').waitFor();
     await p.locator('[data-action=online]').click();

@@ -84,12 +84,14 @@ await writeFile(
     )
 );
 const hash = createHash('sha256').update(template);
+const sizes = [];
 let bytes = 0,
   kitBytes = 0,
   panelBytes = 0;
 for (const name of assets) {
   const file = await readFile(join(output, name));
   hash.update(name).update(file);
+  sizes.push(file.length);
   if (/^assets\/coachwork-[\w-]+\.bin$/.test(name)) panelBytes = file.length;
   if (/^assets\/service-bay-[\w-]+\.bin$/.test(name)) kitBytes = file.length;
   else bytes += file.length;
@@ -100,6 +102,7 @@ const worker = template
   .replace("'KIT_BYTES'", String(kitBytes))
   .replace("'PANEL_BYTES'", String(panelBytes))
   .replace("'BUILD_ID'", JSON.stringify(id))
+  .replace("['FILE_SIZES']", JSON.stringify(sizes))
   .replace("['ASSETS']", JSON.stringify(assets));
 await writeFile(join(output, 'sw.js'), worker);
 console.log(

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  backupLink,
   browserChoice,
   readInvite,
   pastedInvite,
@@ -15,6 +16,24 @@ import { CODE, roomCode } from '../src/netcode.js';
 
 const base = 'https://example.test/baltym-drift/';
 const open = (suffix) => new URL(base + suffix);
+
+test('backup uses the same room and venue and drops unrelated parameters on both addresses', () => {
+  const a = 'https://ilyachet57-svg.github.io/baltym-drift/';
+  const b = 'https://baltym-drift-results.ilyachet57.chatgpt.site/play/';
+  for (const [main, mirror] of [
+    [a, b],
+    [b, a],
+  ]) {
+    assert.equal(
+      backupLink(new URL(main + '?room=ABC234&meet=1&via=browser#other')),
+      mirror + '?room=ABC234&meet=1'
+    );
+    assert.equal(backupLink(new URL(main + '?lite=1#room=QWERTY')), mirror + '?room=QWERTY');
+    assert.equal(backupLink(new URL(main + '?v=123#rooms')), mirror + '#rooms');
+    assert.equal(backupLink(new URL(main + '?unrelated=test#extra')), mirror);
+  }
+  assert.equal(backupLink(open('#rooms')), '');
+});
 
 test('Share a private race or meet without a hash or the inviter’s other query parameters', () => {
   for (const meet of [false, true]) {
