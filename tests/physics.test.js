@@ -88,8 +88,12 @@ test('VAZ-21004 has independent stage-based engine and gearbox physics', () => {
 });
 
 test('VAZ-21004 engine swaps use factory stock ratings and their own gearboxes', () => {
-  const m57 = new Car({ model: 3, engineSwap: 0 });
-  const jz = new Car({ model: 3, engineSwap: 1 });
+  const stock = new Car({ model: 3, engineSwap: 0 });
+  const m57 = new Car({ model: 3, engineSwap: 1 });
+  const jz = new Car({ model: 3, engineSwap: 2 });
+  assert.equal(stock.spec.engine.name, 'Штатный 1.8');
+  assert.equal(stock.spec.hp, 135);
+  assert.equal(stock.spec.gearbox, null);
   assert.equal(m57.spec.engine.name, 'M57 Bi-Turbo');
   assert.equal(m57.spec.hp, 286);
   assert.equal(m57.spec.engine.peakTorqueNm, 580);
@@ -100,12 +104,14 @@ test('VAZ-21004 engine swaps use factory stock ratings and their own gearboxes',
   assert.equal(jz.spec.engine.peakTorqueNm, 451);
   assert.equal(jz.spec.engine.torqueRpm, 3600);
   assert.deepEqual(jz.spec.gearbox.ratios, [3.724, 2.246, 1.541, 1.205, 1, 0.818]);
+  drive(stock, 8, { gas: 1 });
   drive(m57, 8, { gas: 1 });
   drive(jz, 8, { gas: 1 });
-  assert.ok(Number.isFinite(m57.speed) && Number.isFinite(jz.speed));
+  assert.ok(Number.isFinite(stock.speed) && Number.isFinite(m57.speed) && Number.isFinite(jz.speed));
+  assert.ok(stock.rpm <= stock.spec.engine.revLimit);
   assert.ok(m57.rpm <= m57.spec.engine.revLimit);
   assert.ok(jz.rpm <= jz.spec.engine.revLimit);
-  assert.ok(new Car({ model: 3, engineSwap: 1, engine: 3 }).spec.hp > jz.spec.hp);
+  assert.ok(new Car({ model: 3, engineSwap: 2, engine: 3 }).spec.hp > jz.spec.hp);
 });
 
 test('Long mixed input is finite in every car and assistance mode', () => {
