@@ -91,12 +91,42 @@ export const ENGINE_SWAPS_21004 = [
   },
 ];
 
+// BMW E36 325i (M50B25) prototype. Peak ratings are reference values;
+// intermediate torque points and final-drive calibration are gameplay approximations.
+const BMW_E36_325I = {
+  id: 'bmw-e36-m50b25',
+  name: 'BMW E36 325i',
+  code: 'M50B25',
+  description: '2.5 бензин · атмосферная рядная шестёрка',
+  fuel: 'Бензин',
+  factoryHp: 192,
+  factoryTorqueNm: 245,
+  powerRpm: 5900,
+  torqueRpm: 4000,
+  idleRpm: 750,
+  revLimit: 6500,
+  shiftUpRpm: 6200,
+  shiftDownRpm: 2600,
+  throttleResponse: 10,
+  efficiency: 0.9,
+  torqueCurve: [
+    [750, 160], [1000, 180], [1500, 205], [2000, 220],
+    [2500, 232], [3000, 240], [4000, 245], [4500, 242],
+    [5000, 238], [5500, 235], [5900, 232], [6300, 210], [6600, 0],
+  ],
+  gearbox: {
+    name: '5-speed manual · prototype',
+    ratios: [4.23, 2.52, 1.66, 1.22, 1.0],
+    finalDrive: 3.15,
+  },
+  stageMultipliers: [1, 1.08, 1.18, 1.32],
+};
 export const ENGINE_STAGE_LABELS = ['Сток', 'Stage 1', 'Stage 2', 'Stage 3'];
 export const ENGINE_SWAP_COST = 5000;
 
 export function engineSetup(model, swap = 0, stage = 0) {
-  if (model !== 3) return null;
-  const selected = ENGINE_SWAPS_21004[swap] ?? ENGINE_SWAPS_21004[0];
+  if (model !== 3 && model !== 4) return null;
+  const selected = model === 4 ? BMW_E36_325I : ENGINE_SWAPS_21004[swap] ?? ENGINE_SWAPS_21004[0];
   const level = Math.max(0, Math.min(3, stage | 0));
   const multiplier = selected.stageMultipliers[level];
   const curve = selected.torqueCurve.map(([rpm, torque]) => [rpm, Math.round(torque * multiplier)]);

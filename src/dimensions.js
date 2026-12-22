@@ -33,7 +33,7 @@ function measure(model) {
     pipe: estate ? 0.491 : six ? 0.336 : 0.343,
   };
 }
-const measurements = [0, 1, 2, 2].map(measure);
+const measurements = [0, 1, 2, 2, 1].map(measure); // E36 prototype uses 2106 sedan proportions.
 export const dimensions = (model) => measurements[model] || measurements[0];
 
 export function mirrorMount(six, side) {

@@ -18,9 +18,10 @@ const sound = (p) =>
 const full = () => btn(document.fullscreenElement ? 'shrink' : 'fullscreen', 'fullscreen', 'На весь экран');
 const vehicleSelector = (p) => {
   const c = vehicleSpec(current(p));
+  const badge = c.brand ? `${c.brand} ${c.id}` : `ВАЗ-${c.id}`;
   return `<div class="modelPicker">${btn('prev', 'prev-car', 'Предыдущая машина')}
     <button class="modelName" data-action="garage" aria-label="Открыть гараж">
-      <strong>ВАЗ-${c.id}</strong><span>${c.motor} л <i></i> ${c.hp} л.с. <i></i> RWD</span>
+      <strong>${badge}</strong><span>${c.motor} л <i></i> ${c.hp} л.с. <i></i> RWD</span>
     </button>${btn('next', 'next-car', 'Следующая машина')}
   </div>`;
 };

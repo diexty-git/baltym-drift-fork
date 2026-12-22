@@ -114,9 +114,24 @@ test('VAZ-21004 engine swaps use factory stock ratings and their own gearboxes',
   assert.ok(new Car({ model: 3, engineSwap: 2, engine: 3 }).spec.hp > jz.spec.hp);
 });
 
+test('BMW E36 325i prototype has its own engine, gearing and Stage tuning', () => {
+  const stock = new Car({ model: 4, engine: 0 });
+  const stage3 = new Car({ model: 4, engine: 3 });
+  assert.equal(stock.spec.engine.name, 'BMW E36 325i');
+  assert.equal(stock.spec.engine.code, 'M50B25');
+  assert.equal(stock.spec.hp, 192);
+  assert.equal(stock.spec.engine.peakTorqueNm, 245);
+  assert.equal(stock.spec.gearbox.ratios.length, 5);
+  assert.equal(stock.spec.mass, 1390);
+  assert.ok(stage3.spec.hp > stock.spec.hp);
+  drive(stock, 8, { gas: 1 });
+  drive(stage3, 8, { gas: 1 });
+  assert.ok(Number.isFinite(stock.speed) && stock.speed > 0);
+  assert.ok(Number.isFinite(stage3.speed) && stage3.speed > stock.speed);
+});
 test('Long mixed input is finite in every car and assistance mode', () => {
   const rnd = random(57);
-  for (let model = 0; model < 4; model++)
+  for (let model = 0; model < 5; model++)
     for (let mode = 0; mode < 3; mode++) {
       const c = new Car({ model, rack: 3, engine: 3, tires: 3, springs: 3 });
       for (let i = 0; i < 410; i++) {
