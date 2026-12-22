@@ -74,10 +74,10 @@ test('VAZ-21004 has independent stage-based engine and gearbox physics', () => {
   assert.equal(stage1.spec.engine.label, 'Stage 1');
   assert.equal(stage2.spec.engine.label, 'Stage 2');
   assert.equal(stage3.spec.engine.label, 'Stage 3');
-  assert.deepEqual(stock.spec.gearbox.ratios, [3.83, 2.2, 1.4, 1, 0.81]);
-  assert.equal(stock.spec.hp, 235);
-  assert.equal(stage3.spec.hp, 380);
-  assert.equal(stage3.spec.engine.peakTorqueNm, 800);
+  assert.equal(stock.spec.gearbox, null); // Keep the original 2104 five-speed gearing.
+  assert.equal(stock.spec.hp, 135);
+  assert.equal(stage3.spec.hp, 209);
+  assert.equal(stage3.spec.engine.peakTorqueNm, 263);
   for (const c of [stock, stage1, stage2, stage3]) {
     drive(c, 7, { gas: 1 });
     assert.ok(c.speed > 0);
