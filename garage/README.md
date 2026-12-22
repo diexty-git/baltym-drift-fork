@@ -63,6 +63,20 @@ npm run build
 
 Из игрового шасси берутся опорные сечения кузова, колёсная база, посадочные точки зеркал и дверей. В Blender строятся капоты, крышки багажника, ручки, зеркала, оптика, решётки и бамперы. После вычисления модификаторов эти сетки попадают в `src/coachwork.bin`. Совпадающие части хранятся один раз. Позиции округляются до 0,1 мм. На телефоне детали встраиваются в существующие материалы при сборке машины. Дальние участники используют облегчённую геометрию. Салон от первого лица и поведение автомобиля остаются в движке игры.
 
+## Ролик сборки
+
+[Смотреть в студии](https://ilyachet57-svg.github.io/baltym-drift/models/#assembly-2105) · [Скачать MP4](https://ilyachet57-svg.github.io/baltym-drift/models/assembly.mp4)
+
+14 секунд, 420 кадров, 30 кадров в секунду, 1600 × 900, без звука. Между планами меняется модель. Внутри каждого плана движение рассчитывает Blender с дробным шагом по шкале анимации.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/parts_film.py -- --preview
+blender -b --factory-startup --python-exit-code 1 -P scripts/blender/parts_film.py
+node scripts/blender/parts_film.mjs
+```
+
+Для проверки монтажа достаточно первой команды. С флагом `--resume` вторая пропускает уже рассчитанные кадры в `qa/coachwork/workshop/sequence`. Для последней команды нужны FFmpeg с поддержкой libx264 и FFprobe. Скрипт проверяет все кадры, длительность и декодирование файла до записи в `public/models`.
+
 ## Заезд №66
 
 [Открыть сцену в Blender](Baltym-66.blend) · [Посмотреть первый кадр](../public/models/shot.jpg) · [Видео из Blender](https://ilyachet57-svg.github.io/baltym-drift/models/#blender) · [Продолжить занос в игре](https://ilyachet57-svg.github.io/baltym-drift/#66)

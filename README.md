@@ -30,6 +30,8 @@
 
 [Студия и сравнение снимков из игры](https://ilyachet57-svg.github.io/baltym-drift/models/) · [ВАЗ-2105](https://ilyachet57-svg.github.io/baltym-drift/#2105) · [ВАЗ-2106](https://ilyachet57-svg.github.io/baltym-drift/#2106) · [ВАЗ-2104](https://ilyachet57-svg.github.io/baltym-drift/#2104)
 
+[Смотреть сборку в Blender, 14 секунд](https://ilyachet57-svg.github.io/baltym-drift/models/#assembly-2105) · [Скачать MP4](https://ilyachet57-svg.github.io/baltym-drift/models/assembly.mp4)
+
 [Разобрать ВАЗ-2105](https://ilyachet57-svg.github.io/baltym-drift/#assembly-2105) · [Заглянуть под капот ВАЗ-2106](https://ilyachet57-svg.github.io/baltym-drift/#engine-2106) · [Рассмотреть салон ВАЗ-2104](https://ilyachet57-svg.github.io/baltym-drift/#doors-2104) · [Открыть пятую дверь](https://ilyachet57-svg.github.io/baltym-drift/#boot-2104)
 
 Нажми **«Разобрать»** и поверни машину. Отдельно видны колёса, подвеска, бамперы, фары, крылья, двери, крыша, сиденья и двигатель. **«Собрать»** возвращает их на место. У собранной машины можно открыть капот, двери и багажник вместе или по отдельности. У универсала пятая дверь поднимается вместе со стеклом и дворником. Коснись детали, чтобы рассмотреть её вблизи. Ещё одно касание вернёт общий план. Переключай модели стрелками, чтобы сравнить одинаковые узлы.

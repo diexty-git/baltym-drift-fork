@@ -276,11 +276,52 @@
         border-radius: 10px;
         border: 1px solid var(--edge);
       }
+      #watch {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 6px;
+        padding: 0 12px;
+        width: auto;
+        background: #c3441c;
+        border-color: #e16c45;
+        font-size: 14px;
+        font-weight: 670;
+        white-space: nowrap;
+      }
+      #watch svg {
+        width: 13px;
+        height: 13px;
+        fill: currentColor;
+      }
+      @media (max-width: 359px) {
+        #watch {
+          padding: 0 6px;
+          font-size: 12px;
+        }
+        .tools {
+          gap: 4px;
+        }
+        .tools #count {
+          margin-inline: 3px;
+        }
+      }
+      @media (orientation: landscape) and (max-height: 540px) {
+        .tools {
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        #watch {
+          flex: 1 0 92%;
+          height: 36px;
+        }
+      }
       .tools svg {
         width: 21px;
         height: 21px;
       }
       #count {
+        white-space: nowrap;
         font-variant-numeric: tabular-nums;
         font-size: 13px;
         color: var(--sub);
@@ -637,6 +678,42 @@
           height: 32px;
         }
       }
+      @media (orientation: landscape) and (max-height: 348px) {
+        main {
+          row-gap: 7px;
+        }
+        header {
+          min-height: 45px;
+        }
+        .heading {
+          margin: 0;
+          gap: 4px;
+        }
+        .modebar {
+          gap: 6px;
+        }
+        .stage {
+          align-self: center;
+          max-width: calc((100svh - 51px) * 1.77778);
+        }
+      }
+      @media (orientation: landscape) and (max-height: 305px) {
+        .heading > div {
+          display: none;
+        }
+        .tools {
+          gap: 5px;
+        }
+        .tools #count {
+          margin: 0 3px;
+        }
+        #watch {
+          height: 32px;
+        }
+        .mode button {
+          min-height: 33px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -710,6 +787,9 @@
           </button>
         </div>
         <div class="tools row" id="tools">
+          <button id="watch" aria-label="Смотреть сборку трёх машин в Blender, 14 секунд" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v20l16-10Z" /></svg>Видео · 14 с
+          </button>
           <button id="prev" aria-label="Предыдущий ракурс">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="m15 5-7 7 7 7" />
@@ -730,6 +810,15 @@
             ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 10V4h6M14 4h6v6M4 14v6h6M14 20h6v-6" /></svg
           ></a>
+        </div>
+        <div class="film-controls row" role="group" id="assembly-tools" aria-label="Ролик сборки" hidden>
+          <button id="photos">К снимкам</button>
+          <a href="assembly.mp4" download="Baltym-assembly.mp4">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" />
+            </svg>
+            MP4
+          </a>
         </div>
         <div class="film-controls row" role="group" id="clips" aria-label="Вариант заезда" hidden>
           <button data-clip="blender" aria-pressed="true">Blender</button>
@@ -855,12 +944,12 @@
         rev = 0;
       const pick = () => {
         const key = location.hash.slice(1);
-        const parts = /^(parts|open|inside|engine|boot|chassis)-(210[456])$/.exec(key);
+        const parts = /^(parts|assembly|open|inside|engine|boot|chassis)-(210[456])$/.exec(key);
         car = parts ? parts[2] : owns(cars, key) ? key : '2105';
         if (owns(films, key)) {
           clip = key;
           mode = 'film';
-        } else if (parts) mode = 'parts';
+        } else if (parts) mode = key.startsWith('assembly-') ? 'assembly' : 'parts';
         else if (mode !== 'game') mode = 'studio';
         index = parts ? Math.max(0, modes.parts.indexOf(parts[1])) : 0;
         draw();
@@ -881,11 +970,11 @@
       }
       function play() {
         const current = rev;
-        if (mode !== 'film') return;
+        if (mode !== 'film' && mode !== 'assembly') return;
         $('start').hidden = true;
         movie.hidden = false;
-        movie.poster = 'shot.jpg';
-        if (!movie.hasAttribute('src')) movie.src = films[clip].src;
+        movie.poster = mode === 'assembly' ? src('parts') : 'shot.jpg';
+        if (!movie.hasAttribute('src')) movie.src = mode === 'assembly' ? 'assembly.mp4' : films[clip].src;
         movie.play()?.catch((err) => {
           if (current !== rev || err.name === 'AbortError') return;
           if (err.name === 'NotAllowedError') $('start').hidden = false;
@@ -894,9 +983,12 @@
       }
       $('start').onclick = play;
       movie.onerror = () => {
-        if (mode === 'film' && movie.hasAttribute('src') && movie.error) $('error').hidden = false;
+        if ((mode === 'film' || mode === 'assembly') && movie.hasAttribute('src') && movie.error)
+          $('error').hidden = false;
       };
       function filmView(go) {
+        $('start').setAttribute('aria-label', 'Смотреть заезд');
+        movie.setAttribute('aria-label', 'ВАЗ-2105 №66 в заносе на Балтыме');
         const film = films[clip];
         for (const b of document.querySelectorAll('[data-clip]'))
           b.setAttribute('aria-pressed', b.dataset.clip === clip);
@@ -923,7 +1015,7 @@
         for (const b of document.querySelectorAll('[data-car]'))
           b.setAttribute('aria-pressed', b.dataset.car === car);
         for (const b of document.querySelectorAll('[data-mode]'))
-          b.setAttribute('aria-pressed', b.dataset.mode === mode);
+          b.setAttribute('aria-pressed', b.dataset.mode === (mode === 'assembly' ? 'parts' : mode));
         $('title').textContent = data[0];
         $('tag').textContent = 'ВАЗ-' + car + ' · ' + data[1];
         $('file').textContent = 'ВАЗ-' + car + '.blend';
@@ -932,9 +1024,27 @@
         $('jump').textContent = 'Открыть «' + data[2] + '» в игре →';
         $('drive').href = $('jump').href = '../#' + car;
         $('film').hidden = car !== '2105';
-        $('badge').hidden = $('tools').hidden = mode === 'film';
+        $('watch').hidden = mode !== 'parts';
+        $('assembly-tools').hidden = mode !== 'assembly';
+        $('badge').hidden = $('tools').hidden = mode === 'film' || mode === 'assembly';
         $('clips').hidden = mode !== 'film';
         if (mode === 'film') return filmView(go);
+        if (mode === 'assembly') {
+          $('slide').hidden = $('notice').hidden = true;
+          $('photo').src = src('parts');
+          $('photo').alt = 'ВАЗ-' + car + ' по частям';
+          $('photo').hidden = false;
+          $('caption').textContent = 'Сборка трёх машин · 14 с';
+          $('copy').textContent =
+            'Под капотом «пятёрки», в салоне «шестёрки» и у пятой двери «четвёрки». В финале детали возвращаются на свои места. Анимация в Blender, без звука.';
+          $('drive').href = $('jump').href = '../#assembly-' + car;
+          $('jump').textContent = 'Собрать ВАЗ-' + car + ' в игре →';
+          $('start').setAttribute('aria-label', 'Смотреть сборку');
+          movie.setAttribute('aria-label', 'Разборка и сборка трёх машин в Blender');
+          if (go) play();
+          else $('start').hidden = false;
+          return;
+        }
         const photo = src(modes[mode][index]),
           previous = src(index ? 'old' : 'before');
         $('caption').textContent = compare ? 'Два снимка из игры' : 'ВАЗ-' + car + ' · ' + data[3];
@@ -981,7 +1091,8 @@
       }
       for (const btn of document.querySelectorAll('[data-car]'))
         btn.onclick = () => {
-          location.hash = (mode === 'parts' ? modes.parts[index] + '-' : '') + btn.dataset.car;
+          location.hash =
+            (mode === 'parts' || mode === 'assembly' ? modes.parts[index] + '-' : '') + btn.dataset.car;
         };
       for (const btn of document.querySelectorAll('[data-mode]'))
         btn.onclick = () => {
@@ -1000,6 +1111,16 @@
           history.replaceState(null, '', '#' + clip);
           draw(true);
         };
+      $('watch').onclick = () => {
+        mode = 'assembly';
+        history.replaceState(null, '', '#assembly-' + car);
+        draw(true);
+      };
+      $('photos').onclick = () => {
+        mode = 'parts';
+        history.replaceState(null, '', '#' + modes.parts[index] + '-' + car);
+        draw();
+      };
       function rotate(d) {
         const n = modes[mode].length;
         index = (index + d + n) % n;
@@ -1013,6 +1134,7 @@
       addEventListener('keydown', (e) => {
         if (
           mode !== 'film' &&
+          mode !== 'assembly' &&
           e.target.tagName !== 'INPUT' &&
           (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
         )

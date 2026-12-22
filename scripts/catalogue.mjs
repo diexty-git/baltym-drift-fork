@@ -239,6 +239,40 @@ try {
   await page.locator('[data-car="2104"]').tap();
   await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2104-show.jpg'));
   assert.ok(await video.evaluate((v) => v.paused && !v.hasAttribute('src')));
+  // A shared assembly short is available from every car, separate from
+  // the two passes on the ice. Direct links wait for a play gesture.
+  await page.goto(root + 'models/#assembly-2106');
+  await page.locator('#start').waitFor();
+  assert.equal(await video.getAttribute('src'), null);
+  assert.equal(await page.locator('[data-mode=parts]').getAttribute('aria-pressed'), 'true');
+  assert.ok((await page.locator('#jump').getAttribute('href')).endsWith('#assembly-2106'));
+  assert.equal(await page.locator('#assembly-tools a').getAttribute('href'), 'assembly.mp4');
+  await page.locator('#photos').tap();
+  await waitImg();
+  await page.locator('#next').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2106-open.jpg'));
+  await page.locator('#watch').tap();
+  assert.equal(new URL(page.url()).hash, '#assembly-2106');
+  assert.equal(await video.getAttribute('src'), 'assembly.mp4');
+  if (mp4) {
+    await page.waitForFunction(() => document.querySelector('video').currentTime > 0.04);
+    assert.ok(Math.abs((await video.evaluate((v) => v.duration)) - 14) < 0.061);
+    if (!wk) assert.equal(await video.evaluate((v) => v.videoWidth), 1600);
+  } else await page.locator('#error').waitFor();
+  await screen('build-film');
+  await page.locator('#photos').tap();
+  await waitImg();
+  assert.ok((await page.locator('#photo').getAttribute('src')).endsWith('2106-open.jpg'));
+  assert.ok(await video.evaluate((v) => v.paused && !v.hasAttribute('src')));
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.locator('[data-car="2105"]').tap();
+  // Changing models keeps the selected view, including after video playback.
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-open.jpg'));
+  assert.equal(new URL(page.url()).hash, '#open-2105');
+  await page.locator('#prev').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-parts.jpg'));
+  assert.equal(new URL(page.url()).hash, '#parts-2105');
+  await screen('build-narrow');
   assert.deepEqual(issues, []);
   console.log(
     tag,
