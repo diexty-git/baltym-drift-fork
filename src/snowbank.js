@@ -37,6 +37,7 @@ export function bankMaterial(maps) {
       blocker,
       lightsOn,
       dusk,
+      fixtures: maps.ice.fixtures,
     },
     vertexShader: `
       varying vec3 p,n,col;
@@ -57,6 +58,7 @@ export function bankMaterial(maps) {
       varying vec2 compaction;
       uniform sampler2D snowNormal,heightTex;
       uniform vec3 snowColor,sun,sunTint,fogColor;
+      uniform vec3 fixtures[2];
       uniform float haze;
       ${headlamps}
       ${sunOcclusion}
@@ -74,6 +76,15 @@ export function bankMaterial(maps) {
         snow*=vec3(.68,.74,.85)+sunTint*(.065+.47*max(0.,light))+.13*light;
         snow*=1.-.20*compaction.x+.16*compaction.y*(1.-compaction.x);
         snow*=1.-vec3(1.,.87,.68)*castShade(p);
+        if(dusk>.23){
+          for(int i=0;i<2;i++){
+            vec3 light=fixtures[i]-p;
+            float d2=dot(light,light);
+            float pool=1.-smoothstep(42.,258.,d2);
+            float incidence=max(.0,dot(slope,normalize(light)));
+            snow+=vec3(.23,.14,.069)*pool*dusk*(.27+.73*incidence)*ao;
+          }
+        }
         snow+=lightSpill(p,normal,.44)*(.5+h);
         float d=length(cameraPosition-p);
         gl_FragColor=vec4(mix(snow,fogColor,1.-exp(-haze*haze*d*d)),1.);
@@ -129,6 +140,20 @@ export function drift(bank, points, rnd, height = 1, scale = 1) {
     }
   }
   const pos = (i, j) => new T.Vector3().fromArray(bank.p, (base + ((i + rows) % rows) * width + j) * 3);
+  // The narrow rear mirror and the ice share a continuous lower-resolution
+  // crest. Reuse vertices so the optical views inherit the same snow dents.
+  const coarse = (bank.opticalIndices ??= []);
+  const step = rows > 500 ? 3 : 2;
+  const profile = [0, 3, 5, 7, 9];
+  for (let i = 0; i < rows; i += step) {
+    const a = base + i * width;
+    const b = base + (i + step >= rows ? 0 : i + step) * width;
+    for (let j = 1; j < profile.length; j++) {
+      const left = profile[j - 1],
+        right = profile[j];
+      coarse.push(a + left, b + left, a + right, b + left, b + right, a + right);
+    }
+  }
   for (let i = 0; i < rows; i++)
     for (let j = 0; j < width; j++) {
       const v = pos(i + 1, j).sub(pos(i - 1, j)),

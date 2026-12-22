@@ -43,14 +43,14 @@ export const WEATHER = [
   {
     name: 'Ночь',
     tint: 0x354d78,
-    fog: 0x3d506d,
+    fog: 0x354862,
     sun: 0xa4c5ff,
-    power: 0.71,
+    power: 0.57,
     top: 0xc1d5ff,
-    fill: 0.75,
-    snow: 0x425779,
+    fill: 0.58,
+    snow: 0x30415e,
     dir: [-0.71, 0.263, 0.68],
-    flakes: 0.55,
+    flakes: 0.67,
   },
 ];
 
@@ -99,7 +99,9 @@ export async function loadMaps() {
   sky.wrapS = T.RepeatWrapping;
   for (const tex of [normal, disp]) {
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    tex.anisotropy = 4;
+    // Isotropic trilinear filtering stops fine normal noise sparkling at
+    // grazing angles. Reserve anisotropic filtering for text and markings.
+    tex.anisotropy = 1;
   }
   const maps = { sky, normal, disp, glow: glowMap(), contact: contactTexture() };
   for (const tex of Object.values(maps)) tex.userData.shared = true;
@@ -203,7 +205,7 @@ export function lighting(scene, maps) {
   const capture = new T.CubeCamera(0.15, 1100, cube);
   function set(theme = 0) {
     const info = WEATHER[theme];
-    scene.fog = new T.FogExp2(info.fog, theme === 1 ? 0.0042 : 0.0031);
+    scene.fog = new T.FogExp2(info.fog, [0.00365, 0.00451, 0.00372, 0.00515][theme]);
     scene.background = new T.Color(info.fog);
     sun.set(...info.dir).normalize();
     key.color.set(info.sun);
@@ -212,7 +214,7 @@ export function lighting(scene, maps) {
     rim.position.set(-sun.x, 0.4, -sun.z).multiplyScalar(80);
     hemisphere.color.set(info.top);
     hemisphere.intensity = info.fill;
-    rim.intensity = theme === 3 ? 0.57 : 0.64;
+    rim.intensity = theme === 3 ? 0.42 : 0.64;
     const u = skyMat.uniforms;
     u.tint.value.set(info.tint);
     u.fogTint.value.set(info.fog);

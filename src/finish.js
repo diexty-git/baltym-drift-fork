@@ -13,7 +13,13 @@ export function winterCoat(b, maps) {
     surface.customProgramCacheKey = () => key + '-winter-' + kind;
     surface.onBeforeCompile = function (shader, r) {
       init.call(this, shader, r);
-      Object.assign(shader.uniforms, { salt: coverage, iceGrain: { value: maps.disp }, poles: maps.poles });
+      Object.assign(shader.uniforms, {
+        salt: coverage,
+        iceGrain: { value: maps.disp },
+        poles: maps.poles,
+        winterSun: maps.ice.sun,
+        winterTint: maps.ice.sunTint,
+      });
       shader.vertexShader =
         'varying vec3 localPanel;\n' +
         shader.vertexShader.replace(
@@ -27,6 +33,7 @@ export function winterCoat(b, maps) {
         `
        uniform float salt;
        uniform vec3 poles[2];
+       uniform vec3 winterSun,winterTint;
        uniform sampler2D iceGrain;
        varying vec3 localPanel;
      ` +
@@ -45,27 +52,50 @@ export function winterCoat(b, maps) {
            ? `
           float y=(p.y-.866)*2.09;
           float edge=min(y,1.-y);
-          float rear=step(1.022,p.z);
+          float rear=step(1.022,p.z)*step(.43,abs(wn.z));
           float strip=.751-.113*y-abs(p.x);
           if(rear>.5&&strip>-.01)edge=min(edge,strip*1.37);
           float thaw=1.-smoothstep(.03,.155,edge+.145*(grit-.48)+.18*(dust-.43));
-          snow=thaw*(.21+.31*salt)+.036*smoothstep(.55,.77,grit);
+          // The heated rear screen clears in bands around the copper traces.
+          // Filter the wires as soon as a gap approaches one screen pixel.
+          float rows=y*11.;
+          float pixel=max(.03,fwidth(rows));
+          float wire=abs(fract(rows)-.5);
+          float mask=rear*smoothstep(.042,.09,edge)*(1.-smoothstep(.44,.95,pixel));
+          float heat=(1.-smoothstep(.05,.5,wire))*mask;
+          float line=(1.-smoothstep(.012,.022+pixel*.59,wire))*mask;
+          snow=thaw*(.32+.43*salt)+.048*smoothstep(.55,.77,grit);
+          snow+=rear*(.017+salt*.084)*(.67+dust)*(1.-heat);
+          outgoingLight=mix(outgoingLight,vec3(.24,.115,.067),line*.43);
+          outgoingLight+=vec3(.035,.059,.08)*smoothstep(.28,.88,dust)*(1.-heat)*rear;
           outgoingLight+=vec3(.005,.009,.016)*max(y,0.);
        `
            : `
-          float arch=abs(min(abs(p.z+1.128),abs(p.z-1.296)));
+          float arch=min(abs(p.z+1.128),abs(p.z-1.296));
           float kick=(1.-smoothstep(.25,.756,arch))*smoothstep(.724,.823,abs(p.x));
           float rim=smoothstep(.49,.69,abs(p.x))*(1.-smoothstep(.68,.74,abs(p.x)));
           float gutter=smoothstep(1.26,1.33,p.y)*rim;
           float top=smoothstep(.762,.868,p.y)*max(.0,wn.y);
           float grime=1.-smoothstep(.145,.54+.24*kick,p.y);
-          float patches=smoothstep(.527,.724,grit*.68+dust*.32);
-          float frosting=patches*(.094*top+.41*gutter+.68*grime);
-          snow=(grime*(.04+.186*grit)+frosting+gutter*.057)*(.27+.95*salt);
+          float patches=smoothstep(.508,.733,grit*.68+dust*.32);
+          float frosting=patches*(.094*top+.71*gutter+.77*grime);
+          float lip=1.-smoothstep(.01,.088,abs(length(vec2(arch,p.y-.3))-.365));
+          float wheelSnow=lip*kick*(.064+.74*patches);
+          // Frozen spray streaks rearwards from the front wheel arches.
+          float behind=max(.0,p.z+.846);
+          float fan=smoothstep(.0,.32,behind)*(1.-smoothstep(.8,1.9,behind));
+          float wake=fan*smoothstep(.736,.812,abs(p.x))*(1.-smoothstep(.23,.48+.117*behind,p.y));
+          float spray=texture2D(iceGrain,vec2(p.z*1.7,(p.y-.159*p.z)*8.)).r;
+          snow=(grime*(.029+.151*grit)+frosting+gutter*.119+wheelSnow)*(.36+.88*salt);
+          snow+=wake*salt*smoothstep(.33,.66,spray)*.55;
           outgoingLight=mix(outgoingLight,outgoingLight*(.925+grit*.14),.43);
        `
        }
        vec3 frost=mix(vec3(.72,.79,.89),vec3(.09,.128,.21),dusk);
+       vec3 reflected=reflect(-ray,wn);
+       float horizon=1.-smoothstep(.0,.122,abs(reflected.y-.066));
+       float silhouette=pow(max(.0,dot(reflected,winterSun)),32.);
+       outgoingLight+=winterTint*(.021*horizon+.135*silhouette)*(1.-.71*dusk);
        outgoingLight=mix(outgoingLight,frost*(.7+.43*grit),clamp(snow,0.,.69));
        // Pool of light and two highlights from each passing floodlight.
        if(dusk>.05){

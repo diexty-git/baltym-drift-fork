@@ -33,6 +33,7 @@ const fields = [
   'gear',
 ];
 const stride = fields.length;
+const rearPhase = fields.indexOf('rearSpin');
 const rate = 40;
 const sampleStep = Math.round(1 / (rate * STEP));
 const slots = 180 * rate + 1;
@@ -55,6 +56,7 @@ export class PoseSmoother {
       this.cache.set(car, item);
     }
     for (const key of fields) item.before[key] = car[key] || 0;
+    item.before.wheel = car.wheel ?? car.u ?? 0;
   }
   sample(car, fraction) {
     const item = this.cache.get(car);
@@ -62,6 +64,7 @@ export class PoseSmoother {
     const { before, view } = item;
     if ((before.x - car.x) ** 2 + (before.z - car.z) ** 2 > 4) return car;
     for (const key of fields) view[key] = interpolated(key, before[key], car[key] || 0, fraction);
+    view.wheel = mix(before.wheel, car.wheel ?? car.u ?? 0, fraction);
     view.signal = car.signal;
     return view;
   }
@@ -93,6 +96,9 @@ function readPose(slot, a, b, k) {
     j = b * stride;
   // Recovery is a jump. Never draw a fast sweep across intervening bends.
   if ((data[i] - data[j]) ** 2 + (data[i + 1] - data[j + 1]) ** 2 > 12.25) j = i;
+  // Recover rotation speed from adjacent recorded angles. This keeps older
+  // replays compatible and avoids smearing a rear wheel locked by the handbrake.
+  slot.car.wheel = -wrap(data[j + rearPhase] - data[i + rearPhase]) * rate * 0.298;
   for (const key of fields) slot.car[key] = interpolated(key, data[i++], data[j++], k);
   return slot.car;
 }

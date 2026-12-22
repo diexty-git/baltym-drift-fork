@@ -1,6 +1,5 @@
 import { Batch, canvasMap, flat, matte } from './geometry.js';
 import { BAYS, RINGS, SLALOM, GATE_Z, GATE_X, GATE_POSTS } from './plaza.js';
-import { flexibleCones } from './slalom.js';
 import { drift } from './snowbank.js';
 import { random, TAU } from './math.js';
 import { receiveLamps } from './lights.js';
@@ -319,7 +318,7 @@ export function meetingGround(t, art, maps) {
     flag(x - 0.66, z, Math.PI, 1.25, x > 0 ? 0 : 1);
   }
   // Low flexible training cones define the slalom. They are not solid posts.
-  art.root.userData.bend = flexibleCones(art, maps);
+  art.markers.push(...SLALOM);
   for (const x of [-95, 0, 95]) {
     const z = -141;
     plain.box(x, 3.88, z, 14.2, 2.31, 0.34, navy);

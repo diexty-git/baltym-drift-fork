@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a1420" />
+    <title>Балтым Дрифт · До и после</title>
+    <link rel="icon" href="./mark.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #f4f8ff;
+        background: #0a1420;
+        font:
+          16px/1.45 system-ui,
+          sans-serif;
+        padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
+      main {
+        max-width: 1160px;
+        margin: auto;
+      }
+      header,
+      .brand,
+      nav,
+      .under {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      .under {
+        justify-content: space-between;
+      }
+      .brand {
+        text-transform: uppercase;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: -0.04em;
+      }
+      .brand img {
+        width: 38px;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .play,
+      button {
+        min-height: 44px;
+        border-radius: 9px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .play {
+        background: #ff592a;
+        color: #12171d;
+        display: grid;
+        place-items: center;
+        padding: 0 18px;
+      }
+      .top {
+        margin: clamp(18px, 4vh, 42px) 0 16px;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        line-height: 1;
+        font-size: clamp(30px, 4vw, 44px);
+        letter-spacing: -0.04em;
+      }
+      nav {
+        gap: 4px;
+        background: #152536;
+        border: 1px solid #2a3d50;
+        padding: 3px;
+        border-radius: 13px;
+      }
+      button {
+        color: #b5c7d8;
+        border: 0;
+        background: transparent;
+        padding: 0 16px;
+      }
+      button[aria-pressed='true'] {
+        background: #e8f0fb;
+        color: #14202b;
+      }
+      :focus-visible {
+        outline: 3px solid #ffac67;
+        outline-offset: 2px;
+      }
+      figure {
+        margin: 0;
+      }
+      .scene {
+        --split: 44%;
+        position: relative;
+        width: 100%;
+        aspect-ratio: 2;
+        border-radius: 14px;
+        isolation: isolate;
+        overflow: hidden;
+        background: #172535;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .scene img,
+      #wipe {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      #old {
+        clip-path: inset(0 calc(100% - var(--split)) 0 0);
+      }
+      #wipe {
+        opacity: 0;
+        cursor: ew-resize;
+        margin: 0;
+        touch-action: pan-y;
+        z-index: 2;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .scene:focus-within {
+        outline: 3px solid #ffad76;
+        outline-offset: 2px;
+      }
+      .tag {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        padding: 5px 11px;
+        border-radius: 7px;
+        background: #0b1627dd;
+        font-size: 13px;
+        font-weight: 750;
+      }
+      .after {
+        left: auto;
+        right: 14px;
+        background: #f3f8ffea;
+        color: #0c1725;
+      }
+      .line {
+        position: absolute;
+        inset: 0 auto 0 var(--split);
+        width: 2px;
+        margin-left: -1px;
+        background: #fff;
+        box-shadow: 0 0 8px #07101b99;
+      }
+      .grip {
+        position: absolute;
+        top: 50%;
+        left: clamp(23px, var(--split), calc(100% - 23px));
+        transform: translate(-50%, -50%);
+        display: grid;
+        place-items: center;
+        border: 2px solid #fff;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: #101b29dd;
+        box-shadow: 0 3px 15px #09142455;
+      }
+      .under {
+        margin-top: 12px;
+      }
+      figcaption {
+        color: #c3d2df;
+        max-width: 63ch;
+        font-size: 15px;
+      }
+      #zoom {
+        flex-shrink: 0;
+        color: #f4f8ff;
+        border: 1px solid #455a6d;
+        font-size: 14px;
+      }
+      footer {
+        margin-top: 20px;
+        color: #aac0d2;
+        font-size: 14px;
+      }
+      footer a {
+        font-weight: 650;
+        color: #ff9a76;
+      }
+      footer span {
+        margin: 0 8px;
+        color: #6c839a;
+      }
+      .scene.close img {
+        transform: scale(1.7);
+      }
+      .scene.close #old {
+        clip-path: inset(0 var(--clip) 0 0);
+      }
+      @media (max-width: 680px) and (orientation: portrait) {
+        header,
+        .brand {
+          gap: 6px;
+        }
+        .brand {
+          font-size: 15px;
+        }
+        .brand img {
+          width: 32px;
+        }
+        .top {
+          margin-top: 28px;
+        }
+        nav {
+          flex: 1 1 100%;
+        }
+        nav button {
+          flex: 1;
+          padding: 0 4px;
+          font-size: 14px;
+        }
+        .scene {
+          aspect-ratio: 1.05;
+        }
+        .under {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        .scene.close {
+          aspect-ratio: 2;
+        }
+        .scene.close img {
+          transform: none;
+        }
+        .scene.close #old {
+          clip-path: inset(0 calc(100% - var(--split)) 0 0);
+        }
+      }
+      @media (orientation: landscape) and (max-height: 570px) {
+        body {
+          padding-top: 5px;
+          padding-bottom: 5px;
+        }
+        main {
+          max-width: min(100%, calc((100svh - 66px) * 2));
+        }
+        header {
+          display: none;
+        }
+        .top {
+          margin: 0 0 5px;
+          gap: 6px;
+          flex-wrap: nowrap;
+        }
+        h1 {
+          font-size: 18px;
+          white-space: nowrap;
+        }
+        nav {
+          flex: 0 1 auto;
+          padding: 0;
+          background: transparent;
+          border: 0;
+        }
+        nav button {
+          min-height: 42px;
+          font-size: 13px;
+          padding: 0 9px;
+        }
+        .scene {
+          aspect-ratio: 2;
+        }
+        .under {
+          flex-direction: row;
+          align-items: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="./"><img src="./mark.svg" alt="" />Балтым Дрифт</a>
+        <a class="play" id="launch" href="./#salon">Играть</a>
+      </header>
+      <div class="top">
+        <h1>До и после</h1>
+        <nav aria-label="Сцены">
+          <button data-scene="cabin" aria-pressed="true">Салон</button>
+          <button data-scene="dawn" aria-pressed="false">Рассвет</button>
+          <button data-scene="beams" aria-pressed="false">Фары</button>
+        </nav>
+      </div>
+      <figure>
+        <div class="scene">
+          <img id="fresh" src="./compare/cabin-after.jpg" alt="Обновлённая графика" />
+          <img id="old" src="./compare/cabin-before.jpg" alt="Прежняя графика" />
+          <span class="tag">До</span><span class="tag after">После</span>
+          <span class="line"></span>
+          <span class="grip">
+            <svg viewBox="0 0 32 24" width="32" aria-hidden="true">
+              <path
+                d="M11 6l-6 6 6 6m10-12 6 6-6 6"
+                fill="none"
+                stroke="white"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2.5"
+              />
+            </svg>
+          </span>
+          <input type="range" min="0" max="100" value="44" id="wipe" aria-label="Доля прежнего кадра слева" />
+        </div>
+        <div class="under">
+          <figcaption aria-live="polite">
+            Под фонарями видны капли, следы щёток и иней у края стекла.
+          </figcaption>
+          <button id="zoom">Крупнее</button>
+        </div>
+      </figure>
+      <footer>
+        <a href="./drift60.mp4">Парный заезд · 12 с</a><span>·</span><a href="./">Открыть игру</a>
+      </footer>
+      <script>
+        const scene = document.querySelector('.scene');
+        const wipe = document.querySelector('#wipe');
+        const zoom = document.querySelector('#zoom');
+        const narrow = matchMedia('(max-width:680px) and (orientation:portrait)');
+        const [beforeTag, afterTag] = document.querySelectorAll('.tag');
+        const labels = {
+          cabin: ['salon', 'Под фонарями видны капли, следы щёток и иней у края стекла.'],
+          dawn: [
+            'practice',
+            'На льду остались следы шипов и тонкие трещины. За валом стоят рыбацкие палатки.',
+          ],
+          beams: ['night', 'Когда фары светят в одну точку, в светлом пятне видна фактура льда.'],
+        };
+        const split = () => {
+          scene.style.setProperty('--split', wipe.value + '%');
+          scene.style.setProperty('--clip', 50 + (50 - wipe.valueAsNumber) / 1.7 + '%');
+          beforeTag.hidden = wipe.valueAsNumber < 22;
+          afterTag.hidden = wipe.valueAsNumber > 74;
+          wipe.setAttribute(
+            'aria-valuetext',
+            'До ' + wipe.value + '%, после ' + (100 - wipe.valueAsNumber) + '%'
+          );
+        };
+        wipe.addEventListener('input', split);
+        split();
+        function zoomLabel() {
+          const close = scene.classList.contains('close');
+          zoom.textContent = (narrow.matches ? !close : close) ? 'Весь кадр' : 'Крупнее';
+        }
+        zoom.onclick = () => {
+          scene.classList.toggle('close');
+          zoomLabel();
+        };
+        narrow.addEventListener('change', zoomLabel);
+        zoomLabel();
+        let current = 'cabin';
+        for (const button of document.querySelectorAll('nav button')) {
+          button.onclick = async () => {
+            const key = (current = button.dataset.scene);
+            const [hash, caption] = labels[key];
+            for (const other of document.querySelectorAll('nav button'))
+              other.setAttribute('aria-pressed', String(other === button));
+            const captionElement = document.querySelector('figcaption');
+            captionElement.textContent = 'Загружаю оба кадра…';
+            const pair = ['before', 'after'].map((v) => {
+              const img = new Image();
+              img.src = './compare/' + key + '-' + v + '.jpg';
+              return img;
+            });
+            try {
+              await Promise.all(pair.map((img) => img.decode()));
+              if (key !== current) return;
+              document.querySelector('#old').src = pair[0].src;
+              document.querySelector('#fresh').src = pair[1].src;
+              document.querySelector('#launch').href = './#' + hash;
+              captionElement.textContent = caption;
+              if (wipe.valueAsNumber < 5 || wipe.valueAsNumber > 95) {
+                wipe.value = 44;
+                split();
+              }
+            } catch {
+              if (key === current)
+                captionElement.textContent = 'Не удалось загрузить кадры. Нажми на название сцены ещё раз.';
+            }
+          };
+        }
+      </script>
+    </main>
+  </body>
+</html>

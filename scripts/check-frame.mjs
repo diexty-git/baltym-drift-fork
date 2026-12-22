@@ -1,11 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export async function checkFrame(p, label, file = '') {
+export async function checkFrame(p, label, file = '', { refresh = false } = {}) {
   // The Windows port of WebKit can omit resized WebGL canvases from
   // page.screenshot (microsoft/playwright#42885). Test the actual frame
   // during requestAnimationFrame on every platform, before buffer discard.
   const image = await p.evaluate(
-    (keep) =>
+    ({ keep, refresh }) =>
       new Promise((resolve) => {
         let attempts = 0;
         const inspect = () => {
@@ -30,9 +30,12 @@ export async function checkFrame(p, label, file = '') {
           if ((avg < 3 || range < 36) && ++attempts < 4) return requestAnimationFrame(inspect);
           resolve({ range, avg, raw: keep ? cv.toDataURL('image/jpeg', 0.93).split(',')[1] : null });
         };
+        // Static dialogs pause rendering. The compositor still shows the last
+        // frame but WebGL has discarded its buffer. Invalidate once before reading.
+        if (refresh) window.dispatchEvent(new Event('resize'));
         requestAnimationFrame(inspect);
       }),
-    !!file
+    { keep: !!file, refresh }
   );
   if (file) await writeFile(file, Buffer.from(image.raw, 'base64'));
   assert.ok(image.range > 36 && image.avg > 3 && image.avg < 249, 'blank frame ' + label + ' ' + image.avg);

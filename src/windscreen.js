@@ -15,7 +15,7 @@ function water() {
   for (let n = 0; n < 3950; n++) {
     const x = seed() * w,
       y = seed() * h;
-    const r = 0.57 + seed() ** 5 * (n < 265 ? 5.7 : 2.04);
+    const r = 0.54 + seed() ** 4 * (n < 326 ? 5.96 : 2.17);
     const stretch = 1 + seed() ** 3 * 0.85,
       threshold = seed();
     const left = Math.max(0, Math.floor(x - r - 1)),
@@ -23,6 +23,27 @@ function water() {
     const low = Math.max(0, Math.floor(y - r - 1)),
       high = Math.min(h, Math.ceil(y + stretch * r + 1));
     const skew = (seed() - 0.5) * 0.36;
+    // A heavier bead leaves a thin irregular runnel above it. The trail
+    // uses the same coverage channel as the bead, so the blade clears both.
+    if (r > 3.2) {
+      const height = 8 + seed() * 42;
+      const width = r * 0.39;
+      const tilt = (seed() - 0.5) * 0.12;
+      for (let j = 0; j < height && Math.floor(y) + j < h; j++) {
+        const cx = x + j * tilt + 0.44 * Math.sin(j * 0.23);
+        const radius = width * (1 - j / height) + 0.46;
+        for (let i = Math.max(0, Math.floor(cx - radius)); i < Math.min(w, cx + radius); i++) {
+          const k = ((Math.floor(y) + j) * w + i) * 4;
+          const side = Math.max(-1, Math.min(1, (i + 0.5 - cx) / radius));
+          const strength = 131 * (1 - (0.8 * j) / height) * (1 - side * side);
+          if (strength <= rgba[k + 3]) continue;
+          rgba[k] = 128 + 112 * side;
+          rgba[k + 1] = 144;
+          rgba[k + 2] = 255 * threshold;
+          rgba[k + 3] = strength;
+        }
+      }
+    }
     for (let j = low; j < high; j++)
       for (let i = left; i < right; i++) {
         const v = (j + 0.5 - y) / (r * (j > y ? stretch : 1));
@@ -106,15 +127,16 @@ const glass = `
     float powder=texture2D(heightMap,q*vec2(5.2,6.8)).r;
     float edge=1.-smoothstep(.011,.073,distEdge+.06*fuzz+.027*(powder-.51));
     float settled=clamp((delay-.3)*(.037+.052*motor.z),0.,1.);
-    float frost=(1.-clean)*(.051+.05*motor.z+smoothstep(.002,.39,fuzz)*.39);
-    float ridge=seam*(.26+.27*noise)*(.51+fuzz+.53*powder);
+    float frost=(1.-clean)*(.037+.04*motor.z+smoothstep(.002,.39,fuzz)*.32);
+    float ridge=seam*(.21+.21*noise)*(.51+fuzz+.53*powder);
     float scatter=clean*smoothstep(.115,.41,fuzz+.15*(powder-.46))*settled*.53;
     float snow=clamp(frost+edge*(.36+.58*noise)+ridge+scatter,0.,.98);
-    if(front<.5)snow=clamp(.015+.51*edge+.083*smoothstep(.12,.37,fuzz),0.,.94);
+    if(front<.5)snow=clamp(.012+.51*edge+.063*smoothstep(.12,.37,fuzz),0.,.94);
     // Accumulation is strongest at the parked blades and the window seals.
     snow=clamp(snow+max(.0,.108-panel.y)*(1.-clean)*(2.3+5.6*noise),0.,.99);
     vec4 drop=texture2D(beads,panel);
-    float covered=drop.a*(1.-smoothstep(.0,.12,drop.b-settled*.74-.047));
+    float covered=drop.a*(1.-smoothstep(.0,.089,drop.b-settled*.87-.026));
+    covered*=mix(1.,smoothstep(.046,.49,delay),clean);
     if(clean<.25)covered=drop.a;
     float pearl=(1.-clean)*smoothstep(.59,.72,powder+.21*fuzz);
     snow=clamp(snow+pearl*.26,.0,.97);
@@ -122,38 +144,45 @@ const glass = `
     vec2 normal=(drop.rg*2.-1.)*covered;
     float rim=smoothstep(.41,.94,length(normal));
     float direct=pow(max(.0,dot(V,sun)),26.);
-    float glow=0.,point=0.;
+    float glow=0.,point=0.,flare=0.;
     for(int i=0;i<3;i++){
        vec3 ray=lamps[i]-cameraPosition;
        float dist=max(.1,length(ray));
        vec3 direction=ray/dist;
        float t=dot(V,direction);
-       float power=clamp(1.22-dist*.012,0.,1.)*dusk;
-       glow+=power*pow(max(0.,t),59.);
-       point+=power*pow(max(0.,t),1460.);
+       float power=(1.-smoothstep(19.,86.,dist))*dusk;
+       float facing=max(0.,t);
+       glow+=power*pow(facing,42.);
+       point+=power*pow(facing,1110.);
+       float stripe=1./(1.+340.*abs(direction.y-V.y+.0012*fuzz));
+       flare+=power*stripe*pow(facing,65.);
     }
     float shine=direct*.69+glow*1.37;
     vec3 warm=vec3(1.,.79,.51);
     vec3 ice=snowLight*(.72+.44*noise+.83*fuzz)+lightColor*direct*.32+warm*glow*.39;
     vec3 coating=vec3(.48,.63,.75)*(.47+.43*(1.-dusk))+.4*lightColor*direct+warm*glow*.21;
-    float film=(.008+marks*.044)*(1.+shine)+(.051+.14*marks)*exp(-max(0.,delay)*7.)*clean;
+    float fresh=exp(-max(0.,delay)*4.6)*clean;
+    float film=(.006+marks*.032)*(1.+shine)+(.024+.127*marks)*fresh;
     vec3 color=mix(coating,ice,snow/max(.001,snow+film));
     float opacity=clamp(snow+film,0.,.985);
-    float fleck=pow(max(dot(normal,vec2(-.63,.76)),0.),3.);
+    float fleck=pow(max(dot(normal,vec2(-.63,.76)),0.),2.);
     vec3 waterColor=mix(coating,vec3(.038,.07,.105),rim*.93)+vec3(.84,.94,1.)*fleck*(1.46+shine);
     float drops=covered*(.54+rim*.46);
-    if(lens>.5){
+    if(lens>.5&&covered>.01){
        vec2 uv=gl_FragCoord.xy*invBuffer;
-       vec3 image=texture2D(sceneCopy,uv-normal*vec2(.006,.011)).rgb;
-       waterColor=mix(image*(.91-.46*rim),waterColor,.38)+fleck*.81;
+       vec3 image=textureLod(sceneCopy,uv-normal*vec2(.007,.014),0.).rgb;
+       waterColor=mix(image*(.84-.49*rim),waterColor,.41)+fleck*.87;
        drops=covered*.92;
     }
     color=mix(color,waterColor,drops);
     opacity=max(opacity,drops*.86);
-    color+=warm*(point*.41+glow*.051)+shine*vec3(.13,.127,.12)*marks;
+    // Light catches the edge of a water drop, not the whole clear pane.
+    float sparkle=covered*(.18+.82*rim)*(.37+1.55*shine);
+    color+=warm*(point*.41+glow*.077+flare*.49+sparkle*.56)+shine*vec3(.13,.127,.12)*marks;
     // Scattered light through ice outside the sweep and freshly wiped arcs.
     color+=vec3(.69,.82,1.)*pearl*(.09+.24*shine);
-    opacity+=clamp(shine*.046+point*.14,0.,.24);
+    opacity+=clamp(shine*(.056+.051*fuzz)+point*.145+flare*.111,0.,.29);
+    opacity+=clamp(sparkle*.32,0.,.36);
     if(inside<.5){
       color=mix(color,ice,.61);
       opacity=snow*.64+min(.24,drops*.3);
@@ -216,6 +245,7 @@ export function makeWindscreen(body, maps) {
       vertexShader: vertex,
       fragmentShader: glass,
       side: T.DoubleSide,
+      forceSinglePass: true,
       transparent: true,
       depthWrite: false,
     })

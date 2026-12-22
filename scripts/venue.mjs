@@ -41,7 +41,7 @@ const shot = async (id) => {
     id === 'panorama' ||
     id === 'join844'
   )
-    await checkFrame(page, id);
+    await checkFrame(page, id, '', { refresh: id === 'join844' });
   if (!shots) return;
   await page.screenshot({
     path: (convoy ? 'qa/column-' : 'qa/venue-') + (wk ? 'wk' : 'chrome') + '-' + id + '.jpg',

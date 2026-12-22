@@ -1,10 +1,13 @@
 import * as T from 'three';
 import { Batch } from './geometry.js';
-import { AXLES, TRACK } from './dimensions.js';
+import { AXLES, BASE, TRACK } from './dimensions.js';
 import { skin, frame, inset } from './panels.js';
-import { TAU } from './math.js';
+import { smooth, TAU } from './math.js';
 
 const rims = [0xf5f5ec, 0x44484b, 0xda9247, 0xced4dc];
+const spokes = [10, 6, 8, 18];
+const widths = [0.032, 0.045, 0.037, 0.023];
+const slotsFor = (model) => (model === 1 ? 16 : model === 2 ? 12 : 8);
 // The steel wheel has a rolled outer flange and recessed pressed centre.
 // The 1600 gets a dished stainless hub cap. The other two use exposed bolts.
 function pressedWheel(w, disk, sides, model, low) {
@@ -25,7 +28,7 @@ function pressedWheel(w, disk, sides, model, low) {
   w.ring([0.1, 0, 0], axis, 0.17, 0.0057, 0xe6e8e7, sides, 5);
   w.ring([0.083, 0, 0], axis, 0.156, 0.003, 0x757d85, sides, 4);
   if (!low) w.ring([0.073, 0, 0], axis, 0.088, 0.002, 0xd8dcdd, sides, 4);
-  const slots = model === 1 ? 16 : model === 2 ? 12 : 8;
+  const slots = slotsFor(model);
   for (let i = 0; i < slots; i++) {
     const theta = (i * TAU) / slots;
     const c = Math.cos(theta),
@@ -108,8 +111,8 @@ export function wheelGeo(style, mat, low, model = 0) {
     if (style !== 4) w.ring([0.027, 0, 0], axis, 0.133, 0.003, alloy, sides, 4);
   }
   if (style === 4) return w.make();
-  const cnt = [10, 6, 8, 18][style],
-    width = [0.032, 0.045, 0.037, 0.023][style];
+  const cnt = spokes[style],
+    width = widths[style];
   for (let i = 0; i < cnt; i++) {
     const a = (i * TAU) / cnt;
     const p = (x, r, d) => [x, r * Math.cos(a) - d * Math.sin(a), r * Math.sin(a) + d * Math.cos(a)];
@@ -146,33 +149,101 @@ export function wheelGeo(style, mat, low, model = 0) {
   }
   return w.make();
 }
-export function wheels(parent, cfg, mat, low, metal) {
-  const geo = wheelGeo(cfg.wheels, mat, low, cfg.model);
-  const hub = cfg.model === 1 && cfg.wheels === 4 && !low ? capGeometry(metal) : null;
-  const nodes = [];
-  for (const [i, z] of AXLES.entries())
-    for (let side of [-1, 1]) {
-      const pivot = new T.Group();
-      pivot.position.set(side * TRACK[i], 0.299, z);
-      const w = new T.Mesh(geo, mat);
-      w.scale.x = side;
-      if (cfg.wheels === 4) w.scale.x *= 0.88;
-      if (hub) w.add(new T.Mesh(hub, metal));
-      pivot.add(w);
-      parent.add(pivot);
-      nodes.push({ pivot, w, front: i === 0, side });
-    }
-  return (state, visible = true) => {
-    for (const { pivot, w, front, side } of nodes) {
-      pivot.visible = visible;
-      if (!visible) continue;
-      pivot.rotation.set(
-        0,
-        front ? -(side < 0 ? state.steerL : state.steerR) : 0,
-        (front ? 0.066 : 0.014) * side,
-        'YXZ'
+// At speed, repeatedly sampling the same spoke pattern can make the wheel
+// appear to stop or reverse. Approximate the angular mean of rim and rotor
+// over a short exposure, without blurring the tyre, lettering or the body.
+function rollingFinish(mat, style) {
+  const init = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  const steel = style === 4;
+  const tint = new T.Color(steel ? 0x949ca2 : rims[style]);
+  mat.customProgramCacheKey = () => key + (steel ? '-pressed' : '-alloy');
+  mat.onBeforeCompile = function (shader, renderer) {
+    init.call(this, shader, renderer);
+    shader.uniforms.wheelTint = { value: tint };
+    shader.uniforms.spokeArea = { value: steel ? 0 : (spokes[style] * widths[style]) / TAU };
+    const varying = 'varying vec4 rimSample;\n';
+    shader.vertexShader =
+      varying +
+      'attribute float exposure;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nrimSample=vec4(position,exposure);'
       );
-      w.rotation.x = front ? state.frontSpin : state.rearSpin;
+    shader.fragmentShader =
+      varying +
+      'uniform vec3 wheelTint;uniform float spokeArea;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+        #include <color_fragment>
+        float radius=length(rimSample.yz);
+        if(rimSample.w>0. && rimSample.x>-.09 && radius<.19){
+        ${
+          steel
+            ? `
+          float slot=smoothstep(.111,.124,radius)*(1.-smoothstep(.139,.152,radius));
+          diffuseColor.rgb=mix(diffuseColor.rgb,wheelTint,slot*rimSample.w);`
+            : `
+          float arc=clamp(spokeArea/max(radius,.04),.0,.9);
+          float rotor=1.-smoothstep(.131,.151,radius);
+          vec3 average=mix(vec3(.021+.083*rotor),wheelTint,arc);
+          float band=smoothstep(.046,.062,radius)*(1.-smoothstep(.181,.19,radius));
+          diffuseColor.rgb=mix(diffuseColor.rgb,average,rimSample.w*band);`
+        }
+        }
+      `
+      );
+  };
+}
+
+export function wheels(parent, cfg, mat, low, metal) {
+  const steel = cfg.wheels === 4;
+  const repeats = steel ? slotsFor(cfg.model) : spokes[cfg.wheels];
+  const geo = wheelGeo(cfg.wheels, mat, low, cfg.model);
+  const exposure = new T.InstancedBufferAttribute(new Float32Array(4), 1).setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('exposure', exposure);
+  rollingFinish(mat, cfg.wheels);
+  function set(geometry, material) {
+    const wheels = new T.InstancedMesh(geometry, material, 4);
+    wheels.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    wheels.boundingSphere = new T.Sphere(new T.Vector3(0, 0.299, 0), 1.92);
+    parent.add(wheels);
+    return wheels;
+  }
+  const tyres = set(geo, mat);
+  const caps = cfg.model === 1 && steel && !low ? set(capGeometry(metal), metal) : null;
+  const pivot = new T.Euler(0, 0, 0, 'YXZ');
+  const pose = new T.Matrix4(),
+    turn = new T.Matrix4();
+  // Turn the left wheel face outwards with a rotation. Instance matrices
+  // must have positive determinants, including at full opposite lock.
+  const left = new T.Matrix4().makeRotationY(Math.PI);
+  const narrow = new T.Vector3(0.88, 1, 1);
+  const amount = (v) => smooth(0.14, 0.92, (Math.abs(v) * repeats) / (0.298 * TAU * 86));
+  return (state, visible = true) => {
+    tyres.visible = visible;
+    if (caps) caps.visible = visible;
+    if (!visible) return;
+    const steer = (state.steerL + state.steerR) * 0.5;
+    const lateral = state.v + (state.r || 0) * BASE * (1 - (state.spec?.front ?? 0.535));
+    const front = amount((state.u || 0) * Math.cos(steer) + lateral * Math.sin(steer));
+    const rear = amount(state.wheel ?? (state.u || 0) * (1 - state.hand));
+    for (let n = 0; n < 4; n++) {
+      const i = n >> 1,
+        side = n & 1 ? 1 : -1;
+      pivot.y = i ? 0 : -(side < 0 ? state.steerL : state.steerR);
+      pivot.z = (i ? 0.014 : 0.066) * side;
+      pose.makeRotationFromEuler(pivot);
+      pose.multiply(turn.makeRotationX(i ? state.rearSpin : state.frontSpin));
+      if (side < 0) pose.multiply(left);
+      if (steel) pose.scale(narrow);
+      pose.setPosition(side * TRACK[i], 0.299, AXLES[i]);
+      tyres.setMatrixAt(n, pose);
+      caps?.setMatrixAt(n, pose);
+      exposure.setX(n, i ? rear : front);
     }
+    if (caps) caps.instanceMatrix.needsUpdate = true;
+    tyres.instanceMatrix.needsUpdate = exposure.needsUpdate = true;
   };
 }

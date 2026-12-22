@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Batch, flat, canvasMap } from './geometry.js';
 import { DEG, clamp, damp } from './math.js';
+import { dashboardGlass } from './cabin-glass.js';
 
 const colors = [0xffaa54, 0xa9eaff, 0x91f6c0];
 export const lampTint = (i) => colors[i] ?? colors[0];
@@ -230,7 +231,7 @@ function odometer(parent, labels) {
     uv.needsUpdate = true;
   };
 }
-export function cluster(parent, makeMaterial, cfg) {
+export function cluster(parent, makeMaterial, cfg, maps) {
   const group = new T.Group();
   parent.add(group);
   group.position.set(-0.328, 0.902, -0.245);
@@ -263,6 +264,7 @@ export function cluster(parent, makeMaterial, cfg) {
   lights.finish(group);
   trim.finish(group);
   labels.finish(group);
+  const glass = dashboardGlass(parent, group, labels.mat.color, maps);
   const screen = new Batch(labels.mat),
     buttons = new Batch(flat()),
     radio = new Batch(makeMaterial(0));
@@ -314,6 +316,7 @@ export function cluster(parent, makeMaterial, cfg) {
     warn.visible = state.rpm > 6350;
     labels.mat.color.copy(day).lerp(tint.set(lampTint(world.opts.tint)), [0.38, 0.1, 0.68, 1][world.theme]);
     if (world.theme === 3) labels.mat.color.multiplyScalar(1.29);
+    glass(world);
     odo(state.mileage ?? world.metres ?? 0);
   };
 }

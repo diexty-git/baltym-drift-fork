@@ -71,7 +71,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const size = dimensions(cfg.model);
   const lampColor = cfg.lights === 1 ? 0xe0f7ff : 0xffc87a;
   const b = {
-    paint: new Batch(reflections(env, color, 0.047, 83)),
+    paint: new Batch(reflections(env, color, 0.065, 91)),
     trim: new Batch(matte()),
     driver: new Batch(matte()),
     metal: new Batch(reflections(env, 0xffffff, 0.31, 43)),
@@ -109,7 +109,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   chassis.position.z = -AXLES[0] - WB * (1 - spec.front);
   const detailed = new T.Group();
   body.add(detailed);
-  const distant = outline(body, b, crowd);
+  const distant = outline(body, b, crowd ? maps.ice : null, true);
   let pilot, wheelState;
   const buildClose = () => {
     if (crowd) {
@@ -131,7 +131,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     wheelState = wheels(
       chassis,
       cfg,
-      low ? b.trim.mat : winterWheel(maps, cfg.wheels === 4),
+      low ? receiveLamps(matte(), maps.ice) : winterWheel(maps, cfg.wheels === 4),
       low,
       b.metal.mat
     );
@@ -145,7 +145,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const shadow = plane(chassis, maps.contact, 2.91, 5.37, 0.016, 0.92, 0x111727);
   shadow.position.z = size.center;
   shadow.renderOrder = 1;
-  const trail = plane(chassis, maps.contact, 3.2, 5.83, 0.012, 0.35, 0x1c2b42);
+  const trail = plane(chassis, maps.contact, 2.82, 5.24, 0.012, 0.26, 0x1c2b42);
   trail.position.z = size.center;
   const footprints = [];
   const bulbs = [],
@@ -232,10 +232,12 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
       b.brakes.mat.color.set(braking > 0.19 ? 0xff4931 : 0xdc160d);
       b.reversing.mat.color.set(s.gear < 0 ? 0xfff9db : 0x8b9a9f);
       const twilight = maps.ice.dusk.value;
-      for (const l of bulbs)
+      for (const l of bulbs) {
+        l.visible = !inside && view > 0.008;
         l.material.opacity =
           (l === bulbs[1] || l === bulbs[3] ? 0.145 + twilight * 0.46 : 0.27 + twilight * 0.54) *
           clamp(view * 1.57);
+      }
       beams.visible = !inside && (!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2);
       if (crowd) {
         for (const fp of footprints) fp.visible = detailed.visible;
@@ -245,9 +247,13 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
           l.visible = view > 0.01 && (detailed.visible || l === bulbs[0] || l === bulbs[2]);
         for (const l of rearGlows) l.visible = view < -0.01;
       }
-      trail.material.opacity = 0.36 - 0.18 * twilight;
-      for (const l of rearGlows)
+      const cast = world?.performance === 0;
+      trail.material.opacity = (cast ? 0.32 : 0.16) - 0.08 * twilight;
+      shadow.material.opacity = cast ? 0.84 : 0.72;
+      for (const l of rearGlows) {
+        l.visible = !inside && view < -0.008;
         l.material.opacity = (0.2 + twilight * 0.17 + 0.59 * braking) * clamp(-view * 2);
+      }
       const x = sun.x * c + sun.z * a,
         z = -sun.x * a + sun.z * c;
       trail.position.x = -x * 0.51;

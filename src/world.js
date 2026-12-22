@@ -1,7 +1,9 @@
 import { CabinLight } from './cabin-light.js';
 import { DriverView } from './eyes.js';
 import * as T from 'three';
-import { clamp, damp, wrap, DEG, smooth } from './math.js';
+import { clamp, damp, DEG, smooth } from './math.js';
+import { Chase, lookSlip } from './chase.js';
+import { sprungPose } from './dimensions.js';
 import { loadMaps, lighting, WEATHER } from './sky.js';
 import { beamShadows } from './lights.js';
 import { makeIce } from './ice.js';
@@ -13,7 +15,9 @@ import { Mirror } from './mirror.js';
 import { course, paddock } from './route-art.js';
 import { buildShore } from './shore.js';
 import { fallingSnow, Tracks, Spray } from './effects.js';
+import { spindrift } from './spindrift.js';
 import { disposeGroup } from './geometry.js';
+import { inMirrors, OPTICS } from './visibility.js';
 
 const v3 = new T.Vector3();
 
@@ -27,6 +31,7 @@ export class World {
       powerPreference: 'high-performance',
     });
     this.eyes = new DriverView(canvas);
+    this.chase = new Chase();
     this.renderer.info.autoReset = false;
     this.quality = quality;
     this.mobile = matchMedia('(pointer:coarse)').matches;
@@ -52,6 +57,9 @@ export class World {
     const maps = (this.maps = await loadMaps()),
       scene = this.scene;
     this.rearCamera = new T.PerspectiveCamera(24, 3.5, 0.21, 800);
+    this.rearCamera.layers.set(OPTICS);
+    this.rearCamera.userData.opticalView = 2;
+    this.mirror.cam.userData.opticalView = 1;
     this.rearBuffer = new T.WebGLRenderTarget(336, 96);
     maps.rear = this.rearBuffer.texture;
     maps.rear.userData.shared = true;
@@ -68,6 +76,8 @@ export class World {
     this.flakes = fallingSnow(scene, maps.ice);
     this.spray = new Spray(scene, maps.ice);
     this.traces = new Tracks(scene, maps.ice);
+    inMirrors(scene);
+    this.driftSnow = spindrift(scene, maps.ice);
     this.show = null;
     this.mirrorHidden = [
       this.ice.road,
@@ -75,6 +85,7 @@ export class World {
       this.traces.mesh,
       this.spray.group,
       this.flakes.snow,
+      this.driftSnow.mesh,
     ];
   }
   get performance() {
@@ -125,6 +136,7 @@ export class World {
     const change = this.show !== show || this.theme !== theme || (!show && track !== this.track);
     this.track = track;
     this.show = show;
+    this.mirror.cam.layers.set(show ? 0 : OPTICS);
     if (!change) return;
     this.clearRivals();
     this.age = 0;
@@ -145,6 +157,7 @@ export class World {
     if (!show && (this.built !== track || this.builtTheme !== theme)) {
       if (this.route) disposeGroup(this.route);
       this.route = course(track, this.maps, theme);
+      inMirrors(this.route);
       this.builtTheme = theme;
       this.built = track;
       this.scene.add(this.route);
@@ -154,10 +167,12 @@ export class World {
     const capture = this.lighting.capture;
     this.ice.uniforms.mirrorPower.value = 0;
     this.flakes.snow.visible = false;
+    this.driftSnow.mesh.visible = false;
     this.sunShadow.disable();
     capture.position.set(0, 1.12, 0);
     capture.update(this.renderer, this.scene);
     this.flakes.snow.visible = true;
+    this.driftSnow.mesh.visible = true;
     if (this.driver) this.driver.group.visible = true;
     this.mirrorSkip = 0;
   }
@@ -235,26 +250,22 @@ export class World {
       first = this.first || this.lastMode !== mode;
     camera.clearViewOffset();
     const portrait = innerWidth / innerHeight < 0.94;
-    const reverse = car.u < -0.72;
-    const angle = car.yaw - car.beta * (reverse ? 0 : 0.78) * smooth(1.5, 6.7, car.speed);
-    const extra = clamp(car.speed / 32);
-    const lead = mode === 1 ? 0.07 : 0;
-    if (first) this.followAngle = angle;
-    this.followAngle += wrap(angle - this.followAngle) * (1 - Math.exp(-dt * (mode === 1 ? 6 : 8.65)));
-    const yaw = this.followAngle + lead * car.r,
+    const yaw = this.chase.sample(car, mode === 1, dt, first),
+      extra = this.chase.speed,
       dx = Math.sin(yaw),
       dz = -Math.cos(yaw);
-    const kick = car.impact * Math.sin(this.age * 74) * 0.045;
+    const kick = car.impact * Math.sin(this.age * 37) * 0.029;
     camera.up.set(0, 1, 0);
     if (mode === 3) {
       this.eyes.update(this, car, dt, first);
     } else if (mode === 2) {
-      const heading = car.yaw - car.beta * 0.27;
+      const heading = car.yaw - lookSlip(car) * 0.27;
+      const pose = sprungPose(car, this.driver.cfg.springs);
       const xs = Math.sin(car.yaw),
         zs = -Math.cos(car.yaw);
       camera.position.set(
         car.x + xs * 0.67 + zs * 0.244,
-        1.228 + car.pitch * 0.74 + kick,
+        1.228 + pose.y + pose.pitch * 0.74 + kick,
         car.z + zs * 0.67 - xs * 0.244
       );
       camera.lookAt(
@@ -263,7 +274,7 @@ export class World {
         camera.position.z - Math.cos(heading) * 13
       );
       camera.fov = (portrait ? 85 : 68) + extra * 8;
-      camera.rotateZ(-car.roll * 0.74);
+      camera.rotateZ(-pose.roll * 0.74);
     } else {
       const high = mode === 1;
       // Ease back when a following car draws close. Keep the road in view
@@ -342,6 +353,7 @@ export class World {
     if (innerWidth !== this.viewport.width || innerHeight !== this.viewport.height) this.resize();
     else if (this.sizeDirty) this.resize(false);
     this.age += dt;
+    this.ice.uniforms.clock.value = this.age;
     this.eyes.active = mode === 3 && !this.show;
     const tier = this.performance,
       cam = this.cam;
@@ -405,6 +417,7 @@ export class World {
     beamShadows(this.ice.uniforms);
     if (!this.show) this.traces.push(state, 'self', this.driver.center);
     this.traces.tick(dt);
+    this.driftSnow.update(tier, this.theme, this.show);
     this.flakes.update(
       dt,
       WEATHER[this.theme].flakes * [0.34, 0.77, 1][tier],
@@ -425,7 +438,10 @@ export class World {
     r.info.reset();
     this.sunShadow.draw(this, state, tier);
     if (this.eyes.active) this.cabinLight.draw(this, state, tier);
-    if (this.first || tier === 2 || this.mirrorSkip++ % 2 === 0) {
+    // Stagger ice and rear updates on phones. Both keep their own previous
+    // view projection so the reflected world stays anchored between updates.
+    const refreshIce = tier > 0 && (this.first || tier === 2 || ++this.mirrorSkip % 2 === 0);
+    if (refreshIce) {
       const hidden = [...this.mirrorHidden];
       // The driver cannot see their own reflection underneath the bonnet.
       if (this.eyes.active) hidden.push(this.driver.group);
@@ -436,7 +452,9 @@ export class World {
     if (
       mode === 3 &&
       !this.show &&
-      (this.first || this.age < this.lastRear || this.age - this.lastRear > [0.078, 0.031, 0.015][tier])
+      (this.first ||
+        this.age < this.lastRear ||
+        (tier === 1 ? !refreshIce : this.age - this.lastRear >= (tier === 2 ? 0.015 : 0.078)))
     ) {
       this.lastRear = this.age;
       const rear = this.rearCamera;
@@ -447,13 +465,17 @@ export class World {
       this.driver.group.visible = false;
       this.ice.uniforms.mirrorPower.value = 0;
       // Snow close to the tail can fill a whole small mirror in a drift.
-      this.spray.material.uniforms.reflected.value = 1;
+      const spray = this.spray.material.uniforms,
+        height = spray.res.value;
+      spray.reflected.value = 1;
+      spray.res.value = this.rearBuffer.height * rear.projectionMatrix.elements[5] * 0.5;
       r.setRenderTarget(this.rearBuffer);
       r.render(this.scene, rear);
       r.setRenderTarget(null);
       this.ice.uniforms.mirrorPower.value = this.mirror.enabled ? 1 : 0;
       this.driver.group.visible = true;
-      this.spray.material.uniforms.reflected.value = 0;
+      spray.res.value = height;
+      spray.reflected.value = 0;
     }
     r.render(this.scene, cam);
     this.first = false;

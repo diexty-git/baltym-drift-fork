@@ -2,12 +2,63 @@
 // screen and bumper stations as the close model. All of this geometry
 // stays off the main camera layer while the detailed car is in use.
 import { Batch } from './geometry.js';
+import { OPTICS } from './visibility.js';
+import { receiveLamps } from './lights.js';
 import { AXLES, TRACK, SCREEN } from './dimensions.js';
 import { sideUV, portion } from './livery.js';
 import { black, rubber, chrome, white, skin } from './panels.js';
 
-export function outline(body, b, crowd = false) {
-  const { size: d, classic, wagon, low, cfg } = b;
+// In a panorama most cars occupy only a few dozen pixels. Keep their
+// individual colours, brake state and vinyl, but submit the solid parts
+// together. The UV channel is unused except on the separate livery mesh.
+function crowdShell(shell, trim, bulbs, stop, lights) {
+  const mat = receiveLamps(shell.mat.clone(), lights);
+  mat.color.set(0xffffff);
+  const paint = shell.mat.color;
+  const combined = new Batch(mat);
+  for (const [surface, part] of [trim, shell, bulbs, stop].entries()) {
+    const start = combined.p.length / 3;
+    combined.p.push(...part.p);
+    combined.n.push(...part.n);
+    for (const index of part.idx) combined.idx.push(start + index);
+    for (let i = 0; i < part.col.length; i += 3) {
+      const rgb = part.col;
+      if (part === shell) combined.col.push(rgb[i] * paint.r, rgb[i + 1] * paint.g, rgb[i + 2] * paint.b);
+      else combined.col.push(rgb[i], rgb[i + 1], rgb[i + 2]);
+      combined.uv.push(0, surface);
+    }
+  }
+  const setup = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + '-crowd';
+  mat.onBeforeCompile = function (shader, renderer) {
+    setup.call(this, shader, renderer);
+    shader.uniforms.stopTint = { value: stop.mat.color };
+    const flag = 'varying float carPart;\n';
+    shader.vertexShader =
+      flag + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncarPart=uv.y;');
+    shader.fragmentShader =
+      flag +
+      'uniform vec3 stopTint;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <specularmap_fragment>',
+          '#include <specularmap_fragment>\nif(carPart<.5)specularStrength*=.13;'
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        if(carPart>1.5) outgoingLight=diffuseColor.rgb*(carPart>2.5?stopTint:vec3(1.));
+        #include <opaque_fragment>
+      `
+        );
+  };
+  return combined;
+}
+
+export function outline(body, b, crowdLights = null, mirrors = false) {
+  const { size: d, classic, wagon, cfg } = b;
+  const low = b.low || mirrors;
   const shell = new Batch(b.paint.mat),
     trim = new Batch(b.trim.mat);
   const stripe = new Batch(b.decals.mat),
@@ -76,7 +127,13 @@ export function outline(body, b, crowd = false) {
       if (low && cfg.vinyl !== 2) skin(stripe, str, { uv: ([, y, z]) => sideUV(sign, z, y) });
     }
     shell.quad(belt[0], waist[0], lips[0], [sign * 0.79, h0, L + 0.055], white);
-    shell.quad(belt[belt.length - 1], waist[waist.length - 1], lips[lips.length - 1], [sign * 0.777, 0.357, R], white);
+    shell.quad(
+      belt[belt.length - 1],
+      waist[waist.length - 1],
+      lips[lips.length - 1],
+      [sign * 0.777, 0.357, R],
+      white
+    );
     const mid = (z, y) => [sign * (0.76 - 0.23 * (y - 0.89)), y, z];
     shell.quad(mid(F, 0.866), mid(C, 0.866), mid(B, 1.332), mid(A - 0.035, 1.332), white);
     if (low) {
@@ -189,11 +246,14 @@ export function outline(body, b, crowd = false) {
     shell.uv.push(...trim.uv);
     for (const idx of trim.idx) shell.idx.push(idx + base);
     meshes = [shell.finish(body)];
+  } else if (crowdLights) {
+    meshes = [crowdShell(shell, trim, bulbs, stop, crowdLights).finish(body), stripe.finish(body)];
   } else meshes = [shell, trim, stripe, bulbs, stop].map((batch) => batch.finish(body));
   for (const [i, m] of meshes.entries()) {
     // In large meetings the shell and running gear already cover the tiny lamp and decal faces.
-    if (!crowd || i < 2) m.layers.set(2);
+    if (crowdLights ? i === 0 : !mirrors || i < 2) m.layers.set(2);
     else m.layers.disableAll();
+    if (mirrors) m.layers.enable(OPTICS);
   }
   return (show) => {
     for (const m of meshes)

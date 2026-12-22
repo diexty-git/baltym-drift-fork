@@ -1,6 +1,7 @@
 import { clamp, damp, smooth } from './math.js';
 
 import { sprungPose } from './dimensions.js';
+import { lookSlip } from './chase.js';
 
 // The eye rides the sprung shell. The neck follows lateral load more slowly
 // than the chassis, and keeps part of the horizon stable in a transition.
@@ -67,7 +68,7 @@ export class DriverView {
     this.surge = follow(this.surge, pitch * eyeMotion, 6.5);
     this.pan = follow(this.pan, this.lookX + 1.18 * (Number(this.right) - Number(this.left)), 13.1);
     this.peek = follow(this.peek, this.lookY, 12.1);
-    this.gaze = follow(this.gaze, car.u < -0.5 ? 0 : car.beta * drift * (0.49 + 0.23 * narrow), 10.1);
+    this.gaze = follow(this.gaze, lookSlip(car) * (0.49 + 0.23 * narrow), 10.1);
     const heading = car.yaw - this.gaze + this.pan;
     const s = Math.sin(car.yaw),
       c = Math.cos(car.yaw);

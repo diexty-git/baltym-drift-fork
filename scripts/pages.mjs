@@ -31,6 +31,8 @@ try {
       (p) =>
         p !== 'salon.mp4' &&
         p !== 'meet.mp4' &&
+        p !== 'drift60.mp4' &&
+        !/^compare\/(?:cabin|dawn|beams)-(?:before|after)\.jpg$/.test(p) &&
         !/^(?:assets\/[\w.-]+\.(?:woff2?|css|js)|[\w.-]+\.(?:js|html|svg|png|webp|txt|webmanifest)|\.nojekyll)$/.test(
           p
         )

@@ -9,6 +9,21 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { FilmCamera } from '../src/film.js';
 import { BAYS, PLAZA } from '../src/plaza.js';
 
+test('Live wheel speed and recorded phase distinguish a lock-up from a moving slide', () => {
+  const car = { x: 0, z: 0, wheel: 14, u: 15, rearSpin: -2.92 };
+  const poses = new PoseSmoother();
+  poses.capture(car);
+  car.wheel = 0;
+  assert.equal(poses.sample(car, 0.5).wheel, 7);
+  const t = new Tape(1, 2, 'solo', {});
+  for (const angle of [-2.92, 2.46, 2.46]) {
+    car.rearSpin = angle;
+    for (let step = 0; step < 3; step++) t.capture(car, []);
+  }
+  assert.ok(Math.abs(t.sample(0.0125).car.wheel - (2 * Math.PI - 5.38) * 0.298 * 40) < 1e-4);
+  assert.ok(Math.abs(t.sample(0.0375).car.wheel) < 1e-7);
+});
+
 test('Both orientations use even dimensions and respect the selected video preset', () => {
   assert.deepEqual(frameSize(2560, 1440, 2), [1920, 1080]);
   assert.deepEqual(frameSize(1440, 2560, 1), [720, 1280]);

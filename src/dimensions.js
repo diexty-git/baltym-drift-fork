@@ -43,14 +43,33 @@ export function mirrorMount(six, side) {
 // limit heave, roll and pitch together. Tyres keep their contact patch and
 // steering angle. The driver's eyes and the outer skin use this same pose.
 export function sprungPose(s, level = 0) {
-  const sag = 0.009 * level;
-  const compression = 0.831 * Math.abs(s.roll) + Math.max(AXLES[0] * s.pitch, AXLES[1] * s.pitch);
+  // Shallow ridges in the ice are fixed in world space. The front and rear
+  // axle meet the same ridge at different times, even when moving backwards.
+  // This is body travel only. The tyre contact patches stay on the surface.
+  let heave = 0,
+    pitch = s.pitch,
+    roll = s.roll;
+  if (s.speed > 1 && Number.isFinite(s.x + s.z + s.yaw)) {
+    const x = Math.sin(s.yaw),
+      z = -Math.cos(s.yaw);
+    const wave = s.x * 0.91 - s.z * 0.67;
+    const heading = x * 0.91 - z * 0.67;
+    const rough =
+      (Math.min(1, (s.speed - 1) / 9) * (0.0029 + Math.min(1, s.off || 0) * 0.009)) / (1 + level * 0.13);
+    const front = Math.sin(wave - AXLES[0] * heading);
+    const rear = Math.sin(wave - AXLES[1] * heading);
+    heave = rough * ((front + rear) * 0.5 + 0.48 * Math.sin(s.x * 0.26 + s.z * 0.72));
+    pitch += (rough * (front - rear)) / BASE;
+    roll += rough * Math.sin(s.x * 0.45 + s.z * 0.62) * 0.34;
+  }
+  const sag = 0.009 * level - heave;
+  const compression = 0.831 * Math.abs(roll) + Math.max(AXLES[0] * pitch, AXLES[1] * pitch);
   const room = 0.05 - sag,
     start = 0.7 * room;
-  if (compression <= start) return { roll: s.roll, pitch: s.pitch, y: -sag };
+  if (compression <= start) return { roll, pitch, y: -sag };
   const excess = compression - start;
   const travel = start + excess / (1 + excess / (room - start));
   const lift = Math.min(0.021, (compression - travel) * 0.28);
   const scale = (travel + lift) / compression;
-  return { roll: s.roll * scale, pitch: s.pitch * scale, y: lift - sag };
+  return { roll: roll * scale, pitch: pitch * scale, y: lift - sag };
 }

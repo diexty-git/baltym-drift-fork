@@ -1,6 +1,10 @@
 import { meetingGround } from './plaza-art.js';
 import * as T from 'three';
 import { castSun } from './sun-shadow.js';
+import { sectorCull } from './visibility.js';
+import { floodlights } from './floodlights.js';
+import { flexibleCones } from './slalom.js';
+import { lakeCamps } from './ice-camp.js';
 import { receiveLamps } from './lights.js';
 import { Batch, canvasMap, matte, flat } from './geometry.js';
 import { random, TAU, clamp } from './math.js';
@@ -70,32 +74,40 @@ function setup(maps, theme, drivable = false) {
   maps.gate.userData.shared = true;
   const root = new T.Group();
   root.userData.lamps = [];
+  const markers = [];
   const plain = new Batch(matte()),
     lit = new Batch(flat()),
     flags = new Batch(matte({ map: maps.flags })),
     banner = new Batch(matte({ map: maps.gate })),
     hills = new Batch(bankMaterial(maps));
+  flags.mat.onBeforeCompile = (shader) => {
+    shader.uniforms.clock = maps.ice.clock;
+    shader.vertexShader =
+      'uniform float clock;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      float freeEdge=clamp((fract((1.-uv.y)*2.)-.01)/.98,0.,1.);
+      float gust=clock*3.06+dot(position.xz,vec2(.29,.16))-uv.x*5.;
+      float curl=sin(gust)+.35*sin(gust*2.16+uv.x*12.);
+      transformed+=vec3(.036*curl,.012*sin(gust),.086*curl)*freeEdge*freeEdge;`
+      );
+  };
   for (const batch of [plain, flags, banner]) receiveLamps(batch.mat, maps.ice);
   const shadows = new Batch(flat({ transparent: true, opacity: 0.27, depthWrite: false, map: maps.contact }));
   const wx = WEATHER[theme],
     night = theme === 3;
-  const halos = new Batch(
-    flat({
-      transparent: true,
-      opacity: night ? 0.61 : 0.28,
-      map: maps.glow,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      fog: false,
-    })
-  );
-  halos.mat.forceSinglePass = true;
+  shadows.mat.forceSinglePass = true;
   function shade(x, z, w, l, y = 0.009) {
     const a = w * 0.5,
       b = l * 0.5;
     shadows.quad([x - a, y, z - b], [x + a, y, z - b], [x + a, y, z + b], [x - a, y, z + b], 0x36475b);
   }
   function cone(x, z, k = 1) {
+    if (drivable) {
+      markers.push({ x, z, scale: k });
+      return;
+    }
     plain.box(x, 0.045 * k, z, k * 0.35, 0.067 * k, k * 0.35, black);
     for (let i = 0; i < 3; i++) {
       plain.pipe(
@@ -157,42 +169,46 @@ function setup(maps, theme, drivable = false) {
   function lamp(x, z, h = 7.8) {
     root.userData.lamps.push({ x, z, h });
     plain.pipe([x, 0, z], [x, h, z], 0.088, dark, 7, 0.045);
-    plain.box(x, h, z, 1.64, 0.45, 0.32, black);
+    plain.box(x, h + 0.1, z, 1.64, 0.31, 0.34, black);
+    plain.box(x, h + 0.276, z, 1.67, 0.054, 0.38, snow);
     for (const a of [-1, 1]) {
-      lit.box(x + a * 0.38, h, z, 0.699, 0.326, 0.341, night ? 0xfff8d1 : 0xffe0a2);
+      lit.box(x + a * 0.412, h - 0.04, z, 0.717, 0.222, 0.368, night ? 0xfff9e1 : 0xffebbf);
       plain.pipe([x, h - 0.83, z], [x + a * 0.62, h, z], 0.026, dark, 5);
-    }
-    if (night || theme === 2) {
-      for (let side of [-1, 1]) {
-        const b = z + 0.23 * side;
-        for (const [u, v] of [
-          [3.94, 2.67],
-          [5.41, 0.42],
-        ]) {
-          halos.quad([x - u, h - v, b], [x + u, h - v, b], [x + u, h + v, b], [x - u, h + v, b], 0xffdf95);
-        }
-      }
-      halos.quad(
-        [x, h - 2.3, z - 3.4],
-        [x, h - 2.3, z + 3.4],
-        [x, h + 2.3, z + 3.4],
-        [x, h + 2.3, z - 3.4],
-        0xffdf95
-      );
     }
     plain.box(x, 0.6, z, 0.47, 1.2, 0.47, red);
     plain.box(x, 1.025, z, 0.48, 0.106, 0.48, 0xfefefe);
   }
   const finish = () => {
-    for (const b of [plain, lit, flags, banner]) castSun(b.finish(root));
+    if (markers.length) root.userData.bend = flexibleCones({ root, shade, plain }, maps, markers);
+    for (const b of [plain, lit, flags, banner]) {
+      const mesh = castSun(b.finish(root));
+      if (drivable) sectorCull(mesh);
+    }
     const bank = hills.finish(root);
     if (drivable) root.userData.snow = new SnowPack(bank.geometry);
     else bank.geometry.attributes.uv.array.fill(0);
+    sectorCull(bank, 18, hills.opticalIndices);
     shadows.finish(root, { renderOrder: 1 });
-    halos.finish(root, { renderOrder: 4 });
+    if (!drivable || theme !== 1) floodlights(root, root.userData.lamps, maps.ice);
     return root;
   };
-  return { root, plain, lit, flags, banner, shade, cone, flag, tires, stake, lamp, hills, finish, wx };
+  return {
+    root,
+    plain,
+    lit,
+    flags,
+    banner,
+    shade,
+    cone,
+    flag,
+    tires,
+    stake,
+    lamp,
+    hills,
+    markers,
+    finish,
+    wx,
+  };
 }
 
 export function course(t, maps, theme = t.theme) {
@@ -270,6 +286,7 @@ export function course(t, maps, theme = t.theme) {
     }
   }
   servicePark(t, art);
+  lakeCamps(t, art, theme);
   // Starting gantry. Clear opening exceeds the usable route width.
   const gate = t.at(0),
     x = gate.x,

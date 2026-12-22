@@ -5,6 +5,7 @@ import { clamp, damp, TAU } from './math.js';
 import { cluster } from './instruments.js';
 import { steering } from './steering.js';
 import { interiorFinish } from './trim.js';
+import { mirrorSurface } from './cabin-glass.js';
 
 const leather = 0x272d36,
   edge = 0x3d4249,
@@ -115,8 +116,6 @@ function dash(b, grain, cfg) {
       -t,
     ]);
   }
-  b.pipe([0.24, 0.886, -0.231], [0.259, 0.902, -0.231], 0.0013, steel, 5);
-  b.pipe([0.24, 0.886, -0.23], [0.227, 0.891, -0.23], 0.0016, 0xdb7032, 5);
 }
 
 function doorway(b, trim, side, classic) {
@@ -216,7 +215,6 @@ function passenger(b) {
   b.pipe([x, 0.635, -0.046], [x, 0.666, -0.053], 0.029, 0xd84224, 16);
 }
 function mirrors(cab, b, maps, classic) {
-  const rearMap = maps.rear;
   const x = -0.077,
     y = 1.258,
     z = -0.171;
@@ -224,7 +222,7 @@ function mirrors(cab, b, maps, classic) {
   b.pipe([x, y + 0.024, z - 0.017], [x, 1.348, -0.142], 0.008, black, 9);
   b.box(x, 1.316, -0.144, 0.059, 0.038, 0.04, leather, null, 0.007);
   b.box(x - 0.028, y - 0.037, z - 0.005, 0.019, 0.008, 0.012, 0x212933);
-  const edges = new Batch(new T.MeshBasicMaterial({ map: rearMap, side: T.DoubleSide }));
+  const edges = new Batch(mirrorSurface(maps));
   edges.quad(
     [x - 0.099, y - 0.027, z],
     [x + 0.099, y - 0.027, z],
@@ -266,7 +264,9 @@ function mirrors(cab, b, maps, classic) {
 function cabinTag(cab, material, cfg) {
   const root = new T.Group();
   cab.add(root);
-  root.position.set(-0.077, 1.224, -0.176);
+  // Hang it from the passenger end of the mirror, clear of a close leader.
+  root.position.set(0.001, 1.224, -0.176);
+  root.scale.setScalar(0.76);
   const lanyard = new Batch(material);
   lanyard.pipe([0, 0, 0], [0, -0.05, 0], 0.001, 0x302422, 5);
   lanyard.ring([0, -0.054, 0], Z, 0.005, 0.001, 0x95979b, 12, 4);
@@ -384,11 +384,14 @@ export function makeCockpit(body, maps, cfg) {
   handbrake.position.set(-0.11, 0.562, 0.132);
   vinyl.finish(cab);
   insert.finish(cab);
-  const gauges = cluster(cab, finish.material, cfg),
+  const gauges = cluster(cab, finish.material, cfg, maps),
     wheel = steering(cab, material, cfg, gear, handbrake),
     tag = cabinTag(cab, material, cfg);
   cab.traverse((o) => {
-    if (o.isMesh) o.layers.enable(3);
+    // Put opaque interior surfaces in front of the exterior during depth
+    // testing. Dial decals and thin warning lights do not cast solid shadows.
+    if (o.isGroup) o.renderOrder = -2;
+    if (o.isMesh && !o.material.isMeshBasicMaterial && !o.material.transparent) o.layers.enable(3);
   });
   let prev = false,
     side = 0,

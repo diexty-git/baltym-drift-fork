@@ -150,7 +150,7 @@ export class Spray {
           state=data;
           light=lightSpill(position,vec3(0.,1.,0.),1.);
           gl_PointSize=clamp(data.x*res/max(1.,-mv.z),1.,310.);
-          state.y*=smoothstep(.3,1.4,-mv.z)*mix(1.,.42*smoothstep(1.8,6.,-mv.z),reflected);
+          state.y*=smoothstep(.3,1.4,-mv.z)*mix(1.,.34*smoothstep(2.7,7.,-mv.z),reflected);
           // World elevation across the billboard, including camera roll.
           // Fade the plume before it intersects the flat ice.
           float metric=gl_PointSize*2.*max(1.,-mv.z)/max(1.,res);
@@ -174,11 +174,14 @@ export class Spray {
             alpha=mix(alpha,veil*.61,.46)*(1.-smoothstep(.17,.49,edge));
             tint=mix(hue,vec3(.64,.72,.81),.48);
           }else if(state.w>.5) {
-            vec2 shard=abs(t-.5);
-            alpha=1.-smoothstep(.24,.49,max(shard.x*.9,shard.y*1.25)+.15*edge);
+            // A tumbling chip with two facets, softened over one pixel.
+            vec2 shard=t-.5;
+            float rim=max(abs(shard.x)*1.23+.48*abs(shard.y),abs(shard.y+.29*shard.x)*1.52);
+            alpha=1.-smoothstep(.28,.51,rim);
+            tint*=.61+.47*smoothstep(-.2,.12,shard.y-.7*shard.x);
           }else {
-            tint*=.79+.17*alpha;
-            alpha*=smoothstep(.0,.19,elevation);
+            tint*=.65+.29*alpha+.11*smoothstep(.08,.8,elevation);
+            alpha*=smoothstep(.0,.11,elevation)*(1.-smoothstep(.73,1.96,elevation));
           }
           gl_FragColor=vec4(tint+light*.71,state.y*alpha);
           #include <colorspace_fragment>
@@ -279,21 +282,26 @@ export class Spray {
         rear = car.off < 0.09 || rnd() < 0.62;
       const x = side * (TRACK[+rear] + 0.043),
         z = AXLES[+rear] + 0.032 + offset;
-      const stone = rnd() < 0.38;
+      const stone = rnd() < 0.245;
       const kick =
         (rear ? -car.v * 0.25 : side * car.off) * (rnd() * 0.35 + 0.79) + side * (0.6 + rnd() * 0.84);
       const rpm = (car.spin * 4 + 1.23) * rnd();
-      const k = rnd() * dt;
-      it.x = car.x + x * cos - z * sin - car.vx * k;
+      // Distribute emission along the tyre's actual arc since the previous
+      // frame. This avoids clumps during a fast change of lock on a phone.
+      const k = ((i + rnd()) / count) * dt;
+      const yaw = car.yaw - (car.r || 0) * k;
+      const c = Math.cos(yaw),
+        s = Math.sin(yaw);
+      it.x = car.x + x * c - z * s - car.vx * k;
       it.y = 0.089;
-      it.z = car.z + x * sin + z * cos - car.vz * k;
-      it.vx = 0.15 * car.vx + kick * cos - rpm * sin;
-      it.vz = 0.15 * car.vz + kick * sin + rpm * cos;
-      it.vy = stone ? rnd() * 4 : 0.22 + rnd() * (0.34 + drift * 0.69);
-      it.size = stone ? 0.027 + rnd() * 0.068 : 0.28 + rnd() * 0.45;
-      it.grow = stone ? 0 : 1.15 + rnd() * 0.97;
-      it.ttl = stone ? 0.41 + rnd() * 0.44 : 0.56 + rnd() * 0.96;
-      it.alpha = stone ? 0.84 : 0.247 + rnd() * 0.34;
+      it.z = car.z + x * s + z * c - car.vz * k;
+      it.vx = 0.19 * car.vx + kick * c - rpm * s;
+      it.vz = 0.19 * car.vz + kick * s + rpm * c;
+      it.vy = stone ? rnd() * 3.4 : 0.19 + rnd() * (0.28 + drift * 0.72);
+      it.size = stone ? 0.021 + rnd() * 0.049 : 0.31 + rnd() * 0.47;
+      it.grow = stone ? 0 : 1.24 + rnd() * 1.1;
+      it.ttl = stone ? 0.41 + rnd() * 0.44 : 0.66 + rnd() * 0.98;
+      it.alpha = stone ? 0.85 : 0.205 + rnd() * 0.34;
       it.kind = stone ? 1 : 0;
     }
   }
@@ -324,13 +332,19 @@ export class Spray {
         it.vx = it.vx * drag + Math.sin(it.rot + it.age * 2.6) * dt * 0.58;
         it.vz = it.vz * drag + Math.cos(it.rot - it.age * 2.4) * dt * 0.54;
         it.vy += dt * 0.54;
+      } else {
+        // Fine powder entrains air and loses its initial sideways velocity.
+        const drag = Math.exp(-dt * 1.51);
+        it.vx = (it.vx - 0.78) * drag + 0.78;
+        it.vz = (it.vz - 0.19) * drag + 0.19;
+        it.vy *= Math.exp(-dt * 0.89);
       }
       this.position.setXYZ(count, it.x, it.y, it.z);
       this.data.setXYZW(
         count,
         it.size + it.age * it.grow,
         it.alpha * (1 - t) ** 1.55,
-        it.rot + 0.56 * it.age,
+        it.rot + (it.kind === 1 ? 8.9 : 0.56) * it.age,
         it.kind
       );
       count++;
@@ -385,17 +399,19 @@ export class Tracks {
           float x=abs(imprint.x);
           float aa=clamp(fwidth(imprint.x),.028,.28);
           float core=1.-smoothstep(.55-aa,.66+aa,x);
-          float ridge=1.-smoothstep(.0,.18+aa,abs(x-.736));
+          float ripple=sin(imprint.z*10.6+imprint.x*1.91)*sin(imprint.z*4.17);
+          float ridge=1.-smoothstep(.0,.18+aa,abs(x-.736+.057*ripple));
           // Narrow centre grooves and staggered V-shaped winter tread.
           // Fade the tread at distance instead of letting it shimmer.
           float grooves=1.-smoothstep(.015,.068+aa,abs(x-.245));
           float stride=imprint.z*8.6+.63*x;
           float tread=1.-smoothstep(.0,.19,abs(fract(stride)-.5));
           float detail=(1.-smoothstep(.19,.74,fwidth(stride)))*(1.-imprint.w*.86);
-          float ink=(.71+.19*imprint.w)-(grooves*.41+tread*.32)*detail;
+          float ink=(.67+.135*imprint.w+.07*ripple)-(grooves*.41+tread*.32)*detail;
           vec3 ice=mix(vec3(.13,.24,.34),vec3(.030,.070,.14),dusk);
           vec3 lip=mix(vec3(.924,.981,1.),vec3(.465,.58,.72),dusk);
-          gl_FragColor=vec4(mix(ice,lip,ridge),imprint.y*(core*ink+.39*ridge));
+          float start=smoothstep(.0,.68,imprint.z);
+          gl_FragColor=vec4(mix(ice,lip,ridge),imprint.y*start*(core*ink+(.31+.19*ripple)*ridge));
         }`,
     });
     m.forceSinglePass = true;

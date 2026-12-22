@@ -22,38 +22,76 @@ export function iceMap() {
         g.fillStyle = 'rgba(' + val + ',0,0,' + (0.03 + rand() * 0.22) + ')';
         g.fillRect(x, y, r * 0.5, r * 0.6);
       }
-      for (let i = 0; i < 1100; i++) {
-        let x = rand() * w,
-          y = rand() * h,
-          len = rand() ** 3 * 154 + 6,
-          a = rand() * TAU;
-        g.beginPath();
-        g.moveTo(x, y);
-        for (let j = 0; j < 6; j++) {
-          x += (Math.sin(a) * len) / 6;
-          y += (Math.cos(a) * len) / 6;
-          g.lineTo(x, y);
-          a += (rand() - 0.5) * 0.21;
+      g.lineCap = 'round';
+      // Fine scoring left by groups of studs. Keep the scratches close to
+      // each other, with gaps and slight curvature instead of random dashes.
+      for (let i = 0; i < 178; i++) {
+        const x = rand() * w,
+          y = rand() * h;
+        const a = rand() * TAU,
+          u = Math.cos(a),
+          v = Math.sin(a);
+        const len = 20 + rand() ** 2 * 234;
+        const bend = (rand() - 0.5) * len * 0.16;
+        const rows = 2 + Math.floor(rand() * 6);
+        for (let j = 0; j < rows; j++) {
+          const offset = j * 1.97 + rand() * 1.84;
+          const from = rand() * 0.56,
+            to = Math.min(1, from + 0.16 + rand() * 0.71);
+          g.beginPath();
+          for (let k = 0; k < 7; k++) {
+            const t = from + ((to - from) * k) / 6;
+            const d = offset + bend * t * t + 0.34 * rand();
+            g.lineTo(x + u * t * len - v * d, y + v * t * len + u * d);
+          }
+          g.lineWidth = 0.54 + rand() * 0.76;
+          g.strokeStyle = 'rgba(178,255,0,' + (0.11 + rand() * 0.52) + ')';
+          g.stroke();
         }
-        g.lineWidth = 0.6 + rand() * 1.2;
-        g.strokeStyle = 'rgba(169,255,0,' + (0.13 + rand() * 0.59) + ')';
-        g.stroke();
       }
-      for (let i = 0; i < 28; i++) {
-        let x = rand() * w,
-          y = rand() * h,
-          a = rand() * TAU;
-        for (let k = 0; k < 42; k++) {
-          a += (rand() - 0.5) * 0.49;
-          const len = rand() * 16;
+      // Narrow pale inclusions in the ice fork and taper. The darker wall
+      // beside each fissure is encoded separately from the white crystals.
+      function fissure(x, y, a, pieces, width) {
+        for (let j = 0; j < pieces; j++) {
+          const step = 1 - j / pieces;
+          const len = (3 + rand() * 24) * Math.min(width, 1.4);
+          a += (rand() - 0.5) * 0.87;
+          const dx = Math.sin(a) * len,
+            dy = Math.cos(a) * len;
           g.beginPath();
           g.moveTo(x, y);
-          x += Math.sin(a) * len;
-          y += Math.cos(a) * len;
-          g.lineTo(x, y);
-          g.lineWidth = 0.9 + rand() * 0.7;
-          g.strokeStyle = 'rgba(230,255,0,' + 0.28 * (1 - k / 42) + ')';
+          g.lineTo(x + dx, y + dy);
+          g.lineWidth = 0.55 + width * step * 2.3;
+          g.strokeStyle = 'rgba(28,0,88,' + 0.59 * step + ')';
           g.stroke();
+          g.lineWidth = 0.41 + width * step * 0.7;
+          g.strokeStyle = 'rgba(198,255,0,' + 0.82 * step + ')';
+          g.stroke();
+          x += dx;
+          y += dy;
+          if (width > 1 && rand() < 0.32)
+            fissure(x, y, a + (rand() < 0.5 ? -1 : 1) * (0.61 + rand()), 6, width * 0.42);
+        }
+      }
+      for (let i = 0; i < 11; i++) {
+        const x = 90 + rand() * (w - 180),
+          y = 90 + rand() * (h - 180);
+        const a = rand() * TAU;
+        fissure(x, y, a, 12, 1.62);
+        fissure(x, y, a + Math.PI * 0.92, 9, 1.15);
+        fissure(x, y, a + Math.PI * 1.35, 6, 0.83);
+      }
+      for (let i = 0; i < 108; i++) {
+        const x = rand() * w,
+          y = rand() * h;
+        for (let j = 0; j < 19; j++) {
+          const a = rand() * TAU,
+            radius = rand() ** 2 * 24;
+          const r = 0.36 + 1.98 * rand() ** 4;
+          g.beginPath();
+          g.arc(x + Math.cos(a) * radius, y + Math.sin(a) * radius, r, 0, TAU);
+          g.fillStyle = 'rgba(206,235,0,' + (0.08 + 0.45 * rand()) + ')';
+          g.fill();
         }
       }
       for (let j = 0; j < 18; j++) {
@@ -94,57 +132,108 @@ const frag = `
   uniform float surface,mirrorPower,haze;
   ${headlamps}
   ${sunOcclusion}
-  uniform vec3 poles, rink;
+  uniform vec3 poles, rink, fixtures[2];
+  uniform float clock;
+
+  // The virtual lamp is below the lake. Project its reflection onto the
+  // viewing ray, then broaden it along the ice according to surface roughness.
+  vec3 reflectedLamps(vec3 eye, vec3 N, float grit, float powder){
+    vec3 color=vec3(0.);
+    vec3 reflected=reflect(-eye,N);
+    for(int i=0;i<2;i++){
+      vec3 ray=fixtures[i]-p;
+      float d2=dot(ray,ray);
+      if(d2>1900.) continue;
+      float reach=1.-smoothstep(115.,1900.,d2);
+      float align=max(.0,dot(ray*inversesqrt(d2),reflected));
+      float tall=1./(1.+240.*(1.-align));
+      float glint=tall*(.27+1.92*tall)*(1.-powder*.88);
+      float wash=.159*(1.-smoothstep(47.,420.,d2))*(.93+.42*powder);
+      color+=vec3(1.,.621,.294)*reach*(wash+glint)*(.42+.86*grit);
+    }
+    return color*dusk;
+  }
+
+  // Overlapping headlights can easily exceed the display's white point.
+  // A smooth shoulder leaves the dark lake and the falloff of one beam
+  // intact while preserving the colour and texture between two cars.
+  vec3 exposeSnow(vec3 color){
+    if(dusk<.5)return color;
+    vec3 over=max(color-.46,vec3(0.));
+    return color-over*over/(over+.54);
+  }
+
   void main(){
     vec3 cam=cameraPosition-p;
     float dist=length(cam);
-    vec3 eye=cam/dist;
+    vec3 eye=cam/max(.001,dist);
     vec2 q=p.xz;
-    vec3 grain=texture2D(scratches,q*.105).rgb;
-    vec3 micro=texture2D(scratches,q.yx*.372+vec2(.41,.09)).rgb;
-    vec3 tiny=texture2D(snowNormal,q*.53).xyz*2.-1.;
-    vec3 n=texture2D(snowNormal,q*.0881).xyz*2.-1.;
+    vec2 tiny=texture2D(snowNormal,q*.53).xy*2.-1.;
+    vec2 n=texture2D(snowNormal,q*.0881).xy*2.-1.;
     float flake=texture2D(heightTex,q.yx*.066).r;
     float h=texture2D(heightTex,q*.0165).r;
+    vec3 snowN=normalize(vec3(tiny.x*.76+n.x,1.,-(tiny.y*.76+n.y)));
+    float lit=dot(sun,snowN)*.59+.748;
+    vec3 diffuse=snowColor*(.95+.29*(flake-.47)+.24*(h-.55))*lit;
+    float fog=1.-exp(-haze*haze*dist*dist);
+    vec3 shade=1.-vec3(1.,.87,.68)*castShade(p);
+    // Beyond the banks there is no exposed ice. Skip the mirror, cracks,
+    // stud marks and specular work for the entire snow-covered lake.
+    if(surface<.5){
+      vec3 plain=diffuse*shade+lightSpill(p,snowN,1.)*(.72+.45*flake);
+      gl_FragColor=vec4(mix(exposeSnow(plain),fogColor,fog),1.);
+      #include <colorspace_fragment>
+      return;
+    }
+
+    vec3 grain=texture2D(scratches,q*.082).rgb;
+    vec3 micro=texture2D(scratches,mat2(.203,.174,-.174,.203)*q+vec2(.41,.09)).rgb;
     float edge=abs(vUv.x*2.-1.);
-    float worn=texture2D(scratches,vUv*vec2(1.3,1.1)).b;
-    float powder=smoothstep(.28,.8,.5*flake+.39*h+edge*.58-.19+tiny.y*.35);
-    if(surface<.5)powder=1.;
-    if(surface>1.5)powder=smoothstep(.48,.76,flake*.32+.59*h+tiny.y*.32)*.72;
+    float worn=texture2D(scratches,vUv*vec2(.92,1.26)).b;
+    float powder=smoothstep(.29,.77,.56*flake+.42*h+edge*.56-.21+tiny.y*.29);
+    if(surface>1.5)powder=smoothstep(.46,.76,flake*.34+.59*h+tiny.y*.32)*.72;
     float outside=0.;
     if(surface>2.5) {
       vec2 margin=abs(q)-rink.xy+rink.z;
       outside=length(max(margin,vec2(0.)))+min(max(margin.x,margin.y),0.)-rink.z;
       powder=mix(.68*powder+grain.b*.045,1.,smoothstep(-3.6,.5,outside+flake*1.2));
     }
-    if(surface>.5 && surface<1.5)powder=max(powder,smoothstep(.88,1.,edge));
-    vec3 snowN=normalize(vec3(tiny.x*.76+n.x,1.,-(tiny.y*.76+n.y)));
-    vec3 iceN=normalize(vec3(tiny.x*.031+n.x*.051,1.,tiny.y*.031+n.y*.051));
-    float lit=dot(sun,snowN)*.54+.78;
-    vec3 diffuse=snowColor*(.98+.24*(flake-.47)+.17*(h-.55))*lit;
-    vec3 base=snowColor*vec3(.428,.556,.67)*(.92+.23*flake+.3*(grain.r-.5));
+    if(surface<1.5)powder=max(powder,smoothstep(.87,1.,edge));
+    float strata=clamp(.34+.81*(flake-.45)+.61*(h-.46)+.21*grain.b,.0,1.);
+    vec2 tilt=n*(.065+strata*.105)+tiny*(.034+.089*strata);
+    vec3 iceN=normalize(vec3(tilt.x,1.,tilt.y));
+    vec3 base=snowColor*mix(vec3(.271,.397,.514),vec3(.60,.705,.796),strata);
+    base*=1.+.35*(grain.r-.5)+.16*(micro.r-.5);
     float view=clamp(dot(eye,iceN),0.,1.);
-    float fres=pow(1.-view,3.);
+    float fres=(1.-view)*(1.-view)*(1.-view);
     vec3 reflection=fogColor;
     if(mirrorPower>.5){
       vec2 st=refl.xy/max(refl.w,.0001);
-      st+=(iceN.xz+vec2(micro.r-.5,grain.r-.5)*.015)*vec2(.36,.81);
-      float strength=1.34+powder*2.34+flake*.69+.39*grain.r;
+      st+=(iceN.xz+vec2(micro.r-.5,grain.r-.5)*.015)*vec2(.225,.43);
+      float strength=.8+powder*1.93+strata*1.62+.31*grain.r;
       reflection=textureLod(mirrorTex,clamp(st,.002,.998),strength).rgb;
     }
     vec3 R=reflect(-eye,iceN);
     float sunD=max(dot(R,sun),0.);
-    float spec=pow(sunD,119.)*.55+pow(sunD,460.)*.85+pow(sunD,16.)*.13;
-    vec3 ice=mix(base,reflection,(.21+.43*fres)*mirrorPower);
-    ice+=sunTint*spec*(.56+micro.r*.37);
-    float highlights=(.63*grain.g+.31*micro.g);
-    ice+=vec3(.43,.54,.57)*highlights;
-    ice*=1.-.27*grain.b-.083*micro.b;
-    if(surface>.5 && surface<1.5) {
-      float path=vUv.x+.058*sin(vUv.y*1.74)+.038*sin(vUv.y*.77+1.);
-      float furrow=.5+.5*cos(path*86.);
-      float rut=1.-smoothstep(.004,.023,abs(abs(path-.51)-.034));
-      ice*=.99-.057*pow(furrow,9.)-.20*worn-.08*rut*(.6+grain.r);
+    float spec=pow(sunD,102.)*.47+pow(sunD,420.)*.86+pow(sunD,14.)*.136;
+    vec3 ice=mix(base,reflection,(.307+.42*fres-.13*strata)*mirrorPower);
+    ice+=sunTint*spec*(.5+micro.r*.44)*(1.05-.53*strata);
+    float highlights=(grain.g+.35*micro.g);
+    ice+=vec3(.31,.41,.47)*highlights*(1.+spec*.65-.82*dusk);
+    ice*=1.-.21*grain.b-.092*micro.b;
+    if(surface<1.5) {
+      // Bands follow the track. Pairs of ruts polish the ice, with a rim
+      // of loose snow that breaks up across each side of the wheel path.
+      float path=vUv.x+.097*sin(vUv.y*1.42)+.052*sin(vUv.y*.73+1.);
+      float width=clamp(fwidth(path),.001,.058);
+      float gap=abs(abs(path-.50)-.029)+.0019*tiny.x;
+      float second=abs(abs(path-.624+.027*cos(vUv.y*2.1))-.031);
+      float groove=min(gap,second);
+      float rut=1.-smoothstep(.003,.013+width,groove);
+      float lip=1.-smoothstep(.0,.006+width,abs(groove-.009));
+      float sharp=1.-smoothstep(.002,.025,width);
+      ice*=1.-.24*worn-(.098*rut-.054*lip)*sharp*(.43+grain.r);
+      powder=clamp(powder*(1.-.38*rut*sharp)+lip*sharp*(.006+.041*flake),0.,1.);
     }
     if(surface>2.5){
       // Polished wheel paths, with separate braking patches and arcs.
@@ -175,22 +264,26 @@ const frag = `
       float dx=(1.-edge)*poles.y;
       float pool=1.-smoothstep(1.,13.2,length(vec2(ds,(dx-2.)*1.06)));
       float glint=exp(-abs(ds)*.12)*exp(-abs(dx-2.+n.x*3.1)*.82)*(.32+grain.r+.33*grain.g);
-      finalColor+=vec3(1.,.69,.37)*poles.z*(pool*.49+glint);
+      finalColor+=vec3(1.,.69,.37)*poles.z*(pool*.28+glint);
       float lip=1.-smoothstep(.0,2.13,dx-1.6+tiny.x*.55);
       finalColor*=1.-.29*lip;
     }
-    finalColor*=1.-vec3(1.,.87,.68)*castShade(p);
+    finalColor*=shade;
+    if(dusk>.23)finalColor+=reflectedLamps(eye,iceN,grain.r,powder);
     vec3 litPool=lightSpill(vec3(q.x+.039*tiny.x, p.y,q.y+.039*tiny.y),iceN,1.);
     finalColor+=litPool*(.54+.45*grain.r+.37*powder+.41*highlights+.23*flake);
-    float fog=1.-exp(-haze*haze*dist*dist);
-    gl_FragColor=vec4(mix(finalColor,fogColor,fog),1.);
+    gl_FragColor=vec4(mix(exposeSnow(finalColor),fogColor,fog),1.);
     #include <colorspace_fragment>
   }`;
 
 export function makeIce(maps, lighting, mirror, scene) {
   maps.scratches = iceMap();
+  maps.scratches.anisotropy = 1;
   maps.scratches.userData.shared = true;
+  maps.poles = { value: [new T.Vector3(0, 120, 0), new T.Vector3(0, 120, 0)] };
   const uniforms = {
+    clock: { value: 0 },
+    fixtures: maps.poles,
     scratches: { value: maps.scratches },
     snowNormal: { value: maps.normal },
     heightTex: { value: maps.disp },

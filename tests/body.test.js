@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, MeshBasicMaterial, DoubleSide, Raycaster, Vector3 } from 'three';
+import { Group, Matrix4, MeshBasicMaterial, DoubleSide, Raycaster, Vector3 } from 'three';
 import { AXLES, BASE, dimensions, sprungPose, SCREEN } from '../src/dimensions.js';
 import { Batch } from '../src/geometry.js';
 import { shell } from '../src/body.js';
 import { cabin } from '../src/windows.js';
 import { lamps } from '../src/fascia.js';
-import { wheelGeo } from '../src/wheels.js';
+import { wheels, wheelGeo } from '../src/wheels.js';
 import { outline } from '../src/silhouette.js';
+import { OPTICS } from '../src/visibility.js';
+import { lampUniforms } from '../src/lights.js';
 import { bodyGap, clearance, collide } from '../src/contact.js';
 import { Car } from '../src/physics.js';
 import { CARS, cleanConfig, vehicleSpec } from '../src/specs.js';
@@ -34,6 +36,50 @@ function build(model, low = false, options = {}) {
 function near(a, b, tol = 1e-6) {
   assert.ok(Math.abs(a - b) < tol, a + ' expected near ' + b);
 }
+test('Instanced wheels face outwards at full lock and stay sharp on the locked rear axle', () => {
+  for (const style of [0, 1, 2, 3, 4]) {
+    const parent = new Group();
+    const cfg = { model: 1, wheels: style };
+    const animate = wheels(parent, cfg, new MeshBasicMaterial(), false, new MeshBasicMaterial());
+    const [tyres, caps] = parent.children;
+    assert.equal(parent.children.length, style === 4 ? 2 : 1);
+    assert.ok(tyres.isInstancedMesh && tyres.count === 4);
+    const c = new Car(cfg);
+    c.u = 19;
+    c.v = 8;
+    c.steerL = 0.76;
+    c.steerR = 0.83;
+    c.frontSpin = -1.65;
+    c.rearSpin = 1.82;
+    c.wheel = 0;
+    c.hand = 1;
+    animate(c);
+    const blur = tyres.geometry.attributes.exposure;
+    for (let n = 0; n < 4; n++) {
+      const m = new Matrix4();
+      tyres.getMatrixAt(n, m);
+      assert.ok(m.determinant() > 0.87);
+      const face = new Vector3(1, 0, 0).transformDirection(m);
+      assert.ok(face.x * (n % 2 ? 1 : -1) > 0.6);
+      near(m.elements[14], AXLES[n >> 1]);
+      if (caps) {
+        const hub = new Matrix4();
+        caps.getMatrixAt(n, hub);
+        assert.ok(hub.equals(m));
+      }
+      if (n < 2) assert.ok(blur.getX(n) > 0.4);
+      else near(blur.getX(n), 0);
+    }
+    c.u = c.v = c.hand = 0;
+    c.wheel = -28;
+    animate(c);
+    near(blur.getX(0), 0);
+    assert.ok(blur.getX(2) > 0.95);
+    animate(c, false);
+    assert.ok(parent.children.every((m) => !m.visible));
+  }
+});
+
 test('Bumper stations use the axle origin and model-specific overhangs', () => {
   near(BASE, 2.424);
   for (const [i, len] of [4.13, 4.166, 4.115].entries()) {
@@ -104,6 +150,52 @@ test('Close and distant geometry has valid indices, UVs, normals and a bounded t
       }
     }
 });
+test('Mirrors keep a cheap complete car even when the main view switches detail levels', () => {
+  for (const [i] of CARS.entries()) {
+    const body = new Group();
+    const toggle = outline(body, build(i, true), false, true);
+    assert.ok(body.children.length >= 3);
+    assert.ok(body.children.reduce((a, m) => a + m.geometry.index.count / 3, 0) < 1150);
+    for (const far of [false, true, false]) {
+      toggle(far);
+      assert.ok(body.children.every((m) => m.layers.isEnabled(OPTICS)));
+      assert.equal(body.children.filter((m) => m.layers.isEnabled(2)).length, 2);
+      assert.ok(body.children.every((m) => m.layers.isEnabled(0) === far));
+    }
+  }
+});
+test('The parking panorama keeps the same silhouette in two draws with live brake colour and vinyl', () => {
+  for (const [model] of CARS.entries()) {
+    const body = new Group(),
+      ordinary = new Group();
+    const b = build(model, true, { vinyl: 1, lights: 2 });
+    b.paint.mat.color.set(0x2958e0);
+    const far = outline(body, b, lampUniforms(), true);
+    outline(ordinary, b, null, true);
+    assert.equal(body.children.length, 2);
+    const [solid, decals] = body.children;
+    const count = (group) => group.children.reduce((sum, mesh) => sum + mesh.geometry.index.count, 0);
+    assert.equal(count(body), count(ordinary));
+    assert.equal(decals.material, b.decals.mat);
+    assert.ok(!decals.layers.isEnabled(2) && solid.layers.isEnabled(2));
+    const { uv, color } = solid.geometry.attributes;
+    const kinds = new Set();
+    for (let n = 0; n < uv.count; n++) {
+      kinds.add(uv.getY(n));
+      if (uv.getY(n) === 1) assert.ok(color.getZ(n) > color.getX(n));
+    }
+    assert.deepEqual([...kinds], [0, 1, 2, 3]);
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+    solid.material.onBeforeCompile(shader);
+    b.brakes.mat.color.set(0xff4931);
+    assert.equal(shader.uniforms.stopTint.value.getHex(), 0xff4931);
+    far(true);
+    assert.ok(body.children.every((m) => m.layers.isEnabled(0)));
+    far(false);
+    assert.ok(body.children.every((m) => !m.layers.isEnabled(0) && m.layers.isEnabled(OPTICS)));
+  }
+});
+
 test('Full lock and spring travel share a progressive compression limit with the cockpit', () => {
   for (const roll of [-0.09, -0.028, 0, 0.028, 0.09])
     for (const pitch of [-0.087, -0.019, 0, 0.054, 0.087]) {

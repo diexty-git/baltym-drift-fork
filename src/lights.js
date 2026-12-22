@@ -70,14 +70,14 @@ vec3 lightSpill(vec3 p, vec3 n, float ground) {
     float x=abs(across);
     float z=s-1.73;
     if(z>0.){
-      float reach=19.+13.*dusk+9.*(bulb.y-1.);
-      float spread=.40+z*.163;
+      float reach=19.+15.*dusk+9.*(bulb.y-1.);
+      float spread=.40+z*.184;
       float delta=abs(x-.595-.034*z);
       float lobe=1.-smoothstep(.18*spread,1.28*spread,delta);
-      float fill=1.-smoothstep(.38,1.27+.31*z,x);
+      float fill=1.-smoothstep(.38,1.27+.38*z,x);
       float cutoff=1.-smoothstep(.61+.012*z,1.06+.028*z,p.y);
       float core=(.69*lobe+.31*fill)*smoothstep(.0,1.72,z);
-      float flood=core*(1.-smoothstep(2.,reach,z))/(1.+(.011-.006*dusk)*z*z);
+      float flood=core*(1.-smoothstep(3.2,reach,z))/(1.+(.011-.0076*dusk)*z*z);
       float near=.24*fill*smoothstep(0.,.48,z)*(1.-smoothstep(.2,4.,z));
       vec4 car=blocker[i];
       if(z>car.y){
@@ -88,7 +88,7 @@ vec3 lightSpill(vec3 p, vec3 n, float ground) {
         cutoff*=1.-.91*occ*smoothstep(0.,.38+car.w*.6,z-car.y);
       }
       float facing=mix(.24+.89*max(0.,-dot(n.xz,lamp.zw)),1.,ground);
-      vec3 tint=mix(vec3(1.,.705,.388),vec3(.515,.82,1.),bulb.x);
+      vec3 tint=mix(vec3(1.,.735,.459),vec3(.515,.82,1.),bulb.x);
       power+=tint*bulb.y*(.26+.52*dusk)*cutoff*facing*(flood+near);
     } else if(s< -1.78 && s> -9. && x<4.){
       float back=-s-2.32;
@@ -119,7 +119,13 @@ export function receiveLamps(material, u) {
       'varying vec3 lampPoint;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nlampPoint=(modelMatrix*vec4(transformed,1.)).xyz;'
+        `
+        #include <project_vertex>
+        vec4 samplePoint=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          samplePoint=instanceMatrix*samplePoint;
+        #endif
+        lampPoint=(modelMatrix*samplePoint).xyz;`
       );
     shader.fragmentShader =
       'varying vec3 lampPoint;\n' +
@@ -183,7 +189,7 @@ export function shafts(parent, cfg, u) {
         float core=pow(max(0.,1.-abs(state.x)),2.1);
         float fall=pow(max(0.,1.-state.y),3.6);
         float a=core*fall*smoothstep(.0,.23,state.z)*smoothstep(.05,.48,state.w);
-        gl_FragColor=vec4(color,a*(.12+.27*dusk)*power);
+        gl_FragColor=vec4(color,a*(.12+.29*dusk)*power);
         #include <colorspace_fragment>
       }`,
   });

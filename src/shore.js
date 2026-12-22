@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { random, TAU, clamp, mix } from './math.js';
+import { random, TAU } from './math.js';
 import { timberMap, cottage } from './cottages.js';
 import { Batch, canvasMap, matte, flat } from './geometry.js';
+import { sectorCull } from './visibility.js';
 
 // Small atlas of frost-laden spruces and bare birches. Each tree is a different
 // branching pattern. All distant trees share one batch and one texture.
@@ -101,9 +102,40 @@ export function buildShore(maps, theme = 0) {
   const terrain = new Batch(matte());
   const facades = new Batch(flat({ map: timberMap() }));
   const shade = new Batch(flat({ map: maps.contact, transparent: true, depthWrite: false, opacity: 0.52 }));
+  shade.mat.forceSinglePass = true;
+  // Light skims the upper boughs. Keep the lower forest in cool shadow
+  // even when the horizon behind it is the colour of the setting sun.
+  forest.mat.onBeforeCompile = (shader) => {
+    shader.uniforms.solar = maps.ice.sun;
+    shader.uniforms.dusk = maps.ice.dusk;
+    shader.vertexShader =
+      'uniform vec3 solar;uniform float dusk;\n' +
+      shader.vertexShader.replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+      vec3 sight=normalize((modelMatrix*vec4(position,1.)).xyz-cameraPosition);
+      float silhouette=max(.0,dot(sight,solar));
+      float tips=pow(silhouette,6.)*uv.y*uv.y;
+      float lit=clamp(dot(normalize(normal.xz),solar.xz)*.36+.67,.0,1.);
+      vColor.rgb*=mix(vec3(.33,.43,.58),vec3(.81,.87,.93),uv.y)*(.74+.44*lit);
+      vColor.rgb+=vec3(.64,.294,.084)*tips*(1.-dusk*.84);
+      `
+      );
+  };
+  facades.mat.onBeforeCompile = (shader) => {
+    shader.uniforms.dusk = maps.ice.dusk;
+    shader.fragmentShader =
+      'uniform float dusk;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+      float pane=smoothstep(.38,.91,sampledDiffuseColor.r)*smoothstep(.11,.36,sampledDiffuseColor.r-sampledDiffuseColor.b);
+      diffuseColor.rgb+=vec3(1.,.422,.106)*pane*dusk*1.9;`
+      );
+  };
   root.userData.adjust = (theme) => {
-    forest.mat.color.set([0xe8f2ff, 0xe7edfa, 0xf8dbcc, 0x3f5476][theme]);
-    facades.mat.color.set([0xf4eff0, 0xe9f4ff, 0xffe3d8, 0x7988ad][theme]);
+    forest.mat.color.set([0xecf6ff, 0xe7edf7, 0xffdfcb, 0x455b78][theme]);
+    facades.mat.color.set([0xf4eff0, 0xe9f4ff, 0xffe3d8, 0x657689][theme]);
   };
   const buildings = new Batch(matte()),
     lamps = new Batch(flat());
@@ -120,15 +152,15 @@ export function buildShore(maps, theme = 0) {
           : 17 + 12 * Math.sin(3 * a + 0.92) + 6 * Math.cos(a * 12) + 3 * Math.sin(a * 19.1);
   }
   for (let layer = 0; layer < 4; layer++) {
-    const num = [535, 554, 697, 981][layer],
+    const num = [631, 635, 746, 986][layer],
       r = [0, 12, 50, 113][layer];
     for (let i = 0; i < num; i++) {
       const a = (TAU * (i + rnd() * 0.8)) / num;
       const d = base(a) + rnd() * 16 + r;
       let y = rise(a, layer) - 1.2;
       const type = Math.floor(rnd() * 6);
-      const h = (0.5 + 0.5 * rnd()) * (type > 3 ? 16 : 23) * (1 + Math.sin(17 * a) * 0.23);
-      const w = h * (0.151 + 0.115 * rnd());
+      const h = (0.45 + 0.55 * rnd()) * (type > 3 ? 16 : 21) * (1 + Math.sin(17 * a) * 0.22);
+      const w = h * (0.224 + 0.158 * rnd());
       const x = Math.cos(a) * d,
         z = Math.sin(a) * d,
         ax = Math.sin(a) * w,
@@ -136,7 +168,7 @@ export function buildShore(maps, theme = 0) {
       const u0 = (type + 0.003) / 6,
         u1 = (type + 0.997) / 6;
       const c = new T.Color().setScalar(0.55 + rnd() * 0.43).multiplyScalar(theme === 3 ? 0.34 : 1);
-      const dark = c.clone().multiplyScalar(0.58);
+      const dark = c.clone().multiplyScalar(0.48);
       forest.quad(
         [x - ax, y, z - az],
         [x + ax, y, z + az],
@@ -187,8 +219,8 @@ export function buildShore(maps, theme = 0) {
   facades.finish(root);
   shade.finish(root);
   terrain.finish(root);
-  forest.finish(root);
-  buildings.finish(root);
+  sectorCull(forest.finish(root), 63);
+  sectorCull(buildings.finish(root), 54);
   lamps.finish(root);
   return root;
 }
