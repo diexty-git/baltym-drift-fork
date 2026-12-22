@@ -331,6 +331,87 @@
         display: inline-block;
         margin-top: 14px;
       }
+      .mode button svg {
+        width: 14px;
+        height: 14px;
+        fill: var(--hot);
+      }
+      .film-controls {
+        flex-flow: row wrap;
+        gap: 8px;
+      }
+      .film-controls button,
+      .film-controls a {
+        min-height: 43px;
+        padding: 9px 13px;
+        display: inline-flex;
+        gap: 7px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #364555;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .film-controls button[aria-pressed='true'] {
+        background: #f1f5fb;
+        color: #101c2c;
+        border-color: #f1f5fb;
+      }
+      .film-controls a {
+        color: #afd9ff;
+      }
+      .film-controls a svg {
+        width: 17px;
+        height: 17px;
+      }
+      #start {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        width: 100%;
+        background: #05111e26;
+      }
+      #start svg {
+        width: clamp(52px, 9vw, 74px);
+        padding: 16px;
+        border-radius: 50%;
+        background: #ef481cf5;
+        fill: white;
+        box-shadow: 0 5px 25px #050e2154;
+      }
+      #start:focus-visible {
+        outline-offset: -4px;
+      }
+      #error {
+        font-size: 14px;
+        color: #ffd3c0;
+      }
+      @media (max-width: 760px) {
+        .film-controls {
+          width: 100%;
+          justify-content: center;
+        }
+        .film-controls button,
+        .film-controls a {
+          padding-inline: 10px;
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 359px), (orientation: landscape) and (max-height: 540px) {
+        .film-controls {
+          gap: 4px;
+          justify-content: center;
+        }
+        .film-controls button,
+        .film-controls a {
+          padding: 7px 9px;
+          font-size: 12px;
+          min-height: 38px;
+        }
+      }
       @media (min-width: 950px) and (max-height: 840px) {
         header,
         main {
@@ -594,11 +675,27 @@
           <span class="chip" id="after">После</span>
         </div>
         <span class="chip" id="badge">Blender · 1 / 3</span>
+        <video
+          hidden
+          id="movie"
+          playsinline
+          controls
+          preload="none"
+          aria-label="ВАЗ-2105 №66 в заносе на Балтыме"
+        ></video>
+        <button id="start" aria-label="Смотреть заезд" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 2.6v18.8a.8.8 0 0 0 1.2.7l15.1-9.4a.8.8 0 0 0 0-1.4L6.2 1.9a.8.8 0 0 0-1.2.7Z" />
+          </svg>
+        </button>
       </div>
       <div class="row modebar">
         <div class="mode" role="group" aria-label="Материал">
           <button data-mode="studio" aria-pressed="true">Студия</button>
           <button data-mode="game" aria-pressed="false">До и после</button>
+          <button id="film" data-mode="film" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v20l16-10Z" /></svg>Заезд
+          </button>
         </div>
         <div class="tools row" id="tools">
           <button id="prev" aria-label="Предыдущий ракурс">
@@ -622,12 +719,24 @@
               <path d="M4 10V4h6M14 4h6v6M4 14v6h6M14 20h6v-6" /></svg
           ></a>
         </div>
+        <div class="film-controls row" role="group" id="clips" aria-label="Вариант заезда" hidden>
+          <button data-clip="muse" aria-pressed="true">Muse 2</button>
+          <a id="download" download="Baltym-66-Muse.mp4" href="teaser.mp4">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 3v13m-6-6 6 6 6-6M4 16v5h16v-5" />
+            </svg>
+            MP4
+          </a>
+        </div>
       </div>
       <div class="row detail">
         <div aria-live="polite">
           <h2 id="caption">ВАЗ-2105 · №66</h2>
           <p id="copy">
             Заводские пропорции, рельеф капота, прямоугольные блок-фары и белые раллийные диски.
+          </p>
+          <p id="error" role="alert" hidden>
+            В этом браузере видео не открылось. Скачай MP4, чтобы посмотреть его в плеере.
           </p>
           <a id="jump" href="../#2105">Открыть «пятёрку» в игре →</a>
         </div>
@@ -669,13 +778,27 @@
         ],
       };
       const modes = { studio: ['show', 'back', 'close'], game: ['game', 'face'] };
+      const films = {
+        muse: {
+          src: 'teaser.mp4',
+          file: 'Muse',
+          title: 'Muse Video 2 · 5 с',
+          text: 'Заставка по первому кадру из Blender. Движение и звук создала видеомодель. В самой игре машиной управляешь ты.',
+        },
+      };
+      const owns = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
+      let clip = 'muse';
       let car = '2105',
         mode = 'studio',
         index = 0,
         rev = 0;
       const pick = () => {
         const key = location.hash.slice(1);
-        car = Object.hasOwn(cars, key) ? key : '2105';
+        car = owns(cars, key) ? key : '2105';
+        if (owns(films, key)) {
+          clip = key;
+          mode = 'film';
+        } else if (mode === 'film') mode = 'studio';
         index = 0;
         draw();
       };
@@ -685,12 +808,53 @@
         img.src = url;
         return img.decode();
       }
-      async function draw() {
+      const movie = $('movie');
+      function stop() {
+        movie.hidden = $('start').hidden = $('error').hidden = true;
+        if (!movie.hasAttribute('src')) return;
+        movie.pause();
+        movie.removeAttribute('src');
+        movie.load();
+      }
+      function play() {
+        const current = rev;
+        if (mode !== 'film') return;
+        $('start').hidden = true;
+        movie.hidden = false;
+        movie.poster = 'shot.jpg';
+        if (!movie.hasAttribute('src')) movie.src = films[clip].src;
+        movie.play()?.catch((err) => {
+          if (current !== rev || err.name === 'AbortError') return;
+          if (err.name === 'NotAllowedError') $('start').hidden = false;
+          else $('error').hidden = false;
+        });
+      }
+      $('start').onclick = play;
+      movie.onerror = () => {
+        if (mode === 'film' && movie.hasAttribute('src') && movie.error) $('error').hidden = false;
+      };
+      function filmView(go) {
+        const film = films[clip];
+        for (const b of document.querySelectorAll('[data-clip]'))
+          b.setAttribute('aria-pressed', b.dataset.clip === clip);
+        $('slide').hidden = $('badge').hidden = $('notice').hidden = true;
+        $('photo').src = 'shot.jpg';
+        $('photo').alt = '№66 на зимнем озере. Первый кадр заезда.';
+        $('photo').hidden = false;
+        $('caption').textContent = film.title;
+        $('copy').textContent = film.text;
+        $('download').href = film.src;
+        $('download').download = 'Baltym-66-' + film.file + '.mp4';
+        $('file').textContent = 'Заезд №66.blend';
+        $('save').href = 'https://github.com/ilyachet57-svg/baltym-drift/raw/main/garage/Baltym-66.blend';
+        if (go) play();
+        else $('start').hidden = false;
+      }
+      async function draw(go = false) {
         const turn = ++rev,
           compare = mode === 'game',
           data = cars[car];
-        const photo = src(modes[mode][index]),
-          previous = src(index ? 'old' : 'before');
+        stop();
         for (const b of document.querySelectorAll('[data-car]'))
           b.setAttribute('aria-pressed', b.dataset.car === car);
         for (const b of document.querySelectorAll('[data-mode]'))
@@ -702,6 +866,12 @@
           'https://github.com/ilyachet57-svg/baltym-drift/raw/main/garage/VAZ-' + car + '.blend';
         $('jump').textContent = 'Открыть «' + data[2] + '» в игре →';
         $('drive').href = $('jump').href = '../#' + car;
+        $('film').hidden = car !== '2105';
+        $('badge').hidden = $('tools').hidden = mode === 'film';
+        $('clips').hidden = mode !== 'film';
+        if (mode === 'film') return filmView(go);
+        const photo = src(modes[mode][index]),
+          previous = src(index ? 'old' : 'before');
         $('caption').textContent = compare ? 'Два снимка из игры' : 'ВАЗ-' + car + ' · ' + data[3];
         $('copy').textContent = compare
           ? 'Сдвинь разделитель, чтобы сравнить кузова с одного ракурса. Стрелки переключают общий и крупный планы.'
@@ -736,9 +906,18 @@
         };
       for (const btn of document.querySelectorAll('[data-mode]'))
         btn.onclick = () => {
+          const leaving = mode === 'film';
           mode = btn.dataset.mode;
           index = 0;
-          draw();
+          if (mode === 'film' || leaving)
+            history.replaceState(null, '', '#' + (mode === 'film' ? clip : car));
+          draw(mode === 'film');
+        };
+      for (const btn of document.querySelectorAll('[data-clip]'))
+        btn.onclick = () => {
+          clip = btn.dataset.clip;
+          history.replaceState(null, '', '#' + clip);
+          draw(true);
         };
       function rotate(d) {
         const n = modes[mode].length;
@@ -750,7 +929,11 @@
       $('split').oninput = (e) => $('stage').style.setProperty('--fraction', e.target.value + '%');
       addEventListener('hashchange', pick);
       addEventListener('keydown', (e) => {
-        if (e.target.tagName !== 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
+        if (
+          mode !== 'film' &&
+          e.target.tagName !== 'INPUT' &&
+          (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+        )
           rotate(e.key === 'ArrowRight' ? 1 : -1);
       });
       pick();

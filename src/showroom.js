@@ -52,7 +52,7 @@ export class Showroom {
           ${setLook(false, 'Дрифт', !classic)}${setLook(true, 'Классика', classic)}
         </div>
         <div class="inspectTools">
-         <a class="iconBtn modelGallery" href="./models/#${car.id}" target="_blank" rel="noopener" aria-label="Открыть студию и сравнение кузовов" title="Студия и сравнение кузовов">${icon('film')}</a>
+         <a class="iconBtn modelGallery" href="./models/#${car.id}" target="_blank" rel="noopener" aria-label="Открыть студию, сравнение кузовов и заезд №66" title="Студия и заезд №66">${icon('film')}</a>
          ${iconButton(['dawn', 'sun', 'dusk', 'moon'][this.time], 'inspect-time', 'Сменить время суток')}
          ${iconButton('reset', 'inspect-reset', 'Вернуть камеру')}
         </div>

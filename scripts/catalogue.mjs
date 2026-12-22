@@ -13,7 +13,7 @@ let browser;
 try {
   const root = base || server.resolvedUrls.local[0];
   browser = await (wk ? webkit : chromium).launch(
-    wk ? {} : { args: ['--mute-audio', '--enable-unsafe-swiftshader'] }
+    wk ? {} : { channel: process.env.BALTYM_CHROME, args: ['--mute-audio', '--enable-unsafe-swiftshader'] }
   );
   if (shots) await mkdir('qa', { recursive: true });
   const page = await browser.newPage({
@@ -121,10 +121,72 @@ try {
     media.some((p) => p.endsWith('.mp4')),
     false
   );
+  assert.ok(await page.locator('#film').isHidden());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const video = page.locator('#movie');
+  const mp4 = await video.evaluate((v) => v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"'));
+  await page.goto(root + 'models/#muse');
+  await page.locator('#start').waitFor();
+  await video.evaluate((v) => {
+    v.muted = true;
+  });
+  await page.locator('#photo').evaluate((p) => p.decode());
+  assert.equal(await video.getAttribute('src'), null);
+  assert.equal(
+    media.some((p) => p.endsWith('.mp4')),
+    false
+  );
+  await screen('film');
+  for (const [name, src, width] of [['muse', 'teaser.mp4', 1280]]) {
+    const play = page.locator('[data-clip="' + name + '"]');
+    // WebKit on Windows delegates media to its native player. It can play
+    // the entire video without reporting a network event to Playwright.
+    const requested = wk ? null : page.waitForRequest((r) => r.url().endsWith(src));
+    if (name === 'muse') await page.locator('#start').tap();
+    else await play.tap();
+    await requested;
+    assert.ok((await video.getAttribute('src')).endsWith(src));
+    assert.ok((await page.locator('#download').getAttribute('href')).endsWith(src));
+    assert.ok((await page.locator('#save').getAttribute('href')).endsWith('/Baltym-66.blend'));
+    if (mp4) {
+      await page.waitForFunction(
+        () => document.querySelector('video').currentTime > 0.04 || !!document.querySelector('video').error
+      );
+      const result = await video.evaluate((v) => [
+        v.duration,
+        v.videoWidth,
+        v.error?.message || '',
+        v.videoHeight,
+        v.currentSrc,
+        v.readyState,
+      ]);
+      assert.equal(result[2], '');
+      if (!wk) assert.equal(result[1], width);
+      assert.ok(result[1] > 0 && Math.abs(result[1] / result[3] - 16 / 9) < 0.02);
+      assert.ok(result[4].endsWith(src) && result[5] >= 2);
+      assert.ok(Math.abs(result[0] - 5) < 0.04);
+    } else {
+      await page.locator('#error').waitFor();
+    }
+    await page.setViewportSize({ width: 732, height: 360 });
+    await screen('clip-' + name);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await screen('clip-narrow-' + name);
+  }
+  await page.locator('[data-mode=studio]').tap();
+  await waitImg();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2105-show.jpg'));
+  assert.ok(await video.evaluate((v) => v.paused && !v.hasAttribute('src')));
+  await page.locator('#film').tap();
+  await page.locator('#movie').waitFor();
+  await page.locator('[data-car="2104"]').tap();
+  await page.waitForFunction(() => document.getElementById('photo').src.endsWith('2104-show.jpg'));
+  assert.ok(await video.evaluate((v) => v.paused && !v.hasAttribute('src')));
   assert.deepEqual(issues, []);
   console.log(
     tag,
-    'slow and damaged library fallback, studio access, all 21 images and four viewports passed'
+    'slow and damaged library fallback, studio access, photos and optional films passed',
+    mp4 ? '(MP4 playback)' : '(MP4 download fallback)'
   );
 } finally {
   await browser?.close();
