@@ -3,9 +3,12 @@ import { PLACES } from './tracks.js';
 import { icon, iconButton as btn } from './icons.js';
 import { clamp, mod } from './math.js';
 import { EXTRA_VIEWS, CAMERAS } from './film.js';
+import { PASS_VIEW } from './pass-camera.js';
 import { duration } from './recorder.js';
 
 const views = [...CAMERAS, ...EXTRA_VIEWS];
+const viewOrder = [...views.keys(), PASS_VIEW];
+const liteOrder = [0, 1, 4, 6];
 const rates = [1, 0.5, 0.25, 1.5];
 const $ = (id) => document.getElementById(id);
 export class Replays {
@@ -102,15 +105,19 @@ export class Replays {
       this.toast('Не удалось удалить сохранённый повтор.');
     }
   }
-  start(world, origin, voice) {
-    const t = this.latest;
+  start(world, origin, voice, demo = null) {
+    const t = demo ?? this.latest;
     if (!t) return;
+    // Keep the optional demonstration separate from the player's saved tape,
+    // including if IndexedDB finishes opening while they scrub the demo.
+    this.playing = t;
+    this.isDemo = !!demo;
     this.origin = origin;
     this.active = true;
     this.world = world;
     this.time = 0;
     this.rateIndex = 0;
-    this.view = 4;
+    this.view = demo && !world.lite ? PASS_VIEW : 4;
     this.running = true;
     this.track = PLACES[t.track];
     this.mode = t.mode;
@@ -129,7 +136,11 @@ export class Replays {
     root.classList.remove('practice', 'inCabin', 'isMeet', 'venueLive');
     root.hidden = false;
     root.innerHTML = `
-    <button data-action="replay-close" class="filmBack">${icon('prev')}Повтор</button>
+    ${
+      demo
+        ? '<button data-action="drive-66" class="filmBack drive66">' + icon('steer') + 'За руль</button>'
+        : '<button data-action="replay-close" class="filmBack">' + icon('prev') + 'Повтор</button>'
+    }
     <div class="hudTools">
       ${voice ? voice.markup(true) : ''}
       ${btn('wiper', 'wiper', 'Взмах дворников · B')}
@@ -175,23 +186,27 @@ export class Replays {
   }
   camera(offset) {
     this.touches.clear();
-    if (this.world.lite) {
-      const options = [0, 1, 4, 6];
-      this.view = options[mod(options.indexOf(this.view) + offset, options.length)];
-    } else this.view = mod(this.view + offset, views.length);
+    const options = this.world.lite ? liteOrder : viewOrder;
+    this.view = options[mod(options.indexOf(this.view) + offset, options.length)];
     if (this.view === 6) {
       const film = this.world.film;
       film.zoom = film.tilt = film.azimuth = 0;
     }
     $('replayView').textContent =
-      this.world.lite && this.view < 2 ? (this.view ? 'Общий план' : 'Сверху') : views[this.view];
+      this.world.lite && this.view < 2
+        ? this.view
+          ? 'Общий план'
+          : 'Сверху'
+        : this.view === PASS_VIEW
+          ? 'Пролёт'
+          : views[this.view];
     $('replayView').title =
       this.view === 6 ? 'Проведи для поворота · два пальца или колесо для масштаба' : 'Сменить камеру';
     $('hud').classList.toggle('inCabin', this.view === 3);
     this.cut();
   }
   play(on) {
-    if (on && this.time >= this.latest.duration - 0.001) {
+    if (on && this.time >= this.playing.duration - 0.001) {
       this.time = 0;
       this.cut(true);
     }
@@ -209,6 +224,8 @@ export class Replays {
   stop() {
     this.touches.clear();
     this.active = false;
+    this.playing = null;
+    this.isDemo = false;
     this.rec.end();
     this.sound.mute();
     this.world.clearRivals();
@@ -230,7 +247,7 @@ export class Replays {
     if (!this.running && !this.dirty && !resize && !look?.moving()) return;
     const step = this.running && !this.dirty ? dt * rates[this.rateIndex] : 0;
     this.dirty = false;
-    const t = this.latest;
+    const t = this.playing;
     this.time = Math.min(t.duration, this.time + step);
     const { car, others } = t.sample(this.time);
     this.car = car;

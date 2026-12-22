@@ -259,7 +259,8 @@ export function paused(run) {
     <div class="buttonStack">
     ${action('resume', 'Продолжить', 'play')}
     ${run.mode !== 'practice' && run.lapLimit !== 1 ? action('finish', 'Завершить заезд', 'flag', 'secondary') : ''}
-    ${action('restart', 'Заново', 'reset', 'secondary')}
+    ${action('restart', run.practice66 ? 'С того же момента' : 'Заново', 'reset', 'secondary')}
+    ${run.practice66 ? action('preview-66', 'Выбрать другой момент', 'film', 'secondary') : ''}
     <div class="actions">${action('settings', 'Настройки', 'settings', 'secondary')}${action('music', 'Музыка', 'music', 'secondary')}</div>
     <div class="actions">${action('clips', 'Записи', 'film', 'secondary')}${action('home', 'В меню', 'home', 'secondary')}</div></div>`,
     'short',
@@ -268,6 +269,25 @@ export function paused(run) {
 }
 
 export function results(run, p, gain, online = false) {
+  if (run.practice66)
+    return panel(
+      'Тренировка №66',
+      `<div class="finishScore"><h3>${number(run.total)} <small>очк.</small></h3>
+      <p>${run.track.name} · ${formatTime(run.time)}</p></div>
+      <div class="stats">
+        <div><small>Макс. угол</small><b>${Math.round(run.maxAngle)}°</b></div>
+        <div><small>В заносе</small><b>${run.driftTime.toFixed(1)} с</b></div>
+        <div><small>Кругов</small><b>${run.completed}</b></div>
+      </div>
+      <p class="helpText">Тренировка не меняет рекорды и баланс в гараже.</p>
+      <div class="buttonStack">
+        ${action('restart', 'С того же момента', 'reset')}
+        ${action('preview-66', 'Выбрать другой момент', 'film', 'secondary')}
+        ${action('home', 'В меню', 'home', 'secondary')}
+      </div>`,
+      'result',
+      'home'
+    );
   return panel(
     run.newBest ? 'Новый рекорд' : run.stopEarly ? 'Итоги заезда' : 'Финиш',
     `

@@ -27,6 +27,7 @@ import { LAPS, themeFor } from './rules.js';
 import { STEP } from './physics.js';
 import { Run, Coach } from './session.js';
 import { Lesson } from './lesson.js';
+import { demo66, takeWheel66, route66, setup66, theme66 } from './run66.js';
 import { Gallery } from './gallery.js';
 import { Replays } from './replay.js';
 import { PoseSmoother } from './motion.js';
@@ -199,7 +200,9 @@ function switchMenu(dest = 'home') {
   if (replays.finish() && run) run.hasReplay = true;
   if (network.active) network.leave();
   network.clearHash();
-  if (['#practice', '#night', '#stats', '#clips', '#salon', '#meet', '#convoy'].includes(location.hash))
+  if (
+    ['#practice', '#night', '#stats', '#clips', '#salon', '#meet', '#convoy', '#66'].includes(location.hash)
+  )
     history.replaceState(null, '', location.pathname + location.search);
   preview = null;
   style = false;
@@ -260,6 +263,17 @@ function leaveShowroom(result) {
   drawSetup();
   if (result === 'save') toast('ВАЗ-' + CARS[p.model].id + ' в гараже');
 }
+function preview66() {
+  if (network.active) return;
+  openDialog('', '');
+  ui.replaceChildren();
+  changeScreen('replay');
+  replays.start(world, 'home', null, demo66());
+  lastTime = performance.now();
+}
+function drive66(time) {
+  return start('solo', route66.id, 0, 0, { from66: time, view: 0, daylight: theme66 });
+}
 function startLinkedSession() {
   if (screen === 'inspect') {
     if (galleryHash(location.hash)) return world.inspection.select(location.hash);
@@ -269,6 +283,7 @@ function startLinkedSession() {
   if (popup || network.active) return;
   if (galleryHash(location.hash)) return inspect(location.hash);
   if (screen !== 'home' && screen !== 'garage') return;
+  if (location.hash === '#66') return preview66();
   if (location.hash === '#meet') network.meeting.open();
   else if (location.hash === '#convoy') start('pair', LOT_ID, 0, 0, { lead: true, daylight: 2, lapLimit: 0 });
   else if (location.hash === '#clips') gallery.handle('clips');
@@ -287,13 +302,16 @@ function start(
 ) {
   const track = PLACES[id];
   saveMeeting();
-  run =
-    mode === 'practice'
-      ? new Lesson(track, current(p))
-      : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
+  if (mode === 'solo' && track === route66 && course !== p && Number.isFinite(course.from66))
+    run = takeWheel66(course.from66);
+  else
+    run =
+      mode === 'practice'
+        ? new Lesson(track, current(p))
+        : new Run(track, current(p), slot, mode, course.lead, course.lapLimit);
   if (track.arena && mode === 'online') network.place(run);
   run.view = course.view;
-  stats.begin(run);
+  stats.begin(run.practice66 ? null : run);
   run.odometer = stats.local().metres;
   world.metres = run.odometer;
   accumulator = 0;
@@ -302,7 +320,7 @@ function start(
   openDialog('', '');
   changeScreen('drive');
   world.setLocation(track, false, themeFor(track, course.daylight));
-  world.setCar(current(p));
+  world.setCar(run.practice66 ? setup66 : current(p));
   world.prepareCabin(run.car, run.view ?? p.settings.camera);
   world.driver.windscreen.motor.reset();
   world.clearRivals();
@@ -330,13 +348,14 @@ function start(
   if (track.arena) world.parking.reset();
   hud.start(run);
   poses = new PoseSmoother();
-  replays.begin(world, run);
-  recorder.begin(run);
+  if (!run.practice66) replays.begin(world, run);
+  recorder.begin(run, !run.practice66);
   if (mode === 'online') network.voice.render();
   lastTime = performance.now();
   if (navigator.userActivation?.hasBeenActive !== false) sound.unlock();
 }
 function recover() {
+  if (run?.practice66) return drive66(run.startFrameTime);
   if (run?.mode === 'practice') return start('practice', 1);
   if (!run || run.done || netStart > performance.now()) return;
   if (run.track.arena) run.started = true;
@@ -369,7 +388,7 @@ function finish() {
   recorder.end();
   if (replays.finish() && run) run.hasReplay = true;
   changeScreen('result');
-  if (run.mode === 'practice') return resultWindow();
+  if (run.mode === 'practice' || run.practice66) return resultWindow();
   reward(p, run);
   save();
   sound.ping(551, 3);
@@ -449,7 +468,9 @@ function dispatch(id, value) {
     return;
   }
   if (screen === 'replay' && !['fullscreen', 'audio', 'mic', 'wiper'].includes(id)) {
+    if (id === 'drive-66' && replays.isDemo) return drive66(replays.time);
     if (id === 'escape' || id === 'replay-close') {
+      if (replays.isDemo) return switchMenu();
       const origin = replays.origin;
       changeScreen(origin);
       if (origin === 'result') resultWindow();
@@ -491,6 +512,12 @@ function dispatch(id, value) {
   if (id === 'close') return closeDialog();
   if (id === 'resume') return resume();
   if (id === 'home' || id === 'garage') return switchMenu(id);
+  if (id === 'restart' && run?.practice66) return drive66(run.startFrameTime);
+  if (id === 'preview-66' && run?.practice66 && (screen === 'pause' || screen === 'result')) {
+    recorder.end();
+    run = null;
+    return preview66();
+  }
   if (
     id === 'finish' &&
     run &&
@@ -830,7 +857,7 @@ function tick(dt, now) {
     if (run.started) replays.current?.record(run.car, others, world.metres, world.driver.windscreen.motor);
     accumulator -= STEP;
   }
-  if (!run.done && run.mode !== 'practice' && run.completed > (run.paidLaps || 0)) {
+  if (!run.done && run.mode !== 'practice' && !run.practice66 && run.completed > (run.paidLaps || 0)) {
     reward(p, run);
     save();
   }
@@ -854,7 +881,7 @@ function tick(dt, now) {
   else if (run.car.nudge > 0.36) vibrate(14);
   const fraction = run.done ? 1 : clamp(accumulator / STEP);
   world.render(
-    dt,
+    run.practice66 && !run.started ? 0 : dt,
     poses.sample(run.car, fraction),
     others.map((car) => poses.sample(car, fraction)),
     run.view ?? p.settings.camera
@@ -863,7 +890,7 @@ function tick(dt, now) {
   hud.update(run, others, world, wait, online && !run.track.arena ? network.ranking(run) : []);
   sound.update(
     run.car,
-    !mutedByBlur && !document.hidden,
+    !mutedByBlur && !document.hidden && (!run.practice66 || run.started),
     world.lastMode === 3 ? world.driver.windscreen.motor : null,
     others,
     world.cam,

@@ -72,13 +72,14 @@ try {
   await p.mouse.up();
   await p.waitForTimeout(205);
   let cameras = ['Орбита'];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     await p.keyboard.press('c');
     cameras.push(await p.locator('#replayView').textContent());
     if (i < 2) await p.waitForTimeout(205);
   }
   console.log(cameras);
-  assert.equal(new Set(cameras).size, 7);
+  assert.equal(new Set(cameras).size, 8);
+  assert.ok(cameras.includes('Пролёт'));
   await tap('camera');
   await tap('replay-speed');
   await scrub(0.65);

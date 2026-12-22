@@ -11,6 +11,7 @@
     "test:browser": "node scripts/smoke.mjs",
     "test:graphics": "node scripts/graphics.mjs",
     "test:cinema": "node scripts/cinema.mjs",
+    "test:ride66": "node scripts/ride66.mjs",
     "test:cabin": "node scripts/cabin.mjs",
     "test:cars": "node scripts/showroom.mjs",
     "test:venue": "node scripts/venue.mjs",

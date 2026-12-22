@@ -888,6 +888,7 @@ button[data-action='mic'][aria-pressed='true'],
 }
 .filmBack {
   position: absolute;
+  pointer-events: auto;
   top: var(--ht);
   left: var(--hl);
   padding: 0 15px 0 10px;
@@ -895,6 +896,12 @@ button[data-action='mic'][aria-pressed='true'],
   min-height: 42px;
   font-size: 16px;
   font-weight: 680;
+}
+.filmBack.drive66 {
+  background: #dd3d16;
+  border-color: #ff7443;
+  font-weight: 760;
+  color: white;
 }
 .director {
   position: absolute;

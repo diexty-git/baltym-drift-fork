@@ -1,11 +1,10 @@
 """Reconstruct a 120 Hz Baltym lap in Blender at real scale. Nothing is
 integrated twice: the same chassis offset and sprung pose drive all views.
 """
-from math import pi,cos,sin,radians
+from math import pi,cos,sin
 from mathutils import Matrix, Vector
 import bpy
-from studio import collect, camera, look
-from press import ramp,blend
+from studio import collect, camera
 
 
 def empty(col,name,parent=None):
@@ -108,14 +107,11 @@ def attach(scene,take):
             key(spin,f,rotation_euler=(s['rear' if axle else 'front'],0,0))
         # Smooth camera truck. Widen toward the rear as the car catches
         # the slide. The path always stays on the driver's side of the car.
-        u=(f-1)/take['frames']
-        swing=ramp(.025,1.03,u)
-        arc=.879+.29*u+1.66*swing
-        dist=7.69+.77*swing+3.67*ramp(.71,1.09,u)
-        height=1.076-.32*ramp(.05,.39,u)+1.37*ramp(.56,1,u)
-        pos=location(s,-dist*sin(arc),dist*cos(arc),height)
+        shot=s['camera']
+        arc,dist=shot['arc'],shot['distance']
+        pos=location(s,-dist*sin(arc),dist*cos(arc),shot['height'])
         focus=location(s,-.46,-.112,.718)
-        aim=location(s,-.046,blend(-.165,-.49,swing),.771+.07*swing)
+        aim=location(s,-.046,shot['aim'],shot['level'])
         key(anchor,f,location=focus)
         key(cam,f,location=pos)
         qkey(cam,f,(aim-pos).to_track_quat('-Z','Y'))

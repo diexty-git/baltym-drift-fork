@@ -145,6 +145,7 @@ try {
     if (name === 'muse') await page.locator('#start').tap();
     else await play.tap();
     await requested;
+    assert.ok((await page.locator('#jump').getAttribute('href')).endsWith('#66'));
     assert.ok((await video.getAttribute('src')).endsWith(src));
     assert.ok((await page.locator('#download').getAttribute('href')).endsWith(src));
     assert.ok((await page.locator('#save').getAttribute('href')).endsWith('/Baltym-66.blend'));

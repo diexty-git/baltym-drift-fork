@@ -1,4 +1,5 @@
 import { clamp, DEG, damp, wrap, smooth } from './math.js';
+import { PASS_VIEW, trackPass } from './pass-camera.js';
 
 export const CAMERAS = ['Погоня', 'Сверху', 'С капота', 'Из салона'];
 export const EXTRA_VIEWS = ['Орбита', 'У трассы', 'Дрон'];
@@ -15,6 +16,7 @@ export class FilmCamera {
     this.anchor = null;
     this.clock = this.zoom = this.azimuth = this.tilt = 0;
     this.formation = [];
+    this.pass = {};
   }
   scaleDrone(delta) {
     this.zoom = clamp(this.zoom + delta, -0.91, 1.24);
@@ -110,7 +112,9 @@ export class FilmCamera {
       z = c.z + this.z;
     cam.up.set(0, 1, 0);
     cam.clearViewOffset();
-    if (mode === 5) {
+    if (mode === PASS_VIEW) {
+      trackPass(cam, c, this.clock, aspect, this, this.pass);
+    } else if (mode === 5) {
       const near = track.nearest(c.x, c.z);
       if (track.arena) {
         if (

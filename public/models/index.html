@@ -783,7 +783,7 @@
           src: 'teaser.mp4',
           file: 'Muse',
           title: 'Muse Video 2 · 5 с',
-          text: 'Заставка по первому кадру из Blender. Движение и звук создала видеомодель. В самой игре машиной управляешь ты.',
+          text: 'Заставка по первому кадру из Blender. Движение и звук создала видеомодель. Чтобы самому подхватить занос, открой 3D-повтор и нажми «За руль».',
         },
       };
       const owns = (o, key) => Object.prototype.hasOwnProperty.call(o, key);
@@ -842,6 +842,8 @@
         $('photo').alt = '№66 на зимнем озере. Первый кадр заезда.';
         $('photo').hidden = false;
         $('caption').textContent = film.title;
+        $('jump').href = '../#66';
+        $('jump').textContent = 'Выбрать момент и сесть за руль №66 →';
         $('copy').textContent = film.text;
         $('download').href = film.src;
         $('download').download = 'Baltym-66-' + film.file + '.mp4';

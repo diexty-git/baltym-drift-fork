@@ -84,17 +84,19 @@ export class Hud {
       this.cueText = this.root.querySelector('#lessonHint');
       return;
     }
-    this.nodes.prompt.textContent = run.convoy
-      ? 'Ты ведёшь · на 50 км/ч задай угол'
-      : run.track.arena
-        ? ''
-        : run.mode === 'pair'
-          ? run.lead
-            ? 'Задавай темп · до ×8 в паре'
-            : 'Догоняй · 4 с рядом для ×8'
-          : run.mode === 'online'
-            ? 'Заезд с друзьями'
-            : '';
+    this.nodes.prompt.textContent = run.practice66
+      ? 'Тренировка №66 · без наград'
+      : run.convoy
+        ? 'Ты ведёшь · на 50 км/ч задай угол'
+        : run.track.arena
+          ? ''
+          : run.mode === 'pair'
+            ? run.lead
+              ? 'Задавай темп · до ×8 в паре'
+              : 'Догоняй · 4 с рядом для ×8'
+            : run.mode === 'online'
+              ? 'Заезд с друзьями'
+              : '';
   }
   hide() {
     this.root.hidden = true;
