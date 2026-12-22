@@ -68,7 +68,7 @@ function roofPanel({ paint, trim, metal, wagon, classic, size: d, low }) {
         steps.map((z, j) =>
           [-0.014, -0.009, 0.009, 0.014].map((dx, i) => [
             x + dx,
-            crown(x + dx, z) + (i === 0 || i === 3 || j === 0 || j === 5 ? -0.001 : 0.008),
+            crown(x + dx, z) + (i === 0 || i === 3 ? -0.004 : j === 0 || j === 5 ? 0.003 : 0.008),
             z,
           ])
         )
@@ -123,7 +123,7 @@ function windshields(b) {
     for (let i = 0; i < 4; i++) {
       const p = base[i],
         q = base[(i + 1) % 4];
-      trim.pipe(p, q, 0.019, black, low ? 6 : 9);
+      trim.pipe(p, q, 0.019, black, low ? 6 : 9, 0.019, true);
       const edge = ([x, y, z]) => [x, y + 0.006, z + sign * 0.017];
       if (classic || !low)
         (classic ? metal : trim).pipe(
@@ -131,7 +131,9 @@ function windshields(b) {
           edge(q),
           classic ? 0.005 : 0.003,
           classic ? chrome : 0x30363d,
-          5
+          5,
+          classic ? 0.005 : 0.003,
+          true
         );
     }
     // Steel surround behind the rubber seals, joining the pillars.
@@ -214,8 +216,8 @@ function sides(b, s) {
   };
   post(false, -0.548, -0.182);
   panel(paint, 0.289, 0.393, 0.388, 0.292, 0.861, 1.32, 0.002);
-  panel(paint, -0.716, foot, end + 0.018, -0.276, 0.855, 0.902);
-  panel(paint, -0.237, end + 0.027, end + 0.021, -0.321, 1.272, 1.321);
+  panel(paint, -0.716, foot, end + 0.018, -0.276, 0.855, 0.902, -0.0025);
+  panel(paint, -0.237, end + 0.027, end + 0.021, -0.321, 1.272, 1.321, -0.0025);
   if (wagon) {
     panel(paint, 1.196, 1.31, 1.16, 1.023);
     post(true, foot - 0.143, end - 0.188);
@@ -242,13 +244,13 @@ function sides(b, s) {
       for (let j = 0; j <= steps; j++) {
         const t = j / steps;
         const pt = p.map((v, k) => mix(mix(l[k], v, t), mix(v, h[k], t), t));
-        if (j) paint.tri(x(...p), x(...first), x(...pt), white);
+        if (j) paint.tri(x(...p, 0.004), x(...first, 0.004), x(...pt, 0.004), white);
         rim.push(pt);
         first = pt;
       }
     }
     glass.face(
-      rim.map(([y, z]) => x(y, z)),
+      rim.map(([y, z]) => x(y, z, -0.0055)),
       white
     );
     const normals = rim.map(([y, z], i) => {
@@ -279,7 +281,7 @@ function sides(b, s) {
             [0.015, 0.004],
           ]
         : [
-            [-0.015, -0.002],
+            [-0.015, -0.007],
             [-0.012, 0.013],
             [0.005, 0.016],
             [0.015, 0.002],
@@ -324,7 +326,7 @@ function sides(b, s) {
   if (!wagon) bar(0.933, 1.277, 0.926);
   line(trim, [0.87, -0.586], [0.87, 1.257], 0.01, black, 0.022);
   line(classic ? metal : paint, [0.878, -0.591], [0.878, 1.265], 0.0055, classic ? chrome : white, 0.031);
-  if (!wagon) {
+  if (!wagon && !b.coachbuilt) {
     const loc = (a, c, t) => x(0.961 + c, 1.358 + a - c * 0.73, t);
     inset(trim, loc, 0.176, 0.084, 0.012, black, 0.005);
     frame(
@@ -343,8 +345,8 @@ function sides(b, s) {
       const y = -0.024 + 0.016 * j;
       trim.pipe(loc(-0.08, y, 0.014), loc(0.08, y, 0.014), 0.0054, 0x464a50, 4);
     }
-  } else {
-    line(trim, [0.858, 1.267], [0.851, foot - 0.037], 0.008, rubber, 0.026);
+  } else if (wagon) {
+    line(trim, [0.858, 1.267], [0.851, foot - 0.037], 0.008, rubber, 0.012);
     line(trim, [0.876, 1.247], [1.295, 1.099], 0.0039, black, 0.024);
   }
   line(trim, [0.875, 0.346], [1.305, 0.346], 0.0037, black, 0.011);
@@ -354,13 +356,14 @@ function sides(b, s) {
       [1.089, 0.721],
       [1.237, 0.721],
       [1.237, 0.416],
-    ].map(([y, z]) => x(y, z, 0.013));
+    ].map(([y, z]) => x(y, z, -0.002));
     decals.face(
       s < 0 ? number : [number[1], number[0], number[3], number[2]],
       white,
       portion(25, 903, 246, 117)
     );
   }
+  if (b.coachbuilt) return;
   const { x: cx, y, z, angle } = mirrorMount(classic, s);
   trim.pipe(x(0.906, z + 0.009), [cx, 0.945, z], 0.015, rubber, 6);
   const rotation = [0.034, angle, 0];
@@ -401,6 +404,10 @@ export function cabin(b) {
   if (!low) {
     driver.ring([-0.348, 0.93, -0.225], [0, 0.38, 1], 0.148, 0.014, black);
     driver.pipe([-0.348, 0.93, -0.225], [-0.348, 0.782, -0.576], 0.035, black);
+    for (const dx of [-0.141, 0, 0.141]) {
+      const dy = dx ? -0.013 : -0.135;
+      driver.pipe([-0.348, 0.927, -0.233], [-0.348 + dx, 0.93 + dy, -0.225 - 0.38 * dy], 0.013, 0x3b4147, 5);
+    }
   }
   driver.pipe([-0.336, 1.004, -0.049], [-0.336, 1.201, -0.056], 0.115, 0xd0d6d7, 12, 0.102);
   driver.pipe([-0.336, 1.2, -0.056], [-0.336, 1.235, -0.05], 0.102, 0xd0d6d7, 12, 0.061);

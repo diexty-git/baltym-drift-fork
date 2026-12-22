@@ -32,6 +32,9 @@ try {
         p !== 'salon.mp4' &&
         p !== 'meet.mp4' &&
         p !== 'drift60.mp4' &&
+        p !== 'models/index.html' &&
+        !/^models\/210[456]-(?:show|back|close|game|before|face|old)\.jpg$/.test(p) &&
+        !/^assets\/coachwork-[\w-]+\.bin$/.test(p) &&
         !/^compare\/(?:cabin|dawn|beams)-(?:before|after)\.jpg$/.test(p) &&
         !/^(?:assets\/[\w.-]+\.(?:woff2?|css|js)|[\w.-]+\.(?:js|html|svg|png|webp|txt|webmanifest)|\.nojekyll)$/.test(
           p

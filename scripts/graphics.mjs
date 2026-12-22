@@ -43,8 +43,10 @@ try {
     const track = TRACKS[1];
     const config = { model: 0, tires: 1, rack: 1, engine: 1, springs: 1 };
     await world.init();
+    await world.panelsReady;
     world.setLocation(track, true, 0);
     world.setCar(config);
+    if (!world.driver.coachbuilt) throw new Error('Missing Blender panels');
     const r = world.renderer,
       gl = r.getContext();
     const startSize = [gl.drawingBufferWidth, gl.drawingBufferHeight];

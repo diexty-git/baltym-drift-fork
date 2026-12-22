@@ -8,6 +8,7 @@ import { loadMaps, lighting, WEATHER } from './sky.js';
 import { beamShadows } from './lights.js';
 import { makeIce } from './ice.js';
 import { createVehicle, parked } from './car.js';
+import { loadCoachwork } from './coachwork.js';
 import { SunShadow } from './sun-shadow.js';
 import { ParkingView } from './parking-view.js';
 import { FilmCamera } from './film.js';
@@ -54,8 +55,19 @@ export class World {
     this.resize();
   }
   async init() {
+    const panels = loadCoachwork();
     const maps = (this.maps = await loadMaps()),
       scene = this.scene;
+    this.panelsReady = panels.then((library) => {
+      if (!library) return;
+      maps.coachwork = library;
+      // Refresh the garage if the optional artwork arrived after first
+      // paint. Avoid spawning a fresh car or cockpit during a race.
+      if (this.show && this.driver && !this.driver.coachbuilt) {
+        this.config = null;
+        this.setCar(this.driver.cfg);
+      }
+    });
     this.rearCamera = new T.PerspectiveCamera(24, 3.5, 0.21, 800);
     this.rearCamera.layers.set(OPTICS);
     this.rearCamera.userData.opticalView = 2;
@@ -178,7 +190,7 @@ export class World {
   }
   setCar(config) {
     const key = JSON.stringify(config);
-    if (key === this.config) return;
+    if (key === this.config && (!this.maps.coachwork || this.driver?.coachbuilt)) return;
     this.config = key;
     this.driver?.dispose();
     this.driver = createVehicle(this.scene, config, this.maps);

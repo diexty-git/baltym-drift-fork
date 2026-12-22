@@ -6,7 +6,7 @@ import { bead, frame, inset, skin, black, white, rubber, chrome, satin, amber, r
 // Sections along each flank. The shoulder, belt crease and return under
 // the sill have independent radii. On the estate the rear pressing rolls
 // up into the slanted tailgate instead of meeting a boot lid.
-function pressing({ classic, wagon, size: d }) {
+export function pressing({ classic, wagon, size: d }) {
   const overhang = (z) => clamp((-0.672 - z) / (-0.672 - d.front));
   const trunk = (z) => clamp((z - 1.52) / (d.rear - 1.52));
   const height = (z) =>
@@ -25,14 +25,16 @@ function pressing({ classic, wagon, size: d }) {
     const edge = 0.012 * a ** 2 + 0.026 * a ** 21 + 0.017 * b ** 2 + 0.024 * b ** 18;
     const inward = (classic ? 0.042 : 0.039) * t ** 2.8 + 0.009 * t;
     // Shallow recessed channel above the black stone guard.
-    const rocker = 0.006 * smooth(0.367, 0.331, y) * (1 - smooth(0.331, 0.305, y));
+    const rocker = 0.0085 * smooth(0.376, 0.336, y) * smooth(0.301, 0.336, y);
+    const swage = (classic ? 0.003 : 0.0075) * smooth(0.105, 0.026, k - y) * smooth(0, 0.022, k - y);
     const x =
       d.half -
       edge -
-      0.004 * low -
-      0.034 * low ** 3 -
+      0.009 * low -
+      0.03 * low ** 3 -
       inward -
       rocker -
+      swage -
       0.006 * smooth(k, k - 0.016, y) -
       0.004 * smooth(k, k + 0.017, y);
     const frontSlope = (0.117 * clamp((0.694 - y) / 0.51) + 0.009 * t ** 6) * a ** 10;
@@ -122,8 +124,23 @@ function flanks(b, form, sign) {
     points.map(([z]) => sideAt(sign, mix(crease(z), height(z), t), z))
   );
   function skinWithVinyl(panel) {
-    skin(paint, panel, { tint: ([, y]) => mix(0.53, 1, smooth(0.21, 0.488, y)) });
-    if (cfg.vinyl !== 2) skin(decals, panel, { uv: ([, y, z]) => sideUV(sign, z, y) });
+    const tint = ([, y]) => mix(0.42, 1, smooth(0.21, 0.487, y));
+    const vinyl = cfg.vinyl !== 2;
+    const uv = ([, y, z]) => sideUV(sign, z, y);
+    if (b.printOnSteel && vinyl) {
+      // Mark only the two door skins in UV space. The coat shader samples
+      // the original player atlas beneath the clear coat on these faces.
+      skin(paint, panel, {
+        tint,
+        uv: (p) => {
+          const [u, v] = uv(p);
+          return [2 + u, v];
+        },
+      });
+    } else {
+      skin(paint, panel, { tint });
+      if (vinyl) skin(decals, panel, { uv });
+    }
   }
   skinWithVinyl(rows);
   skinWithVinyl(shoulder);
@@ -147,10 +164,10 @@ function flanks(b, form, sign) {
       bead(trim, strip, 0.012, black, 5);
       bead(
         metal,
-        strip.map(([x, y, z]) => [x + sign * 0.009, y + 0.003, z]),
+        strip.map(([x, y, z]) => [x + sign * 0.011, y + 0.002, z]),
         0.0085,
         chrome,
-        5
+        6
       );
     }
   }
@@ -203,44 +220,45 @@ function flanks(b, form, sign) {
     [0.814, 0.249],
   ]);
   // Flush handles, recessed finger cups and a lock only on the front door.
-  for (const z of [0.222, 1.101]) {
-    const loc = (u, v, t) => sideAt(sign, 0.802 + v, z + u, t);
-    inset(trim, loc, 0.165, 0.058, 0.009, black, 0.006);
-    frame(
-      classic ? metal : trim,
-      loc,
-      0.172,
-      0.063,
-      0.011,
-      0.006,
-      0.006,
-      classic ? chrome : 0x313638,
-      2,
-      0.003
-    );
-    frame(metal, loc, 0.156, 0.051, 0.006, 0.004, -0.001, classic ? chrome : satin, 2, 0.01);
-    metal.box(
-      sign * (classic ? 0.811 : 0.816),
-      0.816,
-      z,
-      0.019,
-      0.018,
-      0.139,
-      classic ? chrome : satin,
-      null,
-      low ? 0 : 0.004
-    );
-    if (!low) {
-      trim.box(sign * (classic ? 0.818 : 0.823), 0.81, z, 0.008, 0.006, 0.133, rubber);
-      metal.box(sign * 0.81, 0.79, z, 0.005, 0.004, 0.091, satin);
+  if (!b.coachbuilt)
+    for (const z of [0.222, 1.101]) {
+      const loc = (u, v, t) => sideAt(sign, 0.802 + v, z + u, t);
+      inset(trim, loc, 0.165, 0.058, 0.009, black, 0.006);
+      frame(
+        classic ? metal : trim,
+        loc,
+        0.172,
+        0.063,
+        0.011,
+        0.006,
+        0.006,
+        classic ? chrome : 0x313638,
+        2,
+        0.003
+      );
+      frame(metal, loc, 0.156, 0.051, 0.006, 0.004, -0.001, classic ? chrome : satin, 2, 0.01);
+      metal.box(
+        sign * (classic ? 0.811 : 0.816),
+        0.816,
+        z,
+        0.019,
+        0.018,
+        0.139,
+        classic ? chrome : satin,
+        null,
+        low ? 0 : 0.004
+      );
+      if (!low) {
+        trim.box(sign * (classic ? 0.818 : 0.823), 0.81, z, 0.008, 0.006, 0.133, rubber);
+        metal.box(sign * 0.81, 0.79, z, 0.005, 0.004, 0.091, satin);
+      }
     }
-  }
   const cap = (z, y, r) => {
     const p = sideAt(sign, y, z, 0.006);
     metal.pipe([p[0] - sign * 0.01, y, z], [p[0] + sign * 0.003, y, z], r, chrome, low ? 8 : 14);
     if (!low) trim.box(p[0] + sign * 0.004, y, z, 0.002, r * 1.18, 0.0033, black);
   };
-  cap(0.268, classic ? 0.762 : 0.703, 0.011);
+  if (!b.coachbuilt) cap(0.268, classic ? 0.762 : 0.703, 0.011);
   const signal = (x, y, t) => sideAt(sign, 0.642 + y, -1.515 + x, t);
   inset(trim, signal, classic ? 0.121 : 0.113, 0.046, 0.008, black, 0.004, 2);
   inset(metal, signal, 0.106, 0.036, 0.007, classic ? chrome : satin, 0.007, 2);
@@ -273,7 +291,7 @@ function flanks(b, form, sign) {
     }
     trim.box(...lid(-0.065, -0.025, 0.009), 0.004, 0.017, 0.004, rubber);
   }
-  if (!low && !b.wagon) {
+  if (!b.coachbuilt && !low && !b.wagon) {
     const z = 2.046;
     const lens = (u, v, t) => sideAt(sign, 0.653 + v, z + u, t);
     inset(metal, lens, 0.095, 0.034, 0.007, chrome, 0.004, 2);
@@ -319,6 +337,9 @@ function deck(b, form, front) {
     const lip = (1 - t) ** 22;
     return [u * x, y + crown + ribs + offset + lip * 0.002, endZ - dz * 0.014 * (1 - u * u) * lip];
   }
+  // The same boundary is sampled by the Blender press tool. The wing and
+  // valance must not change when dropping back to the lightweight bonnet.
+  if (b.coachbuilt && !low) return columns.map((x) => vertex(x, outer));
   skin(
     paint,
     zs.map((z) => columns.map((x) => vertex(x, z)))
@@ -381,7 +402,12 @@ function valance(b, edge, front, top) {
         smooth(0.513, 0.389, Math.abs(u)) *
         smooth(0.435, 0.522, y) *
         smooth(0.799, 0.72, y);
-      const offset = corner * (0.59 + 0.41 * lip) - recess;
+      // Pull the support panel back behind the optical carrier. In a
+      // grazing view no body colour should show through the cooling slots.
+      const support = front
+        ? 0.024 * smooth(0.45, 0.53, y) * smooth(0.766, 0.724, y) * smooth(0.997, 0.896, Math.abs(u))
+        : 0;
+      const offset = corner * (0.59 + 0.41 * lip) - recess - support;
       return [x * u, y, z + (front ? -offset : offset)];
     });
   });
@@ -417,7 +443,7 @@ function runningGear({ trim, metal, low, size: d }) {
   trim.box(0, 0.408, 0.074, 0.271, 0.223, 1.982, black);
   trim.box(0, 0.308, 0.298, 1.474, 0.141, 2.028, black);
   trim.box(0, 0.658, 1.209, 1.361, 0.296, 0.556, 0x14181b);
-  trim.box(0, 0.393, 1.903, 1.515, 0.297, 0.331, black);
+  trim.box(0, 0.393, 1.894, 1.505, 0.297, 0.321, black);
   for (const z of AXLES) {
     trim.pipe([-0.694, 0.297, z], [0.694, 0.297, z], 0.038, 0x303741, 9);
     trim.box(0, 0.265, z, 0.275, 0.201, 0.169, black, null, low ? 0 : 0.042);
@@ -428,10 +454,10 @@ function runningGear({ trim, metal, low, size: d }) {
       }
   }
   const { pipe: x, tail: z } = d;
-  trim.pipe([x, 0.235, 1.681], [x, 0.231, z - 0.283], 0.091, 0x485058, 14);
-  metal.pipe([x, 0.218, z - 0.327], [x, 0.202, z - 0.019], 0.041, satin, 16, 0.043, true);
-  metal.ring([x, 0.202, z - 0.019], [0, 0, 1], 0.042, 0.0037, chrome, low ? 12 : 22, 4);
-  trim.pipe([x, 0.203, z - 0.15], [x, 0.202, z - 0.024], 0.04, 0x0a0b0f, 16);
+  trim.pipe([x, 0.235, 1.681], [x, 0.231, z - 0.258], 0.081, 0x485058, 14);
+  metal.pipe([x, 0.229, z - 0.319], [x, 0.211, z - 0.019], 0.034, 0x79828a, 16, 0.036, true);
+  metal.ring([x, 0.211, z - 0.019], [0, 0, 1], 0.035, 0.0031, chrome, low ? 12 : 22, 4);
+  trim.pipe([x, 0.218, z - 0.15], [x, 0.211, z - 0.026], 0.033, 0x0a0b0f, 16);
 }
 
 function spoilers(b, form) {

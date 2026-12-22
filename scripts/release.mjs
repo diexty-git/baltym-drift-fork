@@ -51,7 +51,8 @@ const assets = (await readdir(output, { recursive: true, withFileTypes: true }))
       entry.isFile() &&
       // The optional before/after gallery loads only on request, like the MP4s.
       entry.name !== 'compare.html' &&
-      /\.(css|js|woff2?|webp|png|webmanifest|svg|html)$/.test(entry.name) &&
+      !entry.parentPath.replaceAll('\\', '/').endsWith('/models') &&
+      /\.(css|js|woff2?|webp|png|webmanifest|svg|html|bin)$/.test(entry.name) &&
       entry.name !== 'sw.js'
   )
   .map((entry) =>

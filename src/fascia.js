@@ -123,12 +123,13 @@ function bumper(b, front) {
 }
 function plate(b, front) {
   const { trim, metal, decals, size: d, wagon, classic, low } = b;
-  const y = front ? (classic ? 0.344 : 0.303) : wagon ? 0.626 : classic ? 0.609 : 0.611;
+  const y = front ? (classic ? 0.361 : 0.369) : wagon ? 0.626 : classic ? 0.609 : 0.611;
   const z = front ? d.nose - 0.009 : wagon ? 2.207 : classic ? 2.297 : 2.303;
   const dir = front ? -1 : 1,
     tilt = !front && wagon ? 0.318 : 0,
     loc = panel(0, y, z, dir, tilt);
   trim.box(0, y, z - dir * 0.016, 0.548, 0.132, 0.031, black, [-Math.atan(tilt), 0, 0], low ? 0 : 0.005);
+  if (front && classic) trim.box(0, y, z + 0.045, 0.483, 0.088, 0.053, rubber);
   stamp(decals, loc, 0.522, 0.112, portion(0, 768, 560, 122), 0.004);
   if (!low)
     for (const side of [-1, 1]) {
@@ -241,8 +242,8 @@ function tail(b) {
     const opening = panel(0, 0.611, z - 0.005, 1, rake);
     frame(trim, opening, 1.117, 0.371, 0.022, 0.004, 0.002, black, 3, 0.009);
     frame(paint, opening, 0.665, 0.191, 0.022, 0.014, -0.008, 0xeeefed, 4, 0.014);
-    trim.box(0, 0.754, 2.173, 0.264, 0.052, 0.051, rubber, [-0.36, 0, 0], 0.009);
-    stamp(decals, panel(0, 0.757, 2.205, 1, 0.318), 0.202, 0.027, portion(265, 904, 201, 41));
+    trim.box(0, 0.754, 2.156, 0.264, 0.052, 0.084, rubber, [-0.31, 0, 0], 0.009);
+    stamp(decals, panel(0, 0.757, 2.202, 1, 0.318), 0.202, 0.027, portion(265, 904, 201, 41));
     metal.box(0, 0.455, 2.273, 0.14, 0.043, 0.036, satin, [-0.21, 0, 0], 0.005);
     trim.box(0, 0.45, 2.292, 0.104, 0.016, 0.014, black);
     metal.pipe([0, 0.481, 2.275], [0, 0.481, 2.291], 0.012, chrome, 10);
@@ -271,16 +272,17 @@ function tail(b) {
     const badge = panel(0.473, 0.764, d.rear + 0.022, 1, 0.246);
     inset(metal, badge, 0.254, 0.041, 0.005, satin, 0.006);
     stamp(decals, badge, 0.241, 0.033, portion(265, 904, 201, 41), 0.009);
-    if (classic) {
+    if (classic && !b.coachbuilt) {
       casing(trim, rear, 1.453, 0.235, 0.03, -0.064, 0.005, low);
       inset(trim, rear, 1.441, 0.218, 0.021, 0x1d2227, 0.005);
       frame(metal, rear, 1.453, 0.235, 0.03, 0.011, 0.01, chrome, 4, 0.005);
       frame(metal, rear, 0.558, 0.148, 0.011, 0.005, 0.01, satin, 3, 0.018);
-    } else {
+    } else if (!classic) {
       frame(paint, rear, 0.654, 0.197, 0.017, 0.018, -0.019, 0xf1f2f3, 3, 0.002);
       frame(paint, rear, 0.616, 0.169, 0.012, 0.007, -0.006, 0xd9dadc, 2, -0.013);
     }
   }
+  if (b.coachbuilt) return;
   for (const s of [-1, 1]) {
     const x = wagon ? 0.662 : classic ? 0.521 : 0.526;
     const lamp = (u, v, t) => rear(s * (x + u), v, t - (wagon ? 0.013 : 0));
@@ -304,10 +306,10 @@ function tail(b) {
     const lens = (batch, u, v, a, c, k = white) =>
       inset(batch, (i, j, t) => lamp(i + u, j + v, t), a, c, 0.005, k, 0.029, low ? 1 : 3);
     if (wagon) {
-      lens(emissive, 0, 0.083, 0.144, 0.071, amber);
+      lens(brakes, 0, 0.083, 0.144, 0.071);
       lens(brakes, -0.039, -0.041, 0.068, 0.168);
-      lens(reversing, 0.035, -0.014, 0.071, 0.11);
-      lens(brakes, 0.035, -0.099, 0.07, 0.05, 0xe9ddcb);
+      lens(emissive, 0.035, -0.014, 0.071, 0.11, amber);
+      lens(reversing, 0.035, -0.099, 0.07, 0.05);
     } else if (classic) {
       lens(emissive, 0.113, 0, 0.092, 0.143, amber);
       lens(brakes, -0.034, 0.046, 0.19, 0.054);
@@ -342,10 +344,21 @@ function tail(b) {
 }
 
 export function lamps(b) {
-  nose(b);
+  if (b.coachbuilt) {
+    // The crest is part of the player's own texture sheet. The rally lamps
+    // and tow eye also depend on the build, and stay separate from the die.
+    const [, y, z] = b.size.lamp;
+    stamp(b.decals, panel(0, y, z, -1, 0.055), 0.049, 0.077, portion(482, 903, 78, 116), 0.041);
+    if (b.cfg.lights === 2) for (const s of [-1, 1]) fog(b, 0.269 * s);
+    if (b.cfg.vinyl !== 2) {
+      const tip = b.size.nose;
+      b.trim.pipe([0.442, 0.29, -1.577], [0.442, 0.281, tip + 0.014], 0.012, red);
+      b.metal.ring([0.442, 0.248, tip + 0.018], [0, 0, 1], 0.036, 0.008, 0xde321c, 14, 5);
+    }
+  } else nose(b);
   tail(b);
   for (const front of [true, false]) {
-    bumper(b, front);
+    if (!b.coachbuilt) bumper(b, front);
     plate(b, front);
   }
 }

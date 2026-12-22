@@ -10,6 +10,7 @@ import { wheels } from './wheels.js';
 import { shell } from './body.js';
 import { cabin } from './windows.js';
 import { lamps } from './fascia.js';
+import { fitPanels } from './coachwork.js';
 import { AXLES, TRACK, dimensions, sprungPose } from './dimensions.js';
 import { decalAtlas } from './livery.js';
 import { receiveLamps, shafts } from './lights.js';
@@ -69,15 +70,16 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     color = PAINT[cfg.paint][1];
   const env = maps.env;
   const size = dimensions(cfg.model);
+  const panels = maps.coachwork?.[cfg.model];
   const lampColor = cfg.lights === 1 ? 0xe0f7ff : 0xffc87a;
   const b = {
-    paint: new Batch(reflections(env, color, 0.065, 91)),
+    paint: new Batch(reflections(env, color, 0.084, 132, { specular: 0x596673 })),
     trim: new Batch(matte()),
     driver: new Batch(matte()),
-    metal: new Batch(reflections(env, 0xffffff, 0.31, 43)),
+    metal: new Batch(reflections(env, 0xffffff, 0.69, 117, { specular: 0x98a4ac })),
     size,
     glass: new Batch(
-      reflections(env, 0x19283b, 0.27, 111, { transparent: true, opacity: 0.785, depthWrite: true })
+      reflections(env, 0x14273a, 0.235, 154, { transparent: true, opacity: 0.728, depthWrite: true })
     ),
     decals: new Batch(
       matte({
@@ -94,9 +96,11 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     reversing: new Batch(flat({ color: 0xbfc5c8 })),
     classic: cfg.model === 1,
     wagon: cfg.model === 2,
+    coachbuilt: !!panels,
     low,
     cfg,
   };
+  if (panels && cfg.vinyl !== 2) b.printOnSteel = { value: b.decals.mat.map };
   const weathering = winterCoat(b, maps);
   headlights(b.emissive.mat, b.classic, maps.ice);
   lens(b.brakes.mat);
@@ -115,11 +119,13 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
     if (crowd) {
       const map = b.decals.mat.map;
       b.decals.mat.map = decalAtlas(cfg, true);
+      if (b.printOnSteel) b.printOnSteel.value = b.decals.mat.map;
       map.dispose();
     }
     shell(b);
     cabin(b);
     lamps(b);
+    if (panels) fitPanels(b, panels);
     for (const batch of Object.values(b)) {
       if (!(batch instanceof Batch)) continue;
       const mesh = batch.finish(detailed);
@@ -179,6 +185,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
   const between = new T.Vector3();
   const car = {
     group,
+    coachbuilt: b.coachbuilt,
     body,
     cfg,
     shadow,
@@ -235,7 +242,7 @@ export function createVehicle(scene, config, maps, low = false, crowd = false) {
       for (const l of bulbs) {
         l.visible = !inside && view > 0.008;
         l.material.opacity =
-          (l === bulbs[1] || l === bulbs[3] ? 0.145 + twilight * 0.46 : 0.27 + twilight * 0.54) *
+          (l === bulbs[1] || l === bulbs[3] ? 0.085 + twilight * 0.52 : 0.163 + twilight * 0.64) *
           clamp(view * 1.57);
       }
       beams.visible = !inside && (!world?.show || twilight > 0.22) && (!crowd || distance < 75 ** 2);

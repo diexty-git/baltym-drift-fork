@@ -92,16 +92,17 @@ export function wheelGeo(style, mat, low, model = 0) {
   disk(0.075, 0.106, 0.298, tire, 0.273, sides, true);
   disk(0.106, 0.111, 0.273, 0x202329, 0.239, sides, true);
   disk(0.111, 0.105, 0.239, tire, 0.195, sides, true);
-  disk(-0.105, -0.104, 0.27, tire);
+  disk(-0.105, -0.096, 0.27, tire, 0.192, sides, true);
+  disk(-0.096, -0.079, 0.192, shadow, 0.191, sides, true);
   if (style === 4) {
     pressedWheel(w, disk, sides, model, low);
   } else {
     disk(-0.07, 0.101, 0.198, shadow, 0.198, sides, true);
-    disk(-0.07, -0.052, 0.198, shadow);
+    disk(-0.087, -0.056, 0.195, shadow);
     disk(0.008, 0.022, 0.145, 0x66686b);
-    disk(0.022, 0.046, 0.085, 0x393d42);
-    disk(0.046, 0.084, 0.058, rim);
-    disk(0.084, 0.094, 0.027, shadow);
+    disk(0.018, 0.046, 0.085, 0x393d42);
+    disk(0.042, 0.084, 0.058, rim);
+    disk(0.082, 0.094, 0.027, shadow);
     disk(0.052, 0.104, 0.187, rim, 0.196, sides, true);
     w.ring([0.105, 0, 0], axis, 0.197, 0.009, rim, sides, 5);
   }
@@ -117,6 +118,38 @@ export function wheelGeo(style, mat, low, model = 0) {
     const a = (i * TAU) / cnt;
     const p = (x, r, d) => [x, r * Math.cos(a) - d * Math.sin(a), r * Math.sin(a) + d * Math.cos(a)];
     const twist = style === 3 ? 0.028 : 0;
+    if (!low) {
+      // A forged spoke widens at the barrel and blends into the hub.
+      // Five cross sections share vertices through the shoulder highlights.
+      const profile = [
+        [0.051, 0.082, 0.99],
+        [0.068, 0.09, 1.04],
+        [0.119, 0.099, 0.71],
+        [0.171, 0.108, 0.84],
+        [0.191, 0.108, 1.1],
+      ];
+      const rows = profile.map(([radius, x, k]) =>
+        [
+          [-0.51, -0.021],
+          [-0.51, -0.006],
+          [-0.37, 0],
+          [-0.12, 0.0008],
+          [0.12, 0.0008],
+          [0.37, 0],
+          [0.51, -0.006],
+          [0.51, -0.021],
+        ].map(([side, h]) => p(x + h, radius, side * width * k + (twist * (radius - 0.05)) / 0.14))
+      );
+      const base = w.col.length;
+      skin(w, rows, { tint: (_, i) => [0.35, 0.64, 0.94, 1, 1, 0.94, 0.64, 0.35][i] });
+      const paint = new T.Color(rim);
+      for (let j = base; j < w.col.length; j += 3) {
+        w.col[j] *= paint.r;
+        w.col[j + 1] *= paint.g;
+        w.col[j + 2] *= paint.b;
+      }
+      continue;
+    }
     const v = [
       p(0.083, 0.049, -width * 0.5),
       p(0.106, 0.188, twist - width * 0.44),
@@ -132,20 +165,17 @@ export function wheelGeo(style, mat, low, model = 0) {
         p(0.083, 0.049, j * width * 0.5),
         rim
       );
-    if (style === 0 && !low)
-      w.quad(
-        p(0.09, 0.085, -0.004),
-        p(0.104, 0.172, -0.004),
-        p(0.104, 0.172, 0.004),
-        p(0.09, 0.085, 0.004),
-        0xa0a5a3
-      );
   }
   for (let i = 0; i < 4; i++) {
     const a = (i * TAU) / 4 + 0.76,
       y = 0.043 * Math.cos(a),
       z = 0.043 * Math.sin(a);
     w.pipe([0.082, y, z], [0.092, y, z], 0.009, shadow, 6);
+    if (!low) w.pipe([0.09, y, z], [0.096, y, z], 0.0053, 0x90999c, 6);
+  }
+  if (!low) {
+    w.ring([0.092, 0, 0], axis, 0.026, 0.0028, 0xc3c4c2, 18, 4);
+    disk(0.092, 0.096, 0.016, 0x41474a, 0.015, 14);
   }
   return w.make();
 }

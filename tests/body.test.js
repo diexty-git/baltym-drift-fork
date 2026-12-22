@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { fitPanels, readPanels } from '../src/coachwork.js';
 import { Group, Matrix4, MeshBasicMaterial, DoubleSide, Raycaster, Vector3 } from 'three';
 import { AXLES, BASE, dimensions, sprungPose, SCREEN } from '../src/dimensions.js';
 import { Batch } from '../src/geometry.js';
@@ -24,18 +27,81 @@ import {
 } from '../src/profile.js';
 
 const materials = ['paint', 'trim', 'glass', 'driver', 'decals', 'metal', 'emissive', 'brakes', 'reversing'];
-function build(model, low = false, options = {}) {
+function build(model, low = false, options = {}, library = null) {
   const cfg = cleanConfig({ ...options, model });
   const parts = Object.fromEntries(materials.map((k) => [k, new Batch(new MeshBasicMaterial())]));
-  const b = { ...parts, cfg, low, classic: model === 1, wagon: model === 2, size: dimensions(model) };
+  const b = {
+    ...parts,
+    cfg,
+    low,
+    classic: model === 1,
+    wagon: model === 2,
+    size: dimensions(model),
+    coachbuilt: !!library,
+    printOnSteel: !!library && cfg.vinyl !== 2,
+  };
   shell(b);
   cabin(b);
   lamps(b);
+  if (library) fitPanels(b, library[model]);
   return b;
 }
 function near(a, b, tol = 1e-6) {
   assert.ok(Math.abs(a - b) < tol, a + ' expected near ' + b);
 }
+const libraryFile = readFileSync(new URL('../src/coachwork.bin', import.meta.url));
+const payload = Uint8Array.from(gunzipSync(libraryFile)).buffer;
+const library = readPanels(payload);
+test('Blender panel library rejects incomplete downloads, zero normals and invalid indices', () => {
+  assert.ok(libraryFile.length < 230 * 1024);
+  assert.throws(() => readPanels(payload.slice(0, -1)));
+  const corrupt = payload.slice(0);
+  new DataView(corrupt).setUint16(corrupt.byteLength - 2, 65535, true);
+  assert.throws(() => readPanels(corrupt), /index/);
+  const normals = payload.slice(0);
+  new Uint8Array(normals, library[0][0].start + 6, 3).fill(0);
+  assert.throws(() => readPanels(normals), /normal/);
+});
+test('Fitted panels keep wheelbase, overhangs, mobile budgets and tunable lights for each body', () => {
+  for (const [model] of CARS.entries())
+    for (const low of [false, true]) {
+      const street = build(model, low, { wing: 1, wheels: 4, vinyl: 2, lights: 0 }, library);
+      const race = build(model, low, { wing: 2, vinyl: 0, lights: 2 }, library);
+      const xenon = build(model, low, { vinyl: 1, lights: 1 }, library);
+      const d = dimensions(model);
+      assert.notDeepEqual(street.emissive.col, xenon.emissive.col);
+      assert.ok(street.emissive.p.length < race.emissive.p.length);
+      assert.ok(race.paint.uv.some((u) => u > 2) && !street.paint.uv.some((u) => u > 2));
+      assert.ok(race.decals.idx.length < 70);
+      for (const b of [street, race, xenon]) {
+        const count = materials.reduce((n, key) => n + b[key].idx.length / 3, 0);
+        assert.ok(count < (low ? 17500 : 31500), 'triangles ' + count);
+        for (const key of materials) {
+          const { p, col, n, idx, uv } = b[key];
+          assert.equal(p.length, n.length);
+          assert.equal(p.length, col.length);
+          assert.equal(p.length / 3, uv.length / 2);
+          assert.ok(idx.every((i) => i >= 0 && i < p.length / 3));
+          assert.ok([p, n, col, uv].every((a) => a.every(Number.isFinite)));
+          for (let i = 0; i < n.length; i += 3) near(Math.hypot(n[i], n[i + 1], n[i + 2]), 1, 0.001);
+        }
+      }
+      const profile = street.trim.p.filter((_, i) => i % 3 === 2);
+      near(Math.min(...profile), d.nose, 0.03);
+      near(Math.max(...profile), d.tail, 0.03);
+      // Trace boot and bonnet skins from above. A missing deck must fail even
+      // though the engine and floor boxes beneath it also return intersections.
+      const body = new Group();
+      street.paint.mat.side = DoubleSide;
+      street.paint.finish(body);
+      for (const z of model === 2 ? [-1.48, -1.01] : [-1.48, -1.01, 1.843, 2.12])
+        for (const x of [-0.65, -0.33, 0, 0.33, 0.65]) {
+          const ray = new Raycaster(new Vector3(x, 1.68, z), new Vector3(0, -1, 0));
+          const hit = ray.intersectObjects(body.children, false)[0];
+          assert.ok(hit && hit.point.y > 0.764 && hit.point.y < 0.933, 'open pressing ' + [model, x, z]);
+        }
+    }
+});
 test('Instanced wheels face outwards at full lock and stay sharp on the locked rear axle', () => {
   for (const style of [0, 1, 2, 3, 4]) {
     const parent = new Group();

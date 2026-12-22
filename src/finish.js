@@ -10,9 +10,27 @@ export function winterCoat(b, maps) {
     const surface = b[kind].mat;
     const init = surface.onBeforeCompile;
     const key = surface.customProgramCacheKey();
-    surface.customProgramCacheKey = () => key + '-winter-' + kind;
+    const printed = kind === 'paint' && !!b.printOnSteel;
+    surface.customProgramCacheKey = () => key + '-winter-' + kind + (printed ? '-print' : '');
     surface.onBeforeCompile = function (shader, r) {
       init.call(this, shader, r);
+      if (printed) {
+        shader.uniforms.livery = b.printOnSteel;
+        shader.vertexShader =
+          'varying vec2 wrapUV;\n' +
+          shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nwrapUV=uv;');
+        shader.fragmentShader =
+          'varying vec2 wrapUV; uniform sampler2D livery;\n' +
+          shader.fragmentShader.replace(
+            '#include <color_fragment>',
+            `
+          #include <color_fragment>
+          if(wrapUV.x>1.99){
+            vec4 printColor=texture2D(livery,wrapUV-vec2(2.,0.));
+            diffuseColor.rgb=mix(diffuseColor.rgb,printColor.rgb*vColor.rgb,printColor.a);
+          }`
+          );
+      }
       Object.assign(shader.uniforms, {
         salt: coverage,
         iceGrain: { value: maps.disp },
@@ -95,7 +113,48 @@ export function winterCoat(b, maps) {
        vec3 reflected=reflect(-ray,wn);
        float horizon=1.-smoothstep(.0,.122,abs(reflected.y-.066));
        float silhouette=pow(max(.0,dot(reflected,winterSun)),32.);
-       outgoingLight+=winterTint*(.021*horizon+.135*silhouette)*(1.-.71*dusk);
+       float skyline=smoothstep(-.11,.0,reflected.y)*(1.-smoothstep(.076,.19,reflected.y));
+       float fresnel=1.-clamp(dot(ray,wn),0.,1.);
+       float rimLight=fresnel*fresnel;
+       float daylight=1.-dusk*.81;
+       ${
+         kind === 'metal'
+           ? `
+          // The horizontal band of dark spruce and bright ice moves through
+          // every folded edge. Thin silver strips stay dark on the underside.
+          float brightLip=smoothstep(.012,.05,abs(reflected.y-.045));
+          float sunEdge=pow(max(.0,dot(reflected,winterSun)),225.);
+          float whiteIce=exp(-abs(reflected.y+.094)*12.);
+          vec3 silver=outgoingLight*(.63+.33*max(0.,wn.y))*(1.-.75*skyline);
+          silver+=daylight*(vec3(.13,.157,.195)*(whiteIce+.44*brightLip*rimLight)
+             +winterTint*(.28*silhouette+sunEdge));
+          outgoingLight=silver*(.32+.68*vColor.rgb);
+          snow*=.36;
+        `
+           : kind === 'glass'
+             ? `
+          float rim=1.-smoothstep(.002,.102,min(y,1.-y));
+          outgoingLight*=.7+.28*rimLight;
+          outgoingLight+=daylight*vec3(.106,.154,.22)*(.54*rimLight+.19*max(0.,reflected.y));
+          outgoingLight*=1.-.31*rim;
+          outgoingLight+=daylight*winterTint*silhouette*.17;
+          diffuseColor.a=clamp(diffuseColor.a+.24*rimLight+.13*rim,0.,1.);
+        `
+             : `
+          // Curved lacquer over a deeper base coat. Reflected sky reads as
+          // one long, interrupted highlight along the swage above each door.
+          float upward=smoothstep(-.075,.115,reflected.y);
+          float flank=smoothstep(.59,.777,abs(p.x));
+          float archShade=flank*(1.-smoothstep(.015,.086,abs(length(vec2(arch,p.y-.296))-.334)));
+          float shoulder=smoothstep(.62,.77,p.y)*(1.-smoothstep(.81,.882,p.y));
+          float bodyAO=.23*archShade+.17*(1.-smoothstep(.21,.44,p.y))+.19*flank*shoulder*max(0.,-wn.y);
+          vec3 pearl=vec3(.11,.146,.204)*(.26+rimLight)*(.49+.51*upward);
+          outgoingLight*=vec3(.94,.894,.886)*(1.-bodyAO)*(.81+.18*upward);
+          outgoingLight+=daylight*(pearl*(.14+rimLight*.43)+winterTint*(.24*silhouette+.026*horizon));
+          outgoingLight*=1.-skyline*(.12+.31*rimLight);
+          snow*=.34+.66*smoothstep(.075,.28,salt);
+        `
+       }
        outgoingLight=mix(outgoingLight,frost*(.7+.43*grit),clamp(snow,0.,.69));
        // Pool of light and two highlights from each passing floodlight.
        if(dusk>.05){
@@ -173,18 +232,24 @@ export function headlights(material, six, ice) {
      float roundLens=max(twin,step(.96,diffuseColor.r)*step(.35,diffuseColor.g)*(1.-step(.16,diffuseColor.b)));
      vec2 q=p*vec2(mix(1.57,1.,roundLens),1.);
      float rim=mix(max(abs(p.x),abs(p.y)),length(p),roundLens*(1.-marker));
-     float bulb=exp(-31.*dot(q,q));
+     float bulb=exp(-52.*dot(q,q));
      vec2 grid=lightUV*mix(vec2(mix(19.,12.,roundLens),5.),vec2(8.,13.),marker);
      vec2 aa=clamp(1.-fwidth(grid),0.,1.);
      vec2 rib=cos(grid*6.283185)*aa;
-     float reflector=smoothstep(.18,.41,length(q))*(1.-smoothstep(.38,.52,length(q)));
-     float plate=.29+.28*reflector+.10*rib.x+.06*rib.y+.16*step(.02,-p.y);
-     plate+=.42*(1.-smoothstep(.015,.053,abs(p.y+.204)))*smoothstep(.01,.4,abs(q.x));
-     float beam=.33+.2*dusk+1.34*bulb;
+     float r=length(q+vec2(.008*rib.x,.012*rib.y));
+     float reflector=smoothstep(.05,.207,r)*(1.-smoothstep(.29,.367,r));
+     float lip=1.-smoothstep(.009,.038+fwidth(r),abs(r-.367));
+     float plate=.12+.34*reflector+.071*rib.x+.047*rib.y+.16*step(.02,-p.y);
+     plate+=.37*(1.-smoothstep(.009,.043,abs(p.y+.194)))*smoothstep(.02,.4,abs(q.x));
+     float beam=.21+.32*dusk+1.86*bulb;
      float seam=1.-smoothstep(.437,.518,rim);
-     vec3 lamp=diffuseColor.rgb*(plate+.49*beam)*(.39+.61*seam)+vec3(.95,.83,.57)*bulb;
-     vec3 blinker=diffuseColor.rgb*(.75+.22*rib.x+.11*rib.y+.39*bulb)*(.33+.67*seam);
-     outgoingLight=mix(lamp,blinker,marker)+vec3(.15,.17,.2)*smoothstep(.24,.49,p.y)*seam;
+     vec3 neutral=vec3(.72,.805,.87);
+     vec3 lamp=mix(neutral,diffuseColor.rgb,.24+.36*dusk)*plate;
+     lamp+=diffuseColor.rgb*beam*(.23+.67*reflector)+vec3(.58,.67,.71)*lip*.74;
+     lamp=lamp*(.29+.71*seam)+vec3(1.25,1.04,.72)*bulb;
+     vec3 blinker=diffuseColor.rgb*(.71+.27*rib.x+.12*rib.y+.43*bulb)*(.26+.74*seam);
+     float glint=1.-smoothstep(.01,.036+fwidth(p.y),abs(p.y-.315+.11*p.x));
+     outgoingLight=mix(lamp,blinker,marker)+vec3(.145,.19,.24)*(glint+.53*smoothstep(.28,.48,p.y))*seam;
      #include <opaque_fragment>
   `
       );
