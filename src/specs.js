@@ -1,7 +1,7 @@
 import { clamp } from './math.js';
 
 import { AXLES, BASE, dimensions } from './dimensions.js';
-import { engineSetup, GEARBOX_21004 } from './vehicle-configs.js';
+import { engineSetup } from './vehicle-configs.js';
 
 export const CARS = [
   {
@@ -119,6 +119,7 @@ export const DEFAULT_CONFIG = {
   tires: 0,
   rack: 0,
   engine: 0,
+  engineSwap: 0,
   springs: 0,
   vinyl: 0,
   wheels: 0,
@@ -141,13 +142,13 @@ export function vehicleSpec(config) {
   const cfg = cleanConfig(config),
     car = CARS[cfg.model],
     shell = dimensions(cfg.model);
-  const engine = engineSetup(cfg.model, cfg.engine);
+  const engine = engineSetup(cfg.model, cfg.engineSwap, cfg.engine);
   return {
     ...car,
     bodyOffset: shell.center - AXLES[0] - BASE * (1 - car.front),
     bodyLength: shell.length,
     hp: engine ? engine.hp : car.hp + [0, 19, 43, 74][cfg.engine],
-    ...(engine ? { engine, gearbox: GEARBOX_21004 } : {}),
+    ...(engine ? { engine, gearbox: engine.gearbox } : {}),
     mu: 0.674 + 0.049 * cfg.tires,
     lock: PARTS[1].levels[cfg.rack],
     rackRate: 265 + 30 * cfg.rack,
