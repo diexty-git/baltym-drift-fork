@@ -43,13 +43,13 @@ export const CARS = [
   {
     // Independent tuning profile; reuses the fully featured VAZ-2104 asset.
     id: '21004',
-    name: 'Четвёрка x M57',
-    motor: '3.0',
-    hp: 235,
+    name: 'Четвёрка 21004',
+    motor: '1.8',
+    hp: 135,
     mass: 1230,
     front: 0.506,
     inertia: 1530,
-    note: 'Отдельная сборка на базе универсала c мотором M57',
+    note: 'Штатный мотор; M57 и 2JZ доступны как свапы',
     color: 5,
     number: 4,
   },
