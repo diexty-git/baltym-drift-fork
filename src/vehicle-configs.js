@@ -1,6 +1,11 @@
-// Engine swap profiles for VAZ-21004 (model index 3).
+// Factory engine and optional swap profiles for VAZ-21004 (model index 3).
 // Stock ratings use factory specifications. Stage 1-3 are gameplay tune targets.
 // Torque curve points between published factory peaks are approximations.
+const STOCK_2104_CURVE = [
+  [800, 115], [1200, 132], [1800, 145], [2500, 155],
+  [3200, 165], [4000, 170], [4800, 168], [5400, 178],
+  [5900, 150], [6200, 0],
+];
 const M57_CURVE = [
   [800, 300], [1000, 380], [1250, 500], [1500, 570],
   [1750, 580], [2250, 580], [2750, 560], [3200, 525],
@@ -14,6 +19,26 @@ const JZ_CURVE = [
 ];
 
 export const ENGINE_SWAPS_21004 = [
+  {
+    id: 'stock-18',
+    name: 'Штатный 1.8',
+    code: 'ВАЗ-2104 1.8',
+    description: 'Родной атмосферный мотор · заводская конфигурация игры',
+    fuel: 'Бензин',
+    factoryHp: 135,
+    factoryTorqueNm: 170,
+    powerRpm: 5600,
+    torqueRpm: 4000,
+    idleRpm: 850,
+    revLimit: 6200,
+    shiftUpRpm: 5900,
+    shiftDownRpm: 2200,
+    throttleResponse: 9.5,
+    efficiency: 0.9,
+    torqueCurve: STOCK_2104_CURVE,
+    gearbox: null,
+    stageMultipliers: [1, 154 / 135, 178 / 135, 209 / 135],
+  },
   {
     id: 'm57-biturbo',
     name: 'M57 Bi-Turbo',
