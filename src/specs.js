@@ -133,6 +133,7 @@ export function cleanConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
   const index = (n, max) => (Number.isInteger(n) ? clamp(n, 0, max) : 0);
   cfg.model = index(raw?.model, CARS.length - 1);
+  cfg.engineSwap = index(raw?.engineSwap, 1);
   cfg.number = clamp(index(raw?.number ?? 66, 99), 1, 99);
   cfg.paint = index(raw?.paint, PAINT.length - 1);
   for (const p of [...PARTS, ...STYLES]) cfg[p.key] = index(raw?.[p.key], p.levels.length - 1);
