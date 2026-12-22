@@ -108,7 +108,7 @@ export class Showroom {
         : this.boot
           ? this.bonnet || this.doors
             ? [-2.399, 0.354]
-            : this.index === 2
+            : this.index >= 2
               ? [-2.919, 0.174]
               : [-2.924, 0.657]
           : this.bonnet
@@ -199,7 +199,7 @@ export class Showroom {
       <footer>
        <div class="inspectModel">
         ${iconButton('prev', 'inspect-prev', 'Предыдущая машина')}
-        <div><strong>ВАЗ-${car.id}</strong><span>${car.name} · ${i === 2 ? 'универсал' : 'седан'}</span></div>
+        <div><strong>ВАЗ-${car.id}</strong><span>${car.name} · ${i >= 2 ? 'универсал' : 'седан'}</span></div>
         ${iconButton('next', 'inspect-next', 'Следующая машина')}
        </div>
        <button class="inspectAngle" data-action="inspect-angle" title="Сменить ракурс">
@@ -390,7 +390,7 @@ export class Showroom {
     const wide = 3.2 + side * 1.79 + 0.5 * Math.abs(i) * side - 0.28 * rolling;
     const high = (tall ? 3.24 : 3.28) - 0.86 * rolling + Math.sin(Math.max(0, this.pitch)) * (3 - 2 * side);
     const envelope = Math.max(
-      wide + swing * (1.52 - 0.89 * side) + rear * (this.index === 2 ? 0.54 : 0.12) * side,
+      wide + swing * (1.52 - 0.89 * side) + rear * (this.index >= 2 ? 0.54 : 0.12) * side,
       ((high + 0.34 * lift + 0.42 * rear + 0.43 * swing * Math.sin(this.pitch)) * w) / h
     );
     const assemblyView = Math.max(
@@ -405,7 +405,7 @@ export class Showroom {
     const macro = smooth(0, 1, this.detailStep);
     const width = mix(
       mix(envelope, assemblyView, parts),
-      Math.max(boot ? 2.14 : 2.28, ((boot ? (this.index === 2 ? 2.175 : 2.007) : 2.08) * w) / h),
+      Math.max(boot ? 2.14 : 2.28, ((boot ? (this.index >= 2 ? 2.175 : 2.007) : 2.08) * w) / h),
       near
     );
     const span = mix(width, Math.max(1.12, (0.95 * w) / h), macro) / this.zoom;
@@ -414,7 +414,7 @@ export class Showroom {
     const z = center - 0.58 * i * (1 - near) * (1 - parts),
       y = mix(
         0.696 + 0.121 * lift + 0.147 * parts + 0.1 * rear - (0.29 + 0.205 * parts) * rolling,
-        boot ? (this.index === 2 ? 0.951 : 0.834) : 0.759,
+        boot ? (this.index >= 2 ? 0.951 : 0.834) : 0.759,
         near
       );
     const q = Math.cos(this.pitch) * distance;
